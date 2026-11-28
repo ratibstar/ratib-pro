@@ -10,7 +10,8 @@
 # Hourly — downgrade expired paid subscriptions to free (limits only; credits kept)
 # 0 * * * * cd /home/admin/domains/ai.rateb.sa && php cli/enforce-subscription-expiry.php 120
 
-# Every 10 minutes — Agnes health/queue probe for Campaign 91 (no generation on plain run).
-# With --once-generate: submits exactly one free 10s video when probe reports queue=accepting
-# and no queue-block latch / existing video. Never deducts points on verified Agnes-only path.
-# */10 * * * * cd /home/admin/domains/ai.rateb.sa && php cli/agnes-c91-video-watch.php --once-generate >> storage/logs/agnes-c91-watch.log 2>&1
+# Every minute — multi-customer video worker (fair claim + provider failover/backoff).
+# * * * * * cd /home/admin/domains/ai.rateb.sa && /usr/bin/php cli/render-videos.php >> storage/logs/render-videos.log 2>&1
+
+# Every 10 minutes — Agnes health probe + optional single Campaign 91 enqueue (no long poll).
+# */10 * * * * cd /home/admin/domains/ai.rateb.sa && /usr/bin/php cli/agnes-c91-video-watch.php --once-generate >> storage/logs/agnes-c91-watch.log 2>&1

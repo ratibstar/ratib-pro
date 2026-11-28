@@ -27,6 +27,34 @@ function rateb_notify_payment_paid(PDO $pdo, int $userId, int $receiptId, string
     rateb_mail_send($pdo, (string) $user['email'], $subject, $body, 'payment_paid', $userId, 'receipt:' . $receiptId);
 }
 
+function rateb_notify_video_ready(PDO $pdo, int $userId, int $campaignId, string $title, int $jobId, int $mediaId): void
+{
+    if ($userId < 1 || $campaignId < 1 || $jobId < 1) {
+        return;
+    }
+    $meta = 'video_job:' . $jobId;
+    $dedup = $pdo->prepare('SELECT id FROM outbound_email_log WHERE user_id = ? AND template_key = ? AND meta = ? LIMIT 1');
+    $dedup->execute([$userId, 'video_ready', $meta]);
+    if ($dedup->fetchColumn()) {
+        return;
+    }
+    $stmt = $pdo->prepare('SELECT name, email FROM users WHERE id = ? LIMIT 1');
+    $stmt->execute([$userId]);
+    $user = $stmt->fetch();
+    if (!$user) {
+        return;
+    }
+    $link = 'https://ai.rateb.sa/campaign.php?id=' . $campaignId . '#video';
+    $ar = rateb_user_lang($user) === 'ar';
+    $safeTitle = $title !== '' ? $title : ($ar ? 'حملتك' : 'your campaign');
+    $subject = $ar ? 'RATEB AI — الفيديو جاهز' : 'RATEB AI — Your video is ready';
+    $body = $ar
+        ? "مرحباً {$user['name']},\n\nفيديو «{$safeTitle}» جاهز للمعاينة والاعتماد.\n{$link}\n"
+        : "Hi {$user['name']},\n\nThe video for \"{$safeTitle}\" is ready to preview and approve.\n{$link}\n";
+    rateb_mail_send($pdo, (string) $user['email'], $subject, $body, 'video_ready', $userId, $meta);
+    unset($mediaId);
+}
+
 function rateb_notify_campaign_ready(PDO $pdo, int $userId, int $campaignId, string $title): void
 {
     $stmt = $pdo->prepare('SELECT name, email FROM users WHERE id = ? LIMIT 1');

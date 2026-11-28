@@ -1,9 +1,12 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/registry.php';
+
 /**
  * Automatic free-only online video failover: Agnes → Replicate → Runware.
  * Never selects Runway. Never falls back to local rendering.
+ * Respects temporary provider cooldowns from the central registry.
  */
 final class FreeOnlineVideoManager implements RatebVideoProvider
 {
@@ -83,8 +86,19 @@ final class FreeOnlineVideoManager implements RatebVideoProvider
     private function generateWithFailover(string $mode, string $imageDataUri, string $prompt, int $seconds, string $ratio): array
     {
         $tried = [];
+        $sawCapacityBlock = false;
         foreach (rateb_video_free_provider_order() as $name) {
             $status = rateb_video_free_provider_status($name, false);
+            if (rateb_video_registry_in_cooldown($name)) {
+                rateb_video_free_audit_write([
+                    'event' => 'skip',
+                    'provider' => $name,
+                    'reason' => 'cooldown',
+                    'quota_status' => $status['quota_status'],
+                ]);
+                $sawCapacityBlock = true;
+                continue;
+            }
             if (!$status['eligible']) {
                 rateb_video_free_audit_write([
                     'event' => 'skip',
@@ -107,6 +121,7 @@ final class FreeOnlineVideoManager implements RatebVideoProvider
                 if ($rawId === '') {
                     throw new RuntimeException('provider');
                 }
+                rateb_video_registry_clear_cooldown($name, 'accepted');
                 rateb_video_free_audit_write([
                     'event' => 'accepted',
                     'provider' => $name,
@@ -127,28 +142,32 @@ final class FreeOnlineVideoManager implements RatebVideoProvider
                 if (rateb_video_free_error_is_quota($code)) {
                     rateb_video_free_audit_mark_exhausted($name, $code);
                 } elseif ($code === 'http_429') {
-                    // Transient capacity — record only; do not permanently exhaust free entitlement.
+                    $sawCapacityBlock = true;
+                    rateb_video_registry_mark_cooldown($name, 'http_429');
                     rateb_video_free_audit_write([
                         'event' => 'queue_pressure',
                         'provider' => $name,
                         'reason' => $code,
                     ]);
                 }
-                // Failover to next eligible provider; never retry exhausted.
+                // Failover to next eligible provider; never retry a cooling provider in this tick.
                 continue;
             }
         }
         rateb_video_free_audit_write([
             'event' => 'chain_exhausted',
             'tried' => $tried,
-            'reason' => 'no_free_video_provider',
+            'reason' => $sawCapacityBlock ? 'http_429' : 'no_free_video_provider',
         ]);
-        throw new RuntimeException('no_free_video_provider');
+        throw new RuntimeException($sawCapacityBlock ? 'http_429' : 'no_free_video_provider');
     }
 
     private function firstEligible(): ?string
     {
         foreach (rateb_video_free_provider_order() as $name) {
+            if (rateb_video_registry_in_cooldown($name)) {
+                continue;
+            }
             $status = rateb_video_free_provider_status($name, false);
             if ($status['eligible']) {
                 return $name;

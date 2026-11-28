@@ -29,14 +29,26 @@ foreach ($outputs as $row) {
         $copy[] = $row;
     }
 }
-$images = db()->prepare("SELECT * FROM campaign_media WHERE campaign_id = ? AND user_id = ? AND kind = 'image' ORDER BY id ASC");
+// Prefer newest AI images first (e.g. branded 278 over older plates).
+$images = db()->prepare("SELECT * FROM campaign_media WHERE campaign_id = ? AND user_id = ? AND kind = 'image' ORDER BY id DESC");
 $images->execute([(int) $campaign['id'], (int) $campaign['user_id']]);
 $seconds = (int) ($_POST['seconds'] ?? 5);
 $result = rateb_video_start(db(), $campaign, $strategy ?: [], $copy, $images->fetchAll(), $seconds);
+$busy = rateb_video_registry_all_cooling_or_unavailable();
 $payload = [
     'ok' => $result['ok'],
     'job_id' => $result['job_id'],
+    'status' => $result['ok'] ? 'queued' : 'failed',
+    'can_leave' => $result['ok'],
+    'providers_busy' => $busy,
     'error' => $result['ok'] ? '' : rateb_video_message($result['code'], $arabic),
+    'message' => $result['ok']
+        ? ($busy
+            ? rateb_video_message('provider_busy', $arabic)
+            : ($arabic
+                ? 'تم وضع الفيديو في قائمة الانتظار. يمكنك مغادرة الصفحة وسنُكمل في الخلفية.'
+                : 'Your video job is queued. You can leave this page — we will continue in the background.'))
+        : '',
 ];
 header('Content-Type: application/json; charset=utf-8');
 echo json_encode($payload, JSON_UNESCAPED_UNICODE);

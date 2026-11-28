@@ -812,17 +812,23 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
     <?php if (!$videoConfigured): ?>
       <p class="notice is-error"><?= e(rateb_video_message('not_configured', $arabic)) ?></p>
     <?php elseif (!$videoJob || (string) $videoJob['status'] !== 'failed'): ?>
-      <p class="muted"><?= $arabic ? 'مزود الفيديو مُعد. لا يُعد الفيديو المولَّد مكتملاً إلا بعد أن ينتهي المزوّد وتعتمده.' : 'The video provider is configured. A generated video is complete only after the provider finishes and you approve it.' ?></p>
+      <p class="muted"><?= $arabic ? 'يُنشأ الفيديو في الخلفية. يمكنك مغادرة الصفحة والعودة لاحقًا — سنُعلمك عند الجاهزية.' : 'Video runs in the background. You can leave and return later — we will notify you when it is ready.' ?></p>
     <?php endif; ?>
     <form id="videoGenerate" method="post" action="/app/ai/video.php" data-video-generate="1" data-campaign="<?= $id ?>"<?= $videoJob && in_array((string) $videoJob['status'], ['queued', 'processing'], true) ? ' data-running="1"' : '' ?>>
       <input type="hidden" name="csrf" value="<?= $csrf ?>">
       <input type="hidden" name="campaign_id" value="<?= $id ?>">
       <input type="hidden" name="seconds" id="video-seconds" value="5">
       <?php rateb_campaign_duration_select($videoDurations, $arabic); ?>
-      <p class="muted"><?= $arabic ? '٥ و١٠ ثوانٍ مجاناً لفيديوين في الشهر. ١٥ و٢٠ و٣٠ ثانية في الباقات المدفوعة.' : '5 and 10 seconds are free for two videos a month. 15, 20, and 30 seconds are on paid plans.' ?></p>
+      <p class="muted"><?= $arabic ? '٥ و١٠ ثوانٍ مجاناً لفيديوين في الشهر. ١٥ و٢٠ و٣٠ ثانية في الباقات المدفوعة. التكلفة تُعرض قبل التأكيد من ملخص نقاط الحملة.' : '5 and 10 seconds are free for two videos a month. 15, 20, and 30 seconds are on paid plans. Estimated points appear in the campaign points summary before you confirm.' ?></p>
       <button class="primary" type="submit"<?= $videoConfigured ? '' : ' disabled' ?>><?= $videoJob && (string) $videoJob['status'] === 'completed' ? ($arabic ? 'إعادة التوليد' : 'Regenerate') : ($arabic ? 'إنشاء الفيديو' : 'Create video') ?></button>
     </form>
-    <p class="notice stage-status" id="video-gen-status" hidden></p>
+    <p class="notice stage-status" id="video-gen-status"<?= $videoJob && in_array((string) $videoJob['status'], ['queued', 'processing'], true) ? '' : ' hidden' ?>><?php
+      if ($videoJob && (string) $videoJob['status'] === 'queued') {
+          echo e($arabic ? ('في الانتظار' . ((string) ($videoJob['error_code'] ?? '') === 'provider_busy' ? ' — المزوّدون مشغولون مؤقتًا، يمكنك المغادرة' : ' — يمكنك مغادرة الصفحة')) : ('Queued' . ((string) ($videoJob['error_code'] ?? '') === 'provider_busy' ? ' — providers temporarily busy; you can leave' : ' — you can leave this page')));
+      } elseif ($videoJob && (string) $videoJob['status'] === 'processing') {
+          echo e($arabic ? 'جارٍ المعالجة — يمكنك مغادرة الصفحة' : 'Processing — you can leave this page');
+      }
+    ?></p>
     <?php if ($videoJob && (string) $videoJob['status'] === 'failed'): ?>
       <?php if ((string) $videoJob['error_code'] === 'package'): ?><?php elseif ((string) $videoJob['error_code'] === 'credits'): ?><p class="notice is-error"><a href="/?pricing=1#pricing"><?= e(rateb_video_message((string) $videoJob['error_code'], $arabic)) ?></a></p><?php else: ?><p class="notice is-error"><?= e(rateb_video_message((string) $videoJob['error_code'], $arabic)) ?></p><?php endif; ?>
     <?php endif; ?>

@@ -2,6 +2,8 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/provider.php';
+require_once __DIR__ . '/registry.php';
+require_once __DIR__ . '/queue.php';
 require_once __DIR__ . '/../plans.php';
 
 function rateb_video_ratio(): string
@@ -360,11 +362,15 @@ function rateb_video_start(PDO $pdo, array $campaign, array $strategyRow, array 
 {
     $provider = rateb_video_provider();
     if ($provider instanceof FreeOnlineVideoManager || rateb_video_free_only_mode()) {
-        if (!$provider instanceof FreeOnlineVideoManager || !$provider->hasFreeAvailable()) {
+        // Accept the customer job even when providers are cooling — worker retries later.
+        if (!$provider instanceof FreeOnlineVideoManager || !rateb_video_registry_has_configured_free()) {
             return ['ok' => false, 'code' => 'no_free_video_provider', 'job_id' => 0];
         }
         $providerName = 'free_chain';
     } else {
+        if (!rateb_video_registry_paid_approved() && $provider->name() !== 'private') {
+            return ['ok' => false, 'code' => 'no_free_video_provider', 'job_id' => 0];
+        }
         $providerName = $provider->configured() ? $provider->name() : 'local';
     }
     if ((string) ($strategyRow['approval_status'] ?? '') !== 'approved') {
@@ -432,7 +438,7 @@ function rateb_video_start(PDO $pdo, array $campaign, array $strategyRow, array 
 
 function rateb_video_fail(PDO $pdo, array $job, string $code): void
 {
-    $update = $pdo->prepare("UPDATE video_jobs SET status = 'failed', error_code = ? WHERE id = ? AND user_id = ? AND status <> 'failed'");
+    $update = $pdo->prepare("UPDATE video_jobs SET status = 'failed', error_code = ?, lock_token = NULL WHERE id = ? AND user_id = ? AND status <> 'failed'");
     $update->execute([
         $code,
         (int) $job['id'],
@@ -441,9 +447,31 @@ function rateb_video_fail(PDO $pdo, array $job, string $code): void
     $usageId = (int) ($job['usage_id'] ?? 0);
     rateb_usage_finish($pdo, $usageId, 'failed');
     // Free Agnes jobs have usage_id=0 (no charge). Never invent a refund for them.
+    // Refund exactly once via idempotent rateb_refund_credits when a charge exists.
     if ($update->rowCount() === 1 && $usageId > 0) {
         rateb_refund_credits((int) $job['user_id'], 'video_storyboard', (int) ($job['campaign_id'] ?? 0) ?: null);
     }
+}
+
+/**
+ * Keep the customer job alive while providers are temporarily unavailable.
+ * Does not deduct or refund — reservation stays open until success or hard fail.
+ */
+function rateb_video_defer_busy(PDO $pdo, array $job, string $code = 'provider_busy'): array
+{
+    $attempts = (int) ($job['attempts'] ?? 0);
+    if ($attempts + 1 >= rateb_video_queue_max_attempts()) {
+        rateb_video_fail($pdo, $job, $code === 'http_429' ? 'provider_busy' : $code);
+        $job['status'] = 'failed';
+        $job['error_code'] = $code === 'http_429' ? 'provider_busy' : $code;
+        return $job;
+    }
+    $backoff = rateb_video_registry_cooldown_seconds('agnes', $attempts + 1);
+    rateb_video_queue_defer($pdo, $job, $code === 'http_429' ? 'provider_busy' : $code, $backoff);
+    $job['status'] = 'queued';
+    $job['error_code'] = $code === 'http_429' ? 'provider_busy' : $code;
+    $job['attempts'] = $attempts + 1;
+    return $job;
 }
 
 function rateb_video_advance(PDO $pdo, array $job, array $campaign): array
@@ -489,7 +517,11 @@ function rateb_video_advance(PDO $pdo, array $job, array $campaign): array
                 // Free-only online jobs never use local Ken Burns / FFmpeg slideshow fallback.
                 if ($freeOnlyJob) {
                     if (!$provider instanceof FreeOnlineVideoManager || !$provider->configured()) {
-                        throw new RuntimeException('no_free_video_provider');
+                        throw new RuntimeException(
+                            rateb_video_registry_all_cooling_or_unavailable()
+                                ? 'http_429'
+                                : 'no_free_video_provider'
+                        );
                     }
                 } elseif (!$provider->configured() || $jobProvider === 'local') {
                     $localFrame = rateb_video_local_clip($campaign, $job, $index, $row, (int) $scene['duration'], $sceneRatio, $localFrame);
@@ -566,12 +598,14 @@ function rateb_video_advance(PDO $pdo, array $job, array $campaign): array
             (int) $job['id'],
         ]);
         rateb_usage_finish($pdo, (int) $job['usage_id'], 'completed');
+        $pdo->prepare('UPDATE video_jobs SET lock_token = NULL, locked_until = NULL, error_code = \'\' WHERE id = ?')->execute([(int) $job['id']]);
         $job['status'] = 'completed';
         $job['output_media_id'] = $mediaId;
         $job['error_code'] = '';
+        rateb_video_notify_ready($pdo, $job, $campaign);
         return $job;
     } catch (RuntimeException $error) {
-        $code = in_array($error->getMessage(), ['not_configured', 'auth', 'rejected', 'rejected_image', 'rejected_model', 'rejected_credit', 'timeout', 'provider', 'invalid', 'missing_image', 'storage', 'watermark', 'no_free_video_provider', 'http_429'], true)
+        $code = in_array($error->getMessage(), ['not_configured', 'auth', 'rejected', 'rejected_image', 'rejected_model', 'rejected_credit', 'timeout', 'provider', 'invalid', 'missing_image', 'storage', 'watermark', 'no_free_video_provider', 'http_429', 'provider_busy'], true)
             ? $error->getMessage()
             : 'provider';
         if ($error->getMessage() === 'deferred') {
@@ -579,10 +613,47 @@ function rateb_video_advance(PDO $pdo, array $job, array $campaign): array
             $job['error_code'] = '';
             return $job;
         }
+        // Transient capacity: keep the customer job queued (no refund, no browser wait).
+        if ($code === 'http_429' || $code === 'provider_busy') {
+            return rateb_video_defer_busy($pdo, $job, $code);
+        }
+        if ($code === 'no_free_video_provider' && rateb_video_registry_all_cooling_or_unavailable()) {
+            return rateb_video_defer_busy($pdo, $job, 'provider_busy');
+        }
         rateb_video_fail($pdo, $job, $code);
         $job['status'] = 'failed';
         $job['error_code'] = $code;
         return $job;
+    }
+}
+
+function rateb_video_notify_ready(PDO $pdo, array $job, array $campaign): void
+{
+    static $notified = [];
+    $jobId = (int) ($job['id'] ?? 0);
+    if ($jobId < 1 || isset($notified[$jobId])) {
+        return;
+    }
+    $notified[$jobId] = true;
+    $notifyFile = dirname(__DIR__) . '/notify/events.php';
+    if (!is_file($notifyFile)) {
+        return;
+    }
+    require_once $notifyFile;
+    if (!function_exists('rateb_notify_video_ready')) {
+        return;
+    }
+    try {
+        rateb_notify_video_ready(
+            $pdo,
+            (int) ($job['user_id'] ?? 0),
+            (int) ($campaign['id'] ?? 0),
+            (string) ($campaign['title'] ?? ''),
+            $jobId,
+            (int) ($job['output_media_id'] ?? 0)
+        );
+    } catch (Throwable $e) {
+        // Notification must never roll back a completed video.
     }
 }
 
@@ -772,7 +843,8 @@ function rateb_video_message(string $code, bool $arabic): string
         'video_paid' => '١٥ و٢٠ و٣٠ ثانية متاحة في الباقات المدفوعة.',
         'video_free_used' => 'استخدمت الفيديوين المجانيين لهذا الشهر.',
         'no_free_video_provider' => 'لا يوجد مزوّد فيديو أونلاين مجاني متاح حاليًا (أو انتهت الحصص المجانية).',
-        'http_429' => 'المزوّد مشغول أو تجاوز الحد. جرّب لاحقًا.',
+        'http_429' => 'المزوّد مشغول مؤقتًا. طلبك ما زال في القائمة ويمكنك مغادرة الصفحة — سنُكمل تلقائيًا.',
+        'provider_busy' => 'كل مزوّدي الفيديو المشمولين مشغولون مؤقتًا. طلبك باقٍ في القائمة — يمكنك مغادرة الصفحة وسنُعلمك عند الجاهزية.',
         'credits' => 'رصيد النقاط غير كافٍ، اضغط هنا لترقية الباقة',
         'package' => 'هذه الميزة غير متاحة في الباقة المجانية، اضغط هنا لترقية الباقة',
         'storage' => 'تعذر حفظ الفيديو.',
@@ -796,7 +868,8 @@ function rateb_video_message(string $code, bool $arabic): string
         'video_paid' => '15, 20, and 30 seconds are available on paid plans.',
         'video_free_used' => 'The two free videos for this month have been used.',
         'no_free_video_provider' => 'No free online video provider is available (or free quotas are exhausted).',
-        'http_429' => 'The provider is busy or rate-limited. Try again later.',
+        'http_429' => 'The provider is temporarily busy. Your job stays queued — you can leave this page and we will continue automatically.',
+        'provider_busy' => 'All eligible video providers are temporarily busy. Your job stays queued — you can leave and we will notify you when it is ready.',
         'credits' => 'Not enough credits. Click here to upgrade.',
         'package' => 'This feature is not in the free package. Click here to upgrade.',
         'storage' => 'The video could not be saved.',
