@@ -126,6 +126,13 @@ final class FreeOnlineVideoManager implements RatebVideoProvider
                 ]);
                 if (rateb_video_free_error_is_quota($code)) {
                     rateb_video_free_audit_mark_exhausted($name, $code);
+                } elseif ($code === 'http_429') {
+                    // Transient capacity — record only; do not permanently exhaust free entitlement.
+                    rateb_video_free_audit_write([
+                        'event' => 'queue_pressure',
+                        'provider' => $name,
+                        'reason' => $code,
+                    ]);
                 }
                 // Failover to next eligible provider; never retry exhausted.
                 continue;

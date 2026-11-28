@@ -261,8 +261,23 @@ function rateb_video_free_audit_last_success(string $provider): string
 function rateb_video_free_error_is_quota(string $code, string $body = ''): bool
 {
     $blob = strtolower($code . ' ' . $body);
-    if (in_array($code, ['rejected_credit', 'quota_exhausted', 'http_402', 'http_429'], true)) {
+    // http_429 / video_queue_full is capacity, not permanent free-entitlement exhaustion.
+    // Do not latch providers offline forever on transient queue pressure.
+    if (in_array($code, ['http_429', '429'], true) || str_contains($blob, 'video_queue_full') || str_contains($blob, 'queue is full')) {
+        return false;
+    }
+    if (in_array($code, ['rejected_credit', 'quota_exhausted', 'http_402'], true)) {
         return true;
     }
     return (bool) preg_match('/\b(credit|quota|billing|payment required|insufficient|out of credit|free.?run)\b/', $blob);
+}
+
+/** Clear a mistaken or expired free-quota exhaustion latch. */
+function rateb_video_free_audit_reset(string $provider, string $reason = 'manual_reset'): void
+{
+    rateb_video_free_audit_write([
+        'event' => 'quota_reset',
+        'provider' => $provider,
+        'reason' => $reason,
+    ]);
 }

@@ -130,6 +130,131 @@ final class AgnesVideoProvider implements RatebVideoProvider
         return ['ok' => false, 'error' => 'provider', 'http' => $code];
     }
 
+    /**
+     * Non-generation health / queue signal for Agnes Flash.
+     * Uses Flash validation that official docs say runs before task creation, queueing, and billing
+     * (invalid size → HTTP 400, no video task). A 503 video_queue_full / HTTP 429 on this path
+     * means the edge is still rejecting capacity without creating a job.
+     *
+     * @return array{
+     *   ok:bool,
+     *   queue:string,
+     *   auth_ok:bool,
+     *   validation_ok:bool,
+     *   http?:int,
+     *   error?:string,
+     *   detail?:string
+     * }
+     */
+    public function probeHealth(): array
+    {
+        $auth = $this->probeAccount();
+        if (!$auth['ok']) {
+            return [
+                'ok' => false,
+                'queue' => 'unknown',
+                'auth_ok' => false,
+                'validation_ok' => false,
+                'http' => (int) ($auth['http'] ?? 0),
+                'error' => (string) ($auth['error'] ?? 'auth'),
+            ];
+        }
+
+        $key = $this->apiKey();
+        $payload = [
+            'model' => $this->modelId(),
+            'prompt' => 'rateb-health-probe-do-not-generate',
+            'mode' => 'text',
+            // Intentionally invalid for Flash: docs guarantee 400 before queue/billing/task create.
+            'size' => '1080P',
+            'seconds' => '5',
+            'aspect_ratio' => '9:16',
+            'n' => 1,
+        ];
+        $handle = curl_init('https://apihub.agnes-ai.com/v1/videos');
+        curl_setopt_array($handle, [
+            CURLOPT_POST => true,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 25,
+            CURLOPT_HTTPHEADER => [
+                'Authorization: Bearer ' . $key,
+                'Content-Type: application/json',
+            ],
+            CURLOPT_POSTFIELDS => json_encode($payload, JSON_UNESCAPED_UNICODE),
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+        ]);
+        $body = curl_exec($handle);
+        $code = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
+        curl_close($handle);
+        $blob = is_string($body) ? strtolower($body) : '';
+
+        if ($code === 401 || $code === 403) {
+            return [
+                'ok' => false,
+                'queue' => 'unknown',
+                'auth_ok' => false,
+                'validation_ok' => false,
+                'http' => $code,
+                'error' => 'auth',
+            ];
+        }
+        if ($code === 402) {
+            return [
+                'ok' => false,
+                'queue' => 'unknown',
+                'auth_ok' => true,
+                'validation_ok' => false,
+                'http' => $code,
+                'error' => 'rejected_credit',
+            ];
+        }
+        if ($code === 429 || ($code === 503 && (str_contains($blob, 'video_queue_full') || str_contains($blob, 'queue is full')))) {
+            return [
+                'ok' => false,
+                'queue' => 'full',
+                'auth_ok' => true,
+                'validation_ok' => false,
+                'http' => $code,
+                'error' => 'http_429',
+                'detail' => 'queue_or_rate_limit_without_task',
+            ];
+        }
+        // Expected: Flash rejects non-720P before creating a task.
+        if ($code === 400 || $code === 422) {
+            $validationOk = str_contains($blob, '720p') || str_contains($blob, 'size must');
+            return [
+                'ok' => $validationOk,
+                'queue' => $validationOk ? 'accepting' : 'unknown',
+                'auth_ok' => true,
+                'validation_ok' => $validationOk,
+                'http' => $code,
+                'error' => $validationOk ? '' : 'rejected',
+                'detail' => is_string($body) ? mb_substr($body, 0, 180) : '',
+            ];
+        }
+        // A 2xx here would imply an unexpected task create — treat as unsafe/unknown.
+        if ($code >= 200 && $code < 300) {
+            return [
+                'ok' => false,
+                'queue' => 'unknown',
+                'auth_ok' => true,
+                'validation_ok' => false,
+                'http' => $code,
+                'error' => 'unexpected_accept',
+                'detail' => 'health probe must not create tasks',
+            ];
+        }
+        return [
+            'ok' => false,
+            'queue' => 'unknown',
+            'auth_ok' => true,
+            'validation_ok' => false,
+            'http' => $code,
+            'error' => 'provider',
+            'detail' => is_string($body) ? mb_substr($body, 0, 180) : '',
+        ];
+    }
+
     public function generateFromImage(string $imageDataUri, string $prompt, int $seconds, string $ratio): array
     {
         // Agnes reference mode requires fetchable HTTPS URLs (not data: URIs).
