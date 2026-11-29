@@ -10,7 +10,30 @@ declare(strict_types=1);
 /** @return list<string> */
 function rateb_video_free_provider_order(): array
 {
-    return ['agnes', 'replicate', 'runware'];
+    // Primary free Agnes, then independent paid backups (fal / runware) when approved+funded, then Replicate.
+    return ['agnes', 'fal', 'runware', 'replicate'];
+}
+
+/**
+ * Explicit company approval for a paid video backup (never auto-purchase).
+ */
+function rateb_video_paid_backup_approved(string $provider): bool
+{
+    $provider = strtolower(trim($provider));
+    $global = strtolower(trim((string) rateb_video_env('RATEB_VIDEO_PAID_APPROVED')));
+    if (in_array($global, ['1', 'on', 'true', 'yes'], true)) {
+        return true;
+    }
+    $map = [
+        'fal' => 'RATEB_FAL_PAID_APPROVED',
+        'runware' => 'RATEB_RUNWARE_PAID_APPROVED',
+    ];
+    $env = $map[$provider] ?? '';
+    if ($env === '') {
+        return false;
+    }
+    $value = strtolower(trim((string) rateb_video_env($env)));
+    return in_array($value, ['1', 'on', 'true', 'yes'], true);
 }
 
 function rateb_video_free_only_mode(): bool
@@ -55,7 +78,7 @@ function rateb_video_free_agnes_no_credit(): bool
     if (empty($agnes['free_available']) || empty($agnes['eligible'])) {
         return false;
     }
-    foreach (['replicate', 'runware'] as $other) {
+    foreach (['fal', 'runware', 'replicate'] as $other) {
         $status = rateb_video_free_provider_status($other, false);
         if (!empty($status['eligible'])) {
             return false;
@@ -132,6 +155,7 @@ function rateb_video_free_provider_status(string $provider, bool $probe = false)
         $adapter = new RunwareVideoProvider();
         $base['configured'] = $adapter->configured();
         $base['notes'] = 'Balance>0 is not proof of promotional free credit. FREE_AVAILABLE needs RATEB_RUNWARE_FREE_ENTITLEMENT=1 after verifying free/startup credits.';
+        $balance = null;
         if ($probe && $base['configured']) {
             $probeResult = $adapter->probeAccount();
             if (!$probeResult['ok']) {
@@ -147,8 +171,31 @@ function rateb_video_free_provider_status(string $provider, bool $probe = false)
             }
             $base['quota_status'] = $base['free_entitlement_flag'] ? 'VERIFIED_FREE' : 'UNKNOWN';
             $base['notes'] .= ' Balance observed (value redacted).';
+            if (rateb_video_paid_backup_approved('runware') && $balance >= 1.0) {
+                $base['quota_status'] = 'FUNDED_PAID';
+            }
         } elseif ($base['free_entitlement_flag'] && $base['configured']) {
             $base['quota_status'] = 'VERIFIED_FREE';
+        }
+        $base['balance_usd'] = $balance;
+    } elseif ($provider === 'fal') {
+        $adapter = new FalVideoProvider();
+        $base['configured'] = $adapter->configured();
+        $base['notes'] = 'Paid fal.ai MiniMax I2V backup. Needs FAL_KEY + RATEB_FAL_PAID_APPROVED (or RATEB_VIDEO_PAID_APPROVED) and funded prepaid credits. Min top-up typically $1.';
+        if ($probe && $base['configured']) {
+            $probeResult = $adapter->probeAccount();
+            if (!$probeResult['ok']) {
+                $base['last_error'] = (string) ($probeResult['error'] ?? 'probe_failed');
+                return $base;
+            }
+            if (rateb_video_paid_backup_approved('fal')) {
+                $base['quota_status'] = 'FUNDED_PAID';
+            } else {
+                $base['quota_status'] = 'UNKNOWN';
+                $base['notes'] .= ' Credentials present but paid approval flag not set.';
+            }
+        } elseif ($base['configured'] && rateb_video_paid_backup_approved('fal')) {
+            $base['quota_status'] = 'FUNDED_PAID';
         }
     } else {
         $base['notes'] = 'Unknown provider.';
@@ -159,7 +206,11 @@ function rateb_video_free_provider_status(string $provider, bool $probe = false)
         && $base['free_entitlement_flag']
         && $base['quota_status'] === 'VERIFIED_FREE'
         && !$base['exhausted'];
-    $base['eligible'] = $base['free_available'];
+    $paidReady = $base['configured']
+        && !$base['exhausted']
+        && $base['quota_status'] === 'FUNDED_PAID'
+        && rateb_video_paid_backup_approved($provider);
+    $base['eligible'] = $base['free_available'] || $paidReady;
     return $base;
 }
 

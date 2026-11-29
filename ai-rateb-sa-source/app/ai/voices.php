@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../bootstrap.php';
+require_once __DIR__ . '/voice-env.php';
 require_once __DIR__ . '/sawtak.php';
 require_once __DIR__ . '/easyvoice.php';
 require_once __DIR__ . '/namaa.php';
@@ -41,6 +42,19 @@ $catalog['code'] = '';
 $messages = $arabic
     ? ['not_configured' => 'كتالوج الأصوات غير مُعد.', 'auth' => 'تعذر التحقق من كتالوج الأصوات.', 'catalog' => 'تعذر تحميل كتالوج الأصوات.']
     : ['not_configured' => 'The voice catalog is not configured.', 'auth' => 'The voice catalog could not be authenticated.', 'catalog' => 'The voice catalog could not be loaded.'];
+$defaultVoice = rateb_voice_auto_default_id();
+$aiCfg = require __DIR__ . '/../../config/ai.php';
+$sawtakReady = rateb_sawtak_configured() || trim((string) ($aiCfg['sawtak_api_key'] ?? '')) !== '';
+$activePaths = [];
+if (rateb_easyvoice_configured()) {
+    $activePaths[] = 'easyvoice';
+}
+if ($sawtakReady) {
+    $activePaths[] = 'sawtak';
+}
+if (rateb_namaa_configured()) {
+    $activePaths[] = 'namaa';
+}
 header('Content-Type: application/json; charset=utf-8');
 echo json_encode([
     'ok' => $catalog['ok'],
@@ -48,8 +62,15 @@ echo json_encode([
     'voices' => $voices,
     'pages' => $catalog['pages'],
     'complete' => $catalog['complete'],
-    'target_provider' => 'namaa',
-    'default_voice' => 'namaa_saudi_m1',
+    'target_provider' => rateb_namaa_configured() ? 'namaa' : (rateb_easyvoice_configured() ? 'easyvoice' : 'sawtak'),
+    'default_voice' => $defaultVoice,
+    'active_paths' => $activePaths,
+    'unavailable' => [
+        'namaa' => rateb_namaa_configured() ? null : [
+            'reason' => 'missing_NAMAA_INFERENCE_URL',
+            'needed' => ['NAMAA_INFERENCE_URL', 'NAMAA_INFERENCE_SECRET'],
+        ],
+    ],
     'language_field' => false,
     'region_field' => false,
 ], JSON_UNESCAPED_UNICODE);

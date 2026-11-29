@@ -807,6 +807,188 @@ final class RunwareVideoProvider implements RatebVideoProvider
 }
 
 /**
+ * fal.ai MiniMax H3 Turbo image-to-video (paid backup).
+ * Requires FAL_KEY + RATEB_FAL_PAID_APPROVED. Never auto-tops-up.
+ */
+final class FalVideoProvider implements RatebVideoProvider
+{
+    public function name(): string
+    {
+        return 'fal';
+    }
+
+    public function configured(): bool
+    {
+        return $this->apiKey() !== '';
+    }
+
+    public function modelId(): string
+    {
+        $model = trim((string) rateb_video_env('RATEB_FAL_VIDEO_MODEL'));
+        return $model !== '' ? $model : 'fal-ai/minimax/video-01-live/image-to-video';
+    }
+
+    /** @return array{ok:bool,balance?:float,error?:string,http?:int} */
+    public function probeAccount(): array
+    {
+        $key = $this->apiKey();
+        if ($key === '') {
+            return ['ok' => false, 'error' => 'not_configured'];
+        }
+        // Non-create auth probe: user endpoint (no generation).
+        $ch = curl_init('https://api.fal.ai/v1/models?limit=1');
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_HTTPHEADER => ['Authorization: Key ' . $key, 'Accept: application/json'],
+            CURLOPT_TIMEOUT => 20,
+            CURLOPT_CONNECTTIMEOUT => 8,
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+        ]);
+        $body = curl_exec($ch);
+        $http = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        if ($http === 401 || $http === 403) {
+            return ['ok' => false, 'error' => 'auth', 'http' => $http];
+        }
+        if ($http === 429 || $http === 503) {
+            return ['ok' => false, 'error' => 'http_' . $http, 'http' => $http];
+        }
+        // Balance is not always exposed; treat 2xx/404 as credential-ok without inventing funds.
+        $ok = $http >= 200 && $http < 500 && $http !== 401 && $http !== 403;
+        return ['ok' => $ok, 'balance' => null, 'http' => $http, 'error' => $ok ? '' : 'provider'];
+    }
+
+    public function generateFromImage(string $imageDataUri, string $prompt, int $seconds, string $ratio): array
+    {
+        if (!$this->configured()) {
+            throw new RuntimeException('not_configured');
+        }
+        if (!rateb_video_paid_backup_approved('fal')) {
+            throw new RuntimeException('rejected_credit');
+        }
+        $seconds = max(5, min(10, $seconds));
+        $imageUrl = rateb_video_agnes_https_image($imageDataUri);
+        $payload = json_encode([
+            'prompt' => mb_substr($prompt, 0, 1500),
+            'image_url' => $imageUrl,
+            'duration' => $seconds <= 5 ? 5 : 10,
+            'prompt_optimizer' => true,
+        ], JSON_UNESCAPED_UNICODE);
+        if ($payload === false) {
+            throw new RuntimeException('invalid');
+        }
+        $model = $this->modelId();
+        $ch = curl_init('https://queue.fal.run/' . ltrim($model, '/'));
+        curl_setopt_array($ch, [
+            CURLOPT_POST => true,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_HTTPHEADER => [
+                'Authorization: Key ' . $this->apiKey(),
+                'Content-Type: application/json',
+                'Accept: application/json',
+            ],
+            CURLOPT_POSTFIELDS => $payload,
+            CURLOPT_TIMEOUT => 60,
+            CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+        ]);
+        $body = curl_exec($ch);
+        $http = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        if ($http === 429) {
+            throw new RuntimeException('http_429');
+        }
+        if ($http === 503) {
+            throw new RuntimeException('provider_busy');
+        }
+        if ($http === 401 || $http === 403) {
+            throw new RuntimeException('auth');
+        }
+        if ($http === 402) {
+            throw new RuntimeException('rejected_credit');
+        }
+        $decoded = is_string($body) ? json_decode($body, true) : null;
+        $requestId = is_array($decoded) ? (string) ($decoded['request_id'] ?? $decoded['requestId'] ?? '') : '';
+        if ($requestId === '' || $http < 200 || $http >= 300) {
+            throw new RuntimeException('provider');
+        }
+        return ['task_id' => $requestId];
+    }
+
+    public function generateFromText(string $prompt, int $seconds, string $ratio): array
+    {
+        throw new RuntimeException('rejected_model');
+    }
+
+    public function generateFromVideo(string $videoUri, string $prompt, int $seconds, string $ratio): array
+    {
+        throw new RuntimeException('rejected_model');
+    }
+
+    /** @return array{status:string,url:string,error:string} */
+    public function getTaskStatus(string $taskId): array
+    {
+        $model = $this->modelId();
+        $ch = curl_init('https://queue.fal.run/' . ltrim($model, '/') . '/requests/' . rawurlencode($taskId) . '/status');
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_HTTPHEADER => ['Authorization: Key ' . $this->apiKey(), 'Accept: application/json'],
+            CURLOPT_TIMEOUT => 30,
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+        ]);
+        $body = curl_exec($ch);
+        $http = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        if ($http === 429) {
+            return ['status' => 'failed', 'url' => '', 'error' => 'http_429'];
+        }
+        $decoded = is_string($body) ? json_decode($body, true) : null;
+        $status = strtolower((string) (is_array($decoded) ? ($decoded['status'] ?? '') : ''));
+        if (in_array($status, ['in_queue', 'in_progress', 'processing'], true)) {
+            return ['status' => 'processing', 'url' => '', 'error' => ''];
+        }
+        if ($status === 'completed' || $status === 'ok') {
+            $res = curl_init('https://queue.fal.run/' . ltrim($model, '/') . '/requests/' . rawurlencode($taskId));
+            curl_setopt_array($res, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_HTTPHEADER => ['Authorization: Key ' . $this->apiKey(), 'Accept: application/json'],
+                CURLOPT_TIMEOUT => 45,
+                CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+            ]);
+            $resBody = curl_exec($res);
+            curl_close($res);
+            $out = is_string($resBody) ? json_decode($resBody, true) : null;
+            $url = '';
+            if (is_array($out)) {
+                $url = (string) ($out['video']['url'] ?? $out['video_url'] ?? '');
+                if ($url === '' && isset($out['video']) && is_string($out['video'])) {
+                    $url = $out['video'];
+                }
+            }
+            if ($url === '') {
+                return ['status' => 'failed', 'url' => '', 'error' => 'provider'];
+            }
+            return ['status' => 'completed', 'url' => $url, 'error' => ''];
+        }
+        return ['status' => 'failed', 'url' => '', 'error' => 'provider'];
+    }
+
+    public function downloadResult(string $url): string
+    {
+        return rateb_video_free_download($url, ['fal.media', 'fal.ai', 'amazonaws.com', 'cloudfront.net']);
+    }
+
+    private function apiKey(): string
+    {
+        $key = trim((string) rateb_video_env('FAL_KEY'));
+        if ($key === '') {
+            $key = trim((string) rateb_video_env('FAL_API_KEY'));
+        }
+        return $key;
+    }
+}
+
+/**
  * @param list<string> $allowedSuffixes
  */
 function rateb_video_free_download(string $url, array $allowedSuffixes): string

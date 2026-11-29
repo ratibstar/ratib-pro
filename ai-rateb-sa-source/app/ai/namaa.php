@@ -8,12 +8,18 @@ declare(strict_types=1);
 
 function rateb_namaa_inference_url(): string
 {
-    return rtrim(trim((string) (getenv('NAMAA_INFERENCE_URL') ?: '')), '/');
+    if (!function_exists('rateb_voice_env')) {
+        require_once __DIR__ . '/voice-env.php';
+    }
+    return rtrim(rateb_voice_env('NAMAA_INFERENCE_URL'), '/');
 }
 
 function rateb_namaa_inference_secret(): string
 {
-    return trim((string) (getenv('NAMAA_INFERENCE_SECRET') ?: ''));
+    if (!function_exists('rateb_voice_env')) {
+        require_once __DIR__ . '/voice-env.php';
+    }
+    return rateb_voice_env('NAMAA_INFERENCE_SECRET');
 }
 
 function rateb_namaa_configured(): bool

@@ -3,7 +3,18 @@ declare(strict_types=1);
 
 function rateb_sawtak_configured(): bool
 {
-    return trim((string) getenv('SAWTAK_API_KEY')) !== '';
+    if (!function_exists('rateb_voice_env')) {
+        require_once __DIR__ . '/voice-env.php';
+    }
+    return rateb_voice_env('SAWTAK_API_KEY') !== '';
+}
+
+function rateb_sawtak_api_key(): string
+{
+    if (!function_exists('rateb_voice_env')) {
+        require_once __DIR__ . '/voice-env.php';
+    }
+    return rateb_voice_env('SAWTAK_API_KEY');
 }
 
 /** @param array<string,mixed> $page @return array{voices:array<int,array<string,mixed>>,next:?string,more:bool} */
@@ -142,7 +153,7 @@ function rateb_sawtak_catalog(bool $refresh = false): array
             ];
         }
     }
-    $key = trim((string) getenv('SAWTAK_API_KEY'));
+    $key = rateb_sawtak_api_key();
     $result = rateb_sawtak_collect(static function (string $query) use ($key): array {
         $handle = curl_init('https://api.sawtakarabi.ai/v1/voices?' . $query);
         curl_setopt_array($handle, [

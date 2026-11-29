@@ -77,6 +77,12 @@ function rateb_video_env(string $name): string
         'RUNWARE_API_KEY' => 'runware_api_key',
         'RATEB_RUNWARE_VIDEO_MODEL' => 'runware_video_model',
         'RATEB_RUNWARE_FREE_ENTITLEMENT' => 'runware_free_entitlement',
+        'FAL_KEY' => 'fal_key',
+        'FAL_API_KEY' => 'fal_api_key',
+        'RATEB_FAL_VIDEO_MODEL' => 'fal_video_model',
+        'RATEB_FAL_PAID_APPROVED' => 'fal_paid_approved',
+        'RATEB_RUNWARE_PAID_APPROVED' => 'runware_paid_approved',
+        'RATEB_VIDEO_PAID_APPROVED' => 'video_paid_approved',
     ];
     $key = $map[$name] ?? '';
     return $key === '' ? '' : trim((string) ($local[$key] ?? ''));

@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/../media/library.php';
 require_once __DIR__ . '/../plans.php';
+require_once __DIR__ . '/voice-env.php';
 require_once __DIR__ . '/sawtak.php';
 require_once __DIR__ . '/easyvoice.php';
 require_once __DIR__ . '/namaa.php';
@@ -49,9 +50,14 @@ if (!rateb_voice_text_is_arabic($spoken)) {
 
 $ai = require __DIR__ . '/../../config/ai.php';
 $sawtakKey = trim((string) ($ai['sawtak_api_key'] ?? ''));
+if ($sawtakKey === '') {
+    $sawtakKey = rateb_voice_env('SAWTAK_API_KEY');
+}
 $wanted = (string) ($_POST['voice'] ?? '');
-if ($wanted === '' || $wanted === 'auto') {
-    $wanted = 'namaa_saudi_m1';
+$autoRequested = ($wanted === '' || $wanted === 'auto');
+if ($autoRequested) {
+    // Prefer usable EasyVoice when NAMAA host is not configured — never pretend NAMAA works.
+    $wanted = rateb_voice_auto_default_id();
 }
 $namaaVoice = rateb_namaa_find($wanted);
 $easyvoiceVoice = $namaaVoice === null ? rateb_easyvoice_find($wanted) : null;
@@ -165,58 +171,81 @@ if ($useEasyvoice) {
     $ttsInput = rateb_easyvoice_prepare_delivery_input($ttsInput);
     $usage = rateb_easyvoice_get_usage();
     $need = mb_strlen($ttsInput, 'UTF-8');
-    if (
-        !$usage['ok']
-        || (string) ($usage['plan'] ?? '') !== 'free'
-        || (int) ($usage['limit'] ?? 0) !== 5000
-        || (int) ($usage['remaining'] ?? 0) < $need
-        || $need > 5000
-    ) {
-        http_response_code(503);
+    $quotaOk = $usage['ok']
+        && (string) ($usage['plan'] ?? '') === 'free'
+        && (int) ($usage['limit'] ?? 0) === 5000
+        && (int) ($usage['remaining'] ?? 0) >= $need
+        && $need <= 5000;
+    $voiceId = (string) $selected['id'];
+    $speech = ['ok' => false, 'bytes' => '', 'mime' => '', 'error' => 'quota'];
+    if ($quotaOk) {
+        // Advertising delivery: moderately faster than flat corporate 1.0; keep UI tempo as a floor.
+        $ad = rateb_easyvoice_ad_delivery_defaults();
+        $deliverySpeed = max((float) $ad['speed'], (float) $tempo);
+        $speech = rateb_easyvoice_speech($ttsInput, $voiceId, 'mp3', $deliverySpeed, [
+            'ev_tone' => (string) $ad['ev_tone'],
+            'ev_volume_db' => (float) $ad['ev_volume_db'],
+            'prepare_delivery' => false,
+        ]);
+        // One immediate retry of the SAME voice id only — never silently swap ar_m1↔ar_f1.
+        if ((!$speech['ok'] || $speech['bytes'] === '') && ($speech['error'] ?? '') !== 'quota') {
+            $speech = rateb_easyvoice_speech($ttsInput, $voiceId, 'mp3', $deliverySpeed, [
+                'ev_tone' => (string) $ad['ev_tone'],
+                'ev_volume_db' => (float) $ad['ev_volume_db'],
+                'prepare_delivery' => false,
+            ]);
+        }
+    }
+    // Auto mode only: independent Sawtak provider failover (explicit voice id in response).
+    if ((!$speech['ok'] || $speech['bytes'] === '') && !empty($autoRequested) && $sawtakKey !== '') {
+        $wanted = rateb_voice_sawtak_auto_fallback_id();
+        $selected = rateb_sawtak_find($wanted);
+        if ($selected === null) {
+            http_response_code(502);
+            echo json_encode(['error' => rateb_ui_error('voice_provider'), 'code' => 'voice_provider', 'state' => 'failed'], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        $useEasyvoice = false;
+        $GLOBALS['rateb_voice_failover'] = [
+            'from' => 'easyvoice:' . $voiceId,
+            'to' => 'sawtak:' . $wanted,
+            'reason' => $quotaOk ? (string) ($speech['error'] ?? 'provider') : 'easyvoice_quota',
+        ];
+    } elseif (!$speech['ok'] || $speech['bytes'] === '') {
+        http_response_code($quotaOk ? 502 : 503);
         echo json_encode([
-            'error' => ui_language() === 'ar'
-                ? 'حصة EasyVoice المجانية غير متاحة حالياً.'
-                : 'EasyVoice free quota is not available right now.',
-            'code' => 'easyvoice_quota',
+            'error' => $quotaOk
+                ? rateb_ui_error('voice_provider')
+                : (ui_language() === 'ar' ? 'حصة EasyVoice المجانية غير متاحة حالياً.' : 'EasyVoice free quota is not available right now.'),
+            'code' => $quotaOk ? 'voice_provider' : 'easyvoice_quota',
             'state' => 'unavailable',
         ], JSON_UNESCAPED_UNICODE);
         exit;
-    }
-    // Advertising delivery: moderately faster than flat corporate 1.0; keep UI tempo as a floor.
-    $ad = rateb_easyvoice_ad_delivery_defaults();
-    $deliverySpeed = max((float) $ad['speed'], (float) $tempo);
-    $speech = rateb_easyvoice_speech($ttsInput, (string) $selected['id'], 'mp3', $deliverySpeed, [
-        'ev_tone' => (string) $ad['ev_tone'],
-        'ev_volume_db' => (float) $ad['ev_volume_db'],
-        'prepare_delivery' => false,
-    ]);
-    if (!$speech['ok'] || $speech['bytes'] === '') {
-        http_response_code(502);
-        echo json_encode(['error' => rateb_ui_error('voice_provider'), 'code' => 'voice_provider', 'state' => 'failed'], JSON_UNESCAPED_UNICODE);
+    } else {
+        try {
+            media_store_bytes(
+                $campaign,
+                'audio',
+                'ai',
+                $lang === 'ar' ? 'voiceover-ar.mp3' : 'voiceover-en.mp3',
+                $speech['mime'] !== '' ? $speech['mime'] : 'audio/mpeg',
+                $speech['bytes']
+            );
+        } catch (Throwable $error) {
+            http_response_code(500);
+            echo json_encode(['error' => rateb_ui_error('voice_provider'), 'code' => 'voice_provider', 'state' => 'failed'], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        rateb_store_voice_script((int) $campaign['id'], $spoken);
+        echo json_encode([
+            'ok' => true,
+            'state' => 'ready',
+            'provider' => 'easyvoice',
+            'voice_id' => $voiceId,
+            'redirect' => '/campaign.php?id=' . (int) $campaign['id'] . '&play=1#voice',
+        ], JSON_UNESCAPED_UNICODE);
         exit;
     }
-    try {
-        media_store_bytes(
-            $campaign,
-            'audio',
-            'ai',
-            $lang === 'ar' ? 'voiceover-ar.mp3' : 'voiceover-en.mp3',
-            $speech['mime'] !== '' ? $speech['mime'] : 'audio/mpeg',
-            $speech['bytes']
-        );
-    } catch (Throwable $error) {
-        http_response_code(500);
-        echo json_encode(['error' => rateb_ui_error('voice_provider'), 'code' => 'voice_provider', 'state' => 'failed'], JSON_UNESCAPED_UNICODE);
-        exit;
-    }
-    rateb_store_voice_script((int) $campaign['id'], $spoken);
-    echo json_encode([
-        'ok' => true,
-        'state' => 'ready',
-        'provider' => 'easyvoice',
-        'redirect' => '/campaign.php?id=' . (int) $campaign['id'] . '&play=1#voice',
-    ], JSON_UNESCAPED_UNICODE);
-    exit;
 }
 
 rateb_reservation_sweep(db(), $userId, 'voice', 'saudi_voice', rateb_voice_reservation_max_age());
@@ -289,7 +318,17 @@ try {
 rateb_reservation_settle(db(), (int) $gate['id'], $userId, 'completed', 'saudi_voice');
 rateb_store_voice_script((int) $campaign['id'], $spoken);
 
-echo json_encode(['ok' => true, 'state' => 'ready', 'redirect' => '/campaign.php?id=' . (int) $campaign['id'] . '&play=1#voice'], JSON_UNESCAPED_UNICODE);
+$payloadOut = [
+    'ok' => true,
+    'state' => 'ready',
+    'provider' => 'sawtak',
+    'voice_id' => (string) ($selected['id'] ?? ''),
+    'redirect' => '/campaign.php?id=' . (int) $campaign['id'] . '&play=1#voice',
+];
+if (!empty($GLOBALS['rateb_voice_failover']) && is_array($GLOBALS['rateb_voice_failover'])) {
+    $payloadOut['failover'] = $GLOBALS['rateb_voice_failover'];
+}
+echo json_encode($payloadOut, JSON_UNESCAPED_UNICODE);
 
 function rateb_store_voice_script(int $campaignId, string $script): void
 {

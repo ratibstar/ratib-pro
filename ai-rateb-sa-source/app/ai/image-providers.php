@@ -166,9 +166,19 @@ function rateb_image_openai_configured(): bool
 /**
  * Temporary FREE-plan experimental gate. Never true for paid plans or other users.
  */
+function rateb_image_paid_backup_approved(): bool
+{
+    $v = strtolower(trim((string) getenv('RATEB_IMAGE_PAID_BACKUP_APPROVED')));
+    return in_array($v, ['1', 'on', 'true', 'yes'], true);
+}
+
 function rateb_image_openai_eligible(int $userId, string $packageType = ''): bool
 {
     if ($userId < 1 || !rateb_image_openai_configured()) {
+        return false;
+    }
+    // Paid OpenAI backup requires explicit company approval — never silent spend.
+    if (!rateb_image_paid_backup_approved()) {
         return false;
     }
     $cfg = rateb_image_openai_config();

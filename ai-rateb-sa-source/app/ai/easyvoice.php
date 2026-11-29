@@ -8,13 +8,19 @@ declare(strict_types=1);
 
 function rateb_easyvoice_configured(): bool
 {
-    $key = trim((string) getenv('EASYVOICE_API_KEY'));
+    if (!function_exists('rateb_voice_env')) {
+        require_once __DIR__ . '/voice-env.php';
+    }
+    $key = rateb_voice_env('EASYVOICE_API_KEY');
     return $key !== '' && str_starts_with($key, 'ev_');
 }
 
 function rateb_easyvoice_api_key(): string
 {
-    return trim((string) getenv('EASYVOICE_API_KEY'));
+    if (!function_exists('rateb_voice_env')) {
+        require_once __DIR__ . '/voice-env.php';
+    }
+    return rateb_voice_env('EASYVOICE_API_KEY');
 }
 
 /** Free-tier Arabic MSA voices only (docs: ar_m1 / ar_f1). */

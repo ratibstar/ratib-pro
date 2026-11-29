@@ -100,6 +100,13 @@ function rateb_video_production_create_blocked(string $provider): bool
     $provider = strtolower(trim($provider));
     $state = rateb_video_production_capacity_load();
     $row = is_array($state['providers'][$provider] ?? null) ? $state['providers'][$provider] : [];
+    // Capacity create failures (429/503) stay blocked until a real create succeeds.
+    // Health "accepting" must never clear this gate.
+    $reason = (string) ($row['last_create_reason'] ?? '');
+    $lastOk = array_key_exists('last_create_ok', $row) ? (bool) $row['last_create_ok'] : null;
+    if ($lastOk === false && in_array($reason, ['http_429', 'provider_busy', '429', '503', 'http_503'], true)) {
+        return true;
+    }
     $until = (string) ($row['create_blocked_until'] ?? '');
     if ($until === '') {
         return false;
@@ -193,10 +200,8 @@ function rateb_video_production_funded_usd_estimate(): float
 {
     $total = 0.0;
     if (!class_exists('RunwareVideoProvider', false)) {
-        $adapterFile = __DIR__ . '/free-adapters.php';
-        if (is_file($adapterFile)) {
-            require_once $adapterFile;
-        }
+        require_once __DIR__ . '/provider.php';
+        require_once __DIR__ . '/free-adapters.php';
     }
     try {
         if (class_exists('RunwareVideoProvider')) {
@@ -212,6 +217,122 @@ function rateb_video_production_funded_usd_estimate(): float
         // ignore probe failures
     }
     return round($total, 4);
+}
+
+/**
+ * Central capacity dashboard snapshot (read-only). Never generates media.
+ *
+ * @return array<string,mixed>
+ */
+function rateb_production_capacity_dashboard(): array
+{
+    if (!function_exists('rateb_image_cf_configured')) {
+        require_once dirname(__DIR__) . '/ai/image-providers.php';
+    }
+    if (!function_exists('rateb_easyvoice_configured')) {
+        require_once dirname(__DIR__) . '/ai/voice-env.php';
+        require_once dirname(__DIR__) . '/ai/easyvoice.php';
+        require_once dirname(__DIR__) . '/ai/namaa.php';
+        require_once dirname(__DIR__) . '/ai/sawtak.php';
+    }
+    $video = rateb_video_production_preflight(true);
+    $costVideoPerSec = 0.025; // fal MiniMax H3 Turbo list price (approx)
+    $costImagePaid = 0.04; // OpenAI Images rough floor
+    $costVoiceMin = 0.0; // EasyVoice free path
+    $targetCampaigns = 100;
+    $secPerCampaign = 5;
+    $primaryReserve = round($targetCampaigns * $secPerCampaign * $costVideoPerSec, 2);
+    $backupReserve = round($primaryReserve * 1.5, 2);
+    $funded = (float) ($video['snapshot']['funded_usd_estimate'] ?? 0);
+    $additional = max(0.0, round(($primaryReserve + $backupReserve) - $funded, 2));
+
+    $voicePaths = [];
+    if (rateb_easyvoice_configured()) {
+        $voicePaths[] = ['provider' => 'easyvoice', 'voices' => ['ar_m1', 'ar_f1'], 'role' => 'primary'];
+    }
+    $ai = is_file(dirname(__DIR__, 2) . '/config/ai.php') ? require dirname(__DIR__, 2) . '/config/ai.php' : [];
+    if (rateb_sawtak_configured() || trim((string) ($ai['sawtak_api_key'] ?? '')) !== '') {
+        $voicePaths[] = ['provider' => 'sawtak', 'voices' => ['auto_fallback_najdi'], 'role' => 'backup'];
+    }
+    if (rateb_namaa_configured()) {
+        $voicePaths[] = ['provider' => 'namaa', 'voices' => ['namaa_saudi_m1'], 'role' => 'target'];
+    }
+
+    $image = [
+        [
+            'provider' => 'cloudflare',
+            'model' => 'flux-1-schnell',
+            'role' => 'free_primary',
+            'configured' => rateb_image_cf_configured(),
+            'cost_per_image_usd' => 0.0,
+        ],
+        [
+            'provider' => 'pollinations',
+            'model' => 'default',
+            'role' => 'free_backup',
+            'configured' => true,
+            'cost_per_image_usd' => 0.0,
+        ],
+        [
+            'provider' => 'horde',
+            'model' => 'community',
+            'role' => 'free_async',
+            'configured' => rateb_image_horde_configured(),
+            'cost_per_image_usd' => 0.0,
+        ],
+        [
+            'provider' => 'openai',
+            'model' => 'images',
+            'role' => 'paid_backup',
+            'configured' => rateb_image_openai_configured(),
+            'cost_per_image_usd' => $costImagePaid,
+            'paid_approved' => in_array(strtolower(trim((string) getenv('RATEB_IMAGE_PAID_BACKUP_APPROVED'))), ['1', 'on', 'true', 'yes'], true),
+        ],
+    ];
+
+    $alerts = $video['snapshot']['alerts'] ?? [];
+    if ((int) ($video['snapshot']['ready_count'] ?? 0) < 1) {
+        $alerts[] = [
+            'at' => gmdate('c'),
+            'level' => 'critical',
+            'code' => 'no_video_dispatch_ready',
+            'message' => 'No video provider is create-ready. Customer video start is refused before charge.',
+        ];
+    }
+    if ($funded < 1.0) {
+        $alerts[] = [
+            'at' => gmdate('c'),
+            'level' => 'critical',
+            'code' => 'funded_reserve_low',
+            'message' => 'Funded USD reserve below $1. Paid video backups cannot be create-verified.',
+        ];
+    }
+
+    return [
+        'updated_at' => gmdate('c'),
+        'video' => $video,
+        'voice_paths_active' => count($voicePaths),
+        'voice_paths' => $voicePaths,
+        'image_providers' => $image,
+        'costs' => [
+            'video_usd_per_second' => $costVideoPerSec,
+            'image_paid_usd' => $costImagePaid,
+            'voice_usd_per_minute' => $costVoiceMin,
+        ],
+        'funding' => [
+            'target_campaigns' => $targetCampaigns,
+            'seconds_per_campaign' => $secPerCampaign,
+            'primary_reserve_usd' => $primaryReserve,
+            'backup_reserve_usd' => $backupReserve,
+            'funded_usd_estimate' => $funded,
+            'additional_funding_required_usd' => $additional,
+            'auto_topup' => false,
+            'note' => 'Approval required before any provider purchase. fal min top-up ~$1; Runware often $20 minimum.',
+        ],
+        'policy' => $video['snapshot']['policy'] ?? [],
+        'alerts' => $alerts,
+        'commercially_ready' => !empty($video['snapshot']['commercially_ready']),
+    ];
 }
 
 /**

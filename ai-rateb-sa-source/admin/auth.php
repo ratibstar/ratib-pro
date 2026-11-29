@@ -186,6 +186,7 @@ function admin_nav_items(): array
         ['permission' => 'finance.export', 'group' => 'finance', 'href' => '/admin/finance-export.php?export=summary&range=30', 'en' => 'Export finance CSV', 'ar' => 'تصدير المالية CSV'],
         ['permission' => 'operations.view', 'group' => 'operations', 'href' => '/admin/usage.php', 'en' => 'Credits & usage', 'ar' => 'النقاط والاستخدام'],
         ['permission' => 'operations.view', 'group' => 'operations', 'href' => '/admin/usage.php#providers', 'en' => 'AI providers', 'ar' => 'مزوّدو الذكاء'],
+        ['permission' => 'operations.view', 'group' => 'operations', 'href' => '/admin/production-capacity.php', 'en' => 'Production capacity', 'ar' => 'سعة الإنتاج'],
         ['permission' => 'operations.view', 'group' => 'system', 'href' => '/admin/audit.php', 'en' => 'Audit log', 'ar' => 'سجل التدقيق'],
         ['permission' => 'settings.manage', 'group' => 'system', 'href' => '/admin/settings.php', 'en' => 'System & public site', 'ar' => 'النظام والموقع العام'],
         ['permission' => 'staff.manage', 'group' => 'security', 'href' => '/admin/staff.php', 'en' => 'Admin staff', 'ar' => 'موظفو المنصة'],
