@@ -43,14 +43,14 @@ final class FreeOnlineVideoManager implements RatebVideoProvider
         return rateb_video_free_provider_statuses($probe);
     }
 
-    public function generateFromImage(string $imageDataUri, string $prompt, int $seconds, string $ratio): array
+    public function generateFromImage(string $imageDataUri, string $prompt, int $seconds, string $ratio, bool $ignoreCooldown = false): array
     {
-        return $this->generateWithFailover('image', $imageDataUri, $prompt, $seconds, $ratio);
+        return $this->generateWithFailover('image', $imageDataUri, $prompt, $seconds, $ratio, $ignoreCooldown);
     }
 
-    public function generateFromText(string $prompt, int $seconds, string $ratio): array
+    public function generateFromText(string $prompt, int $seconds, string $ratio, bool $ignoreCooldown = false): array
     {
-        return $this->generateWithFailover('text', '', $prompt, $seconds, $ratio);
+        return $this->generateWithFailover('text', '', $prompt, $seconds, $ratio, $ignoreCooldown);
     }
 
     public function generateFromVideo(string $videoUri, string $prompt, int $seconds, string $ratio): array
@@ -82,14 +82,29 @@ final class FreeOnlineVideoManager implements RatebVideoProvider
         throw new RuntimeException('rejected');
     }
 
-    /** @return array{task_id:string} */
-    private function generateWithFailover(string $mode, string $imageDataUri, string $prompt, int $seconds, string $ratio): array
-    {
+    /**
+     * Immediate free-chain create with same-request failover.
+     * On 429/busy: try the next verified-free provider in this call (no waiting queue).
+     *
+     * @return array{task_id:string}
+     */
+    private function generateWithFailover(
+        string $mode,
+        string $imageDataUri,
+        string $prompt,
+        int $seconds,
+        string $ratio,
+        bool $ignoreCooldown = false
+    ): array {
         $tried = [];
         $sawCapacityBlock = false;
+        $started = hrtime(true);
         foreach (rateb_video_free_provider_order() as $name) {
             $status = rateb_video_free_provider_status($name, false);
-            if (rateb_video_registry_in_cooldown($name)) {
+            $cooling = rateb_video_registry_in_cooldown($name);
+            // Customer-click dispatch ignores prior cooldown so failover is attempted now.
+            // Background poll path keeps cooldown to avoid hammering a full provider.
+            if ($cooling && !$ignoreCooldown) {
                 rateb_video_free_audit_write([
                     'event' => 'skip',
                     'provider' => $name,
@@ -129,6 +144,8 @@ final class FreeOnlineVideoManager implements RatebVideoProvider
                     'seconds' => $seconds,
                     'prompt' => $prompt,
                     'task_prefix' => $name,
+                    'dispatch_ms' => (int) ((hrtime(true) - $started) / 1_000_000),
+                    'immediate' => $ignoreCooldown,
                 ]);
                 return ['task_id' => $name . ':' . $rawId];
             } catch (RuntimeException $e) {
@@ -138,6 +155,8 @@ final class FreeOnlineVideoManager implements RatebVideoProvider
                     'provider' => $name,
                     'reason' => $code,
                     'mode' => $mode,
+                    'dispatch_ms' => (int) ((hrtime(true) - $started) / 1_000_000),
+                    'immediate' => $ignoreCooldown,
                 ]);
                 if (rateb_video_free_error_is_quota($code)) {
                     rateb_video_free_audit_mark_exhausted($name, $code);
@@ -150,7 +169,7 @@ final class FreeOnlineVideoManager implements RatebVideoProvider
                         'reason' => $code,
                     ]);
                 }
-                // Failover to next eligible provider; never retry a cooling provider in this tick.
+                // Immediate failover to next verified-free provider in this same request.
                 continue;
             }
         }
@@ -158,6 +177,8 @@ final class FreeOnlineVideoManager implements RatebVideoProvider
             'event' => 'chain_exhausted',
             'tried' => $tried,
             'reason' => $sawCapacityBlock ? 'http_429' : 'no_free_video_provider',
+            'dispatch_ms' => (int) ((hrtime(true) - $started) / 1_000_000),
+            'immediate' => $ignoreCooldown,
         ]);
         throw new RuntimeException($sawCapacityBlock ? 'http_429' : 'no_free_video_provider');
     }

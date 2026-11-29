@@ -346,6 +346,47 @@ function rateb_video_latest_job(PDO $pdo, int $campaignId, int $userId): ?array
     return $row ?: null;
 }
 
+/** True when storyboard already has a provider task id (provider accepted create). */
+function rateb_video_storyboard_has_task(array $job): bool
+{
+    $scenes = json_decode((string) ($job['storyboard'] ?? ''), true);
+    if (!is_array($scenes)) {
+        return false;
+    }
+    foreach ($scenes as $scene) {
+        if (is_array($scene) && trim((string) ($scene['task_id'] ?? '')) !== '') {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * Active generation the customer is waiting on provider for.
+ * Soft "queued + provider_busy" waiting-queue rows are NOT active.
+ */
+function rateb_video_job_is_active_generation(array $job): bool
+{
+    $status = (string) ($job['status'] ?? '');
+    if ($status === 'processing') {
+        return true;
+    }
+    return $status === 'queued' && rateb_video_storyboard_has_task($job);
+}
+
+/**
+ * Legacy soft-wait rows left by the old multi-customer queue.
+ * Preserved for investigation; never auto-retried or claimed.
+ */
+function rateb_video_job_is_legacy_soft_queue(array $job): bool
+{
+    $status = (string) ($job['status'] ?? '');
+    $error = (string) ($job['error_code'] ?? '');
+    return $status === 'queued'
+        && in_array($error, ['provider_busy', 'http_429'], true)
+        && !rateb_video_storyboard_has_task($job);
+}
+
 function rateb_video_approved(PDO $pdo, int $campaignId, int $userId): ?array
 {
     $stmt = $pdo->prepare("SELECT j.*, m.stored_name, m.bytes, m.mime FROM video_jobs j
@@ -357,24 +398,26 @@ function rateb_video_approved(PDO $pdo, int $campaignId, int $userId): ?array
     return $row ?: null;
 }
 
-/** @return array{ok:bool,code:string,job_id:int} */
+/**
+ * @return array{ok:bool,code:string,job_id:int,status?:string,dispatch_ms?:int}
+ */
 function rateb_video_start(PDO $pdo, array $campaign, array $strategyRow, array $copyRows, array $images, int $seconds = 5): array
 {
     $provider = rateb_video_provider();
     if ($provider instanceof FreeOnlineVideoManager || rateb_video_free_only_mode()) {
-        // Accept the customer job even when providers are cooling — worker retries later.
+        // Immediate dispatch only — never accept a soft waiting-queue job while cooling.
         if (!$provider instanceof FreeOnlineVideoManager || !rateb_video_registry_has_configured_free()) {
-            return ['ok' => false, 'code' => 'no_free_video_provider', 'job_id' => 0];
+            return ['ok' => false, 'code' => 'no_free_video_provider', 'job_id' => 0, 'status' => 'failed'];
         }
         $providerName = 'free_chain';
     } else {
         if (!rateb_video_registry_paid_approved() && $provider->name() !== 'private') {
-            return ['ok' => false, 'code' => 'no_free_video_provider', 'job_id' => 0];
+            return ['ok' => false, 'code' => 'no_free_video_provider', 'job_id' => 0, 'status' => 'failed'];
         }
         $providerName = $provider->configured() ? $provider->name() : 'local';
     }
     if ((string) ($strategyRow['approval_status'] ?? '') !== 'approved') {
-        return ['ok' => false, 'code' => 'missing_copy', 'job_id' => 0];
+        return ['ok' => false, 'code' => 'missing_copy', 'job_id' => 0, 'status' => 'failed'];
     }
     $approvedCopy = false;
     foreach ($copyRows as $row) {
@@ -384,26 +427,33 @@ function rateb_video_start(PDO $pdo, array $campaign, array $strategyRow, array 
         }
     }
     if (!$approvedCopy) {
-        return ['ok' => false, 'code' => 'missing_copy', 'job_id' => 0];
+        return ['ok' => false, 'code' => 'missing_copy', 'job_id' => 0, 'status' => 'failed'];
     }
     if ($images === []) {
-        return ['ok' => false, 'code' => 'missing_image', 'job_id' => 0];
+        return ['ok' => false, 'code' => 'missing_image', 'job_id' => 0, 'status' => 'failed'];
     }
     $active = rateb_video_latest_job($pdo, (int) $campaign['id'], (int) $campaign['user_id']);
-    if ($active && in_array((string) $active['status'], ['queued', 'processing'], true)) {
-        return ['ok' => true, 'code' => '', 'job_id' => (int) $active['id']];
+    // Duplicate guard: only block when a provider task is already running.
+    // Legacy soft-queue rows (queued/provider_busy, no task) do not block a new click.
+    if ($active && rateb_video_job_is_active_generation($active)) {
+        return [
+            'ok' => true,
+            'code' => '',
+            'job_id' => (int) $active['id'],
+            'status' => (string) ($active['status'] ?? 'processing'),
+        ];
     }
     $plan = rateb_user_plan($pdo, (int) $campaign['user_id']);
     $durationCode = rateb_video_duration_code($plan, $seconds);
     if ($durationCode !== '') {
-        return ['ok' => false, 'code' => $durationCode, 'job_id' => 0];
+        return ['ok' => false, 'code' => $durationCode, 'job_id' => 0, 'status' => 'failed'];
     }
     $strategy = rateb_strategy_document((string) $strategyRow['content']) ?? [];
     $prefer = (string) (rateb_output_language($pdo, $campaign)['speech'] ?? 'ar') === 'en' ? 'en' : 'ar';
     $parts = rateb_video_copy_parts($copyRows, $prefer);
     $scenes = rateb_video_storyboard($campaign, $strategy, $parts, $images, $seconds, rateb_video_brand($pdo, (int) $campaign['user_id']), $prefer);
     if ($scenes === []) {
-        return ['ok' => false, 'code' => 'invalid', 'job_id' => 0];
+        return ['ok' => false, 'code' => 'invalid', 'job_id' => 0, 'status' => 'failed'];
     }
     $seconds = 0;
     foreach ($scenes as $scene) {
@@ -421,9 +471,49 @@ function rateb_video_start(PDO $pdo, array $campaign, array $strategyRow, array 
     } else {
         $gate = rateb_usage_begin($pdo, (int) $campaign['user_id'], (int) $campaign['id'], 'video', $seconds);
         if (!$gate['ok']) {
-            return ['ok' => false, 'code' => (string) $gate['code'], 'job_id' => 0];
+            return ['ok' => false, 'code' => (string) $gate['code'], 'job_id' => 0, 'status' => 'failed'];
         }
     }
+
+    // Free chain: dispatch provider create NOW. No soft queue insert on busy/429.
+    if ($providerName === 'free_chain' && $provider instanceof FreeOnlineVideoManager) {
+        $dispatch = rateb_video_dispatch_free_immediate($pdo, $campaign, $provider, $scenes);
+        if (!$dispatch['ok']) {
+            $usageId = (int) ($gate['id'] ?? 0);
+            if ($usageId > 0) {
+                rateb_usage_finish($pdo, $usageId, 'failed');
+                rateb_refund_credits((int) $campaign['user_id'], 'video_storyboard', (int) $campaign['id']);
+            }
+            return [
+                'ok' => false,
+                'code' => (string) $dispatch['code'],
+                'job_id' => 0,
+                'status' => 'failed',
+                'dispatch_ms' => (int) ($dispatch['dispatch_ms'] ?? 0),
+            ];
+        }
+        $scenes = $dispatch['scenes'];
+        $insert = $pdo->prepare(
+            "INSERT INTO video_jobs (campaign_id, user_id, status, provider, storyboard, usage_id, watermark, approval_status, error_code)
+             VALUES (?, ?, 'processing', ?, ?, ?, ?, 'draft', '')"
+        );
+        $insert->execute([
+            (int) $campaign['id'],
+            (int) $campaign['user_id'],
+            $providerName,
+            json_encode($scenes, JSON_UNESCAPED_UNICODE),
+            (int) $gate['id'],
+            !empty($gate['watermark']) ? 1 : 0,
+        ]);
+        return [
+            'ok' => true,
+            'code' => '',
+            'job_id' => (int) $pdo->lastInsertId(),
+            'status' => 'processing',
+            'dispatch_ms' => (int) ($dispatch['dispatch_ms'] ?? 0),
+        ];
+    }
+
     $insert = $pdo->prepare('INSERT INTO video_jobs (campaign_id, user_id, status, provider, storyboard, usage_id, watermark, approval_status) VALUES (?, ?, \'queued\', ?, ?, ?, ?, \'draft\')');
     $insert->execute([
         (int) $campaign['id'],
@@ -433,7 +523,62 @@ function rateb_video_start(PDO $pdo, array $campaign, array $strategyRow, array 
         (int) $gate['id'],
         !empty($gate['watermark']) ? 1 : 0,
     ]);
-    return ['ok' => true, 'code' => '', 'job_id' => (int) $pdo->lastInsertId()];
+    return ['ok' => true, 'code' => '', 'job_id' => (int) $pdo->lastInsertId(), 'status' => 'queued'];
+}
+
+/**
+ * Call verified-free providers immediately (same request failover on 429).
+ *
+ * @param array<int,array<string,mixed>> $scenes
+ * @return array{ok:bool,code:string,scenes:array<int,array<string,mixed>>,dispatch_ms:int}
+ */
+function rateb_video_dispatch_free_immediate(PDO $pdo, array $campaign, FreeOnlineVideoManager $provider, array $scenes): array
+{
+    $started = hrtime(true);
+    if ($scenes === [] || !is_array($scenes[0] ?? null)) {
+        return ['ok' => false, 'code' => 'invalid', 'scenes' => $scenes, 'dispatch_ms' => 0];
+    }
+    $scene = $scenes[0];
+    $image = $pdo->prepare('SELECT * FROM campaign_media WHERE id = ? AND campaign_id = ? AND user_id = ? AND kind = \'image\'');
+    $image->execute([(int) ($scene['image_id'] ?? 0), (int) $campaign['id'], (int) $campaign['user_id']]);
+    $row = $image->fetch(PDO::FETCH_ASSOC);
+    if (!$row) {
+        return ['ok' => false, 'code' => 'missing_image', 'scenes' => $scenes, 'dispatch_ms' => 0];
+    }
+    try {
+        $created = $provider->generateFromImage(
+            rateb_video_image_data_uri($row),
+            (string) ($scene['prompt'] ?? ''),
+            (int) ($scene['duration'] ?? 5),
+            rateb_video_ratio(),
+            true
+        );
+        $taskId = (string) ($created['task_id'] ?? '');
+        if ($taskId === '') {
+            throw new RuntimeException('provider');
+        }
+        $scenes[0]['task_id'] = $taskId;
+        $scenes[0]['status'] = 'processing';
+        return [
+            'ok' => true,
+            'code' => '',
+            'scenes' => $scenes,
+            'dispatch_ms' => (int) ((hrtime(true) - $started) / 1_000_000),
+        ];
+    } catch (RuntimeException $error) {
+        $code = $error->getMessage();
+        if ($code === 'http_429' || $code === 'provider_busy') {
+            $code = 'provider_busy';
+        } elseif (!in_array($code, ['not_configured', 'auth', 'rejected', 'rejected_image', 'rejected_model', 'rejected_credit', 'timeout', 'provider', 'invalid', 'missing_image', 'no_free_video_provider'], true)) {
+            $code = 'provider';
+        }
+        return [
+            'ok' => false,
+            'code' => $code,
+            'scenes' => $scenes,
+            'dispatch_ms' => (int) ((hrtime(true) - $started) / 1_000_000),
+        ];
+    }
 }
 
 function rateb_video_fail(PDO $pdo, array $job, string $code): void
@@ -613,7 +758,15 @@ function rateb_video_advance(PDO $pdo, array $job, array $campaign): array
             $job['error_code'] = '';
             return $job;
         }
-        // Transient capacity: keep the customer job queued (no refund, no browser wait).
+        // Free-chain: never soft-queue for later retries. Fail immediately (zero waiting queue).
+        if ((string) ($job['provider'] ?? '') === 'free_chain'
+            && ($code === 'http_429' || $code === 'provider_busy' || $code === 'no_free_video_provider')) {
+            rateb_video_fail($pdo, $job, $code === 'http_429' ? 'provider_busy' : $code);
+            $job['status'] = 'failed';
+            $job['error_code'] = $code === 'http_429' ? 'provider_busy' : $code;
+            return $job;
+        }
+        // Non-free providers may still soft-defer (legacy paid path only).
         if ($code === 'http_429' || $code === 'provider_busy') {
             return rateb_video_defer_busy($pdo, $job, $code);
         }
@@ -842,9 +995,9 @@ function rateb_video_message(string $code, bool $arabic): string
         'video_too_long' => 'مدة خطتك لا تكفي لمشهد الفيديو.',
         'video_paid' => '١٥ و٢٠ و٣٠ ثانية متاحة في الباقات المدفوعة.',
         'video_free_used' => 'استخدمت الفيديوين المجانيين لهذا الشهر.',
-        'no_free_video_provider' => 'لا يوجد مزوّد فيديو أونلاين مجاني متاح حاليًا (أو انتهت الحصص المجانية).',
-        'http_429' => 'المزوّد مشغول مؤقتًا. طلبك ما زال في القائمة ويمكنك مغادرة الصفحة — سنُكمل تلقائيًا.',
-        'provider_busy' => 'كل مزوّدي الفيديو المشمولين مشغولون مؤقتًا. طلبك باقٍ في القائمة — يمكنك مغادرة الصفحة وسنُعلمك عند الجاهزية.',
+        'no_free_video_provider' => 'لا يوجد مزوّد فيديو أونلاين مجاني متاح حاليًا (أو انتهت الحصص المجانية). لم يُخصم أي رصيد.',
+        'http_429' => 'مزوّدو الفيديو المجانيون مشغولون الآن. لم يُحفظ طلب انتظار ولم يُخصم أي رصيد — حاول مرة أخرى بعد قليل.',
+        'provider_busy' => 'مزوّدو الفيديو المجانيون مشغولون الآن. لم يُحفظ طلب انتظار ولم يُخصم أي رصيد — حاول مرة أخرى بعد قليل.',
         'credits' => 'رصيد النقاط غير كافٍ، اضغط هنا لترقية الباقة',
         'package' => 'هذه الميزة غير متاحة في الباقة المجانية، اضغط هنا لترقية الباقة',
         'storage' => 'تعذر حفظ الفيديو.',
@@ -867,9 +1020,9 @@ function rateb_video_message(string $code, bool $arabic): string
         'video_too_long' => 'Your plan duration is too short for a video scene.',
         'video_paid' => '15, 20, and 30 seconds are available on paid plans.',
         'video_free_used' => 'The two free videos for this month have been used.',
-        'no_free_video_provider' => 'No free online video provider is available (or free quotas are exhausted).',
-        'http_429' => 'The provider is temporarily busy. Your job stays queued — you can leave this page and we will continue automatically.',
-        'provider_busy' => 'All eligible video providers are temporarily busy. Your job stays queued — you can leave and we will notify you when it is ready.',
+        'no_free_video_provider' => 'No free online video provider is available right now (or free quotas are exhausted). No credits were charged.',
+        'http_429' => 'Free video providers are busy right now. No waiting job was saved and no credits were charged — try again shortly.',
+        'provider_busy' => 'Free video providers are busy right now. No waiting job was saved and no credits were charged — try again shortly.',
         'credits' => 'Not enough credits. Click here to upgrade.',
         'package' => 'This feature is not in the free package. Click here to upgrade.',
         'storage' => 'The video could not be saved.',

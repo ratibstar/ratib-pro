@@ -19,25 +19,44 @@ if (!$job) {
     exit;
 }
 
+// Legacy soft-wait rows are not customer progress — surface as idle so Generate can retry.
+if (rateb_video_job_is_legacy_soft_queue($job)) {
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode([
+        'ok' => true,
+        'status' => 'empty',
+        'label' => '',
+        'approval' => '',
+        'media_id' => 0,
+        'job_id' => (int) ($job['id'] ?? 0),
+        'attempts' => (int) ($job['attempts'] ?? 0),
+        'can_leave' => true,
+        'providers_busy' => false,
+        'legacy_soft_queue' => true,
+        'format' => '9:16',
+        'error' => '',
+        'message' => '',
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 $status = (string) ($job['status'] ?? '');
 $lockedUntil = (string) ($job['locked_until'] ?? '');
 $due = $lockedUntil === '' || (strtotime($lockedUntil) !== false && strtotime($lockedUntil) <= time());
 
-// Browser polls are read-mostly. The cron worker owns advancement so customers
-// never need to keep a tab open. Light advance only when the job is due and unlocked.
-if (in_array($status, ['queued', 'processing'], true) && $due) {
+// Poll active provider tasks only (task already accepted). Never soft-queue new creates here.
+if (rateb_video_job_is_active_generation($job) && $due) {
     $job = rateb_video_advance($pdo, $job, $campaign);
     $status = (string) ($job['status'] ?? $status);
 }
 
 $labels = [
-    'queued' => $arabic ? 'في الانتظار' : 'Queued',
-    'processing' => $arabic ? 'جارٍ المعالجة' : 'Processing',
+    'queued' => $arabic ? 'جارٍ الإرسال' : 'Dispatching',
+    'processing' => $arabic ? 'جارٍ إنشاء الفيديو عند المزوّد' : 'Provider is creating the video',
     'completed' => $arabic ? 'مكتمل' : 'Completed',
     'failed' => $arabic ? 'فشل' : 'Failed',
 ];
 $errorCode = (string) ($job['error_code'] ?? '');
-$softBusy = in_array($errorCode, ['provider_busy', 'http_429'], true) && $status === 'queued';
 
 header('Content-Type: application/json; charset=utf-8');
 echo json_encode([
@@ -48,15 +67,15 @@ echo json_encode([
     'media_id' => (int) ($job['output_media_id'] ?? 0),
     'job_id' => (int) ($job['id'] ?? 0),
     'attempts' => (int) ($job['attempts'] ?? 0),
-    'can_leave' => true,
-    'providers_busy' => $softBusy || rateb_video_registry_all_cooling_or_unavailable(),
+    'can_leave' => $status === 'processing' || $status === 'completed',
+    'providers_busy' => false,
     'format' => '9:16',
     'error' => ($status === 'failed' && $errorCode !== '' && $errorCode !== 'package')
         ? rateb_video_message($errorCode, $arabic)
-        : ($softBusy ? rateb_video_message('provider_busy', $arabic) : ''),
-    'message' => $status === 'queued' || $status === 'processing'
+        : '',
+    'message' => $status === 'processing'
         ? ($arabic
-            ? 'يمكنك مغادرة الصفحة. سنُكمل الفيديو في الخلفية ونُعلمك عند الجاهزية.'
-            : 'You can leave this page. We will finish the video in the background and notify you when it is ready.')
+            ? 'المزوّد يعمل على الفيديو الآن. يمكنك متابعة الحالة هنا.'
+            : 'The provider is creating your video now. You can watch progress here.')
         : '',
 ], JSON_UNESCAPED_UNICODE);

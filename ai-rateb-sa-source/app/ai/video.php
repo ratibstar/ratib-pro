@@ -34,20 +34,19 @@ $images = db()->prepare("SELECT * FROM campaign_media WHERE campaign_id = ? AND 
 $images->execute([(int) $campaign['id'], (int) $campaign['user_id']]);
 $seconds = (int) ($_POST['seconds'] ?? 5);
 $result = rateb_video_start(db(), $campaign, $strategy ?: [], $copy, $images->fetchAll(), $seconds);
-$busy = rateb_video_registry_all_cooling_or_unavailable();
+$status = (string) ($result['status'] ?? ($result['ok'] ? 'processing' : 'failed'));
 $payload = [
     'ok' => $result['ok'],
     'job_id' => $result['job_id'],
-    'status' => $result['ok'] ? 'queued' : 'failed',
-    'can_leave' => $result['ok'],
-    'providers_busy' => $busy,
+    'status' => $status,
+    'can_leave' => $result['ok'] && $status === 'processing',
+    'providers_busy' => !$result['ok'] && in_array((string) ($result['code'] ?? ''), ['provider_busy', 'http_429', 'no_free_video_provider'], true),
+    'dispatch_ms' => (int) ($result['dispatch_ms'] ?? 0),
     'error' => $result['ok'] ? '' : rateb_video_message($result['code'], $arabic),
     'message' => $result['ok']
-        ? ($busy
-            ? rateb_video_message('provider_busy', $arabic)
-            : ($arabic
-                ? 'تم وضع الفيديو في قائمة الانتظار. يمكنك مغادرة الصفحة وسنُكمل في الخلفية.'
-                : 'Your video job is queued. You can leave this page — we will continue in the background.'))
+        ? ($arabic
+            ? 'تم إرسال الطلب إلى مزوّد الفيديو المجاني. جارٍ إنشاء الفيديو…'
+            : 'Your request was sent to a free video provider. Creating the video…')
         : '',
 ];
 header('Content-Type: application/json; charset=utf-8');

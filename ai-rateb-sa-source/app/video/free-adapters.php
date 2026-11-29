@@ -257,6 +257,11 @@ final class AgnesVideoProvider implements RatebVideoProvider
 
     public function generateFromImage(string $imageDataUri, string $prompt, int $seconds, string $ratio): array
     {
+        // Test-only: simulate capacity rejection without creating a provider task.
+        $force = strtolower(trim((string) getenv('RATEB_VIDEO_TEST_FORCE_429')));
+        if (in_array($force, ['1', 'on', 'true', 'yes', 'agnes'], true)) {
+            throw new RuntimeException('http_429');
+        }
         // Agnes reference mode requires fetchable HTTPS URLs (not data: URIs).
         return $this->generateFromReferences([rateb_video_agnes_https_image($imageDataUri)], $prompt, $seconds, $ratio);
     }

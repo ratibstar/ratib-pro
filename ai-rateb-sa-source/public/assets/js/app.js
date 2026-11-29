@@ -1781,16 +1781,16 @@
     };
     var videoStatusText = function (payload) {
       if (!payload) return language === 'ar' ? 'جاري إنشاء الفيديو...' : 'Creating the video...';
-      if (payload.message) return payload.message;
       if (payload.error && (payload.status === 'failed' || payload.providers_busy)) return payload.error;
+      if (payload.message) return payload.message;
       var label = payload.label || payload.status || '';
-      if (payload.status === 'queued') {
-        return language === 'ar'
-          ? ('في الانتظار' + (payload.job_id ? (' · رقم الطلب ' + payload.job_id) : '') + ' — يمكنك مغادرة الصفحة')
-          : ('Queued' + (payload.job_id ? (' · job #' + payload.job_id) : '') + ' — you can leave this page');
-      }
       if (payload.status === 'processing') {
-        return language === 'ar' ? 'جارٍ المعالجة — يمكنك مغادرة الصفحة' : 'Processing — you can leave this page';
+        return language === 'ar'
+          ? ('جارٍ إنشاء الفيديو عند المزوّد' + (payload.job_id ? (' · #' + payload.job_id) : ''))
+          : ('Provider is creating the video' + (payload.job_id ? (' · #' + payload.job_id) : ''));
+      }
+      if (payload.status === 'queued') {
+        return language === 'ar' ? 'جارٍ إرسال الطلب إلى المزوّد...' : 'Sending your request to the provider...';
       }
       return label || (language === 'ar' ? 'جاري إنشاء الفيديو...' : 'Creating the video...');
     };
@@ -1812,7 +1812,7 @@
     };
     videoGenerate.addEventListener('submit', function (event) {
       event.preventDefault();
-      showVideoStatus(language === 'ar' ? 'جاري إرسال الطلب...' : 'Submitting your video job...', false);
+      showVideoStatus(language === 'ar' ? 'جارٍ الإرسال إلى مزوّد الفيديو المجاني...' : 'Dispatching to a free video provider...', false);
       document.querySelectorAll('[form="videoGenerate"], #videoGenerate button').forEach(function (node) {
         node.disabled = true;
       });
@@ -1830,7 +1830,9 @@
           document.querySelectorAll('[form="videoGenerate"], #videoGenerate button').forEach(function (node) {
             node.disabled = false;
           });
-          watchVideo();
+          if (payload.status === 'processing' || payload.status === 'queued') {
+            watchVideo();
+          }
         })
         .catch(function () {
           showVideoStatus(language === 'ar' ? 'تعذر إنشاء الفيديو.' : 'The video could not be generated.', true);

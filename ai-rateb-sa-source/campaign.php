@@ -143,6 +143,7 @@ $videoMax = 40;
 $videoPlan = rateb_user_plan(db(), $userId);
 $videoDurations = rateb_video_duration_options($videoPlan);
 $videoJob = rateb_video_latest_job(db(), $id, $userId);
+$videoRunning = is_array($videoJob) && rateb_video_job_is_active_generation($videoJob);
 $approvedVideo = rateb_video_approved(db(), $id, $userId);
 $videoConfigured = rateb_video_provider()->configured();
 $videoDone = rateb_video_stage_complete((bool) $approvedVideo, $uploadedVideos !== []);
@@ -194,7 +195,7 @@ $stages['images'] = ['no' => sprintf('%02d', count($stages) + 1), 'state' => $ca
 if ($featVoice) {
     $stages['voice'] = ['no' => sprintf('%02d', count($stages) + 1), 'state' => $campaignVoices !== [] ? 'done' : ($copyGate ? 'open' : 'next')];
 }
-$stages['video'] = ['no' => sprintf('%02d', count($stages) + 1), 'state' => $videoDone ? 'done' : (($featVideo && $videoJob && in_array((string) $videoJob['status'], ['queued', 'processing'], true)) || ($featVideo && $videoJob && (string) $videoJob['status'] === 'completed') ? 'progress' : ($copyGate ? 'open' : 'next'))];
+$stages['video'] = ['no' => sprintf('%02d', count($stages) + 1), 'state' => $videoDone ? 'done' : (($featVideo && $videoRunning) || ($featVideo && $videoJob && (string) $videoJob['status'] === 'completed') ? 'progress' : ($copyGate ? 'open' : 'next'))];
 $stages['ready'] = ['no' => sprintf('%02d', count($stages) + 1), 'state' => ($readyDone && $priorDone >= $requiredPrior) ? 'done' : ($priorDone >= $requiredPrior ? 'open' : 'next')];
 $stageNames = $arabic
     ? ['idea' => 'الفكرة', 'strategy' => 'الاستراتيجية', 'copy' => 'النص', 'images' => 'الصور', 'voice' => 'الصوت', 'video' => 'الفيديو', 'ready' => 'الحملة الجاهزة']
@@ -406,7 +407,7 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
         <?php elseif ($featVoice && $key === 'voice' && $copyGate): ?>
           <button class="<?= $campaignVoices !== [] ? 'quiet' : 'primary' ?> stage-go" type="submit" form="voiceForm"<?= $voiceEnglishBlocked ? ' disabled' : '' ?>><?= $arabic ? 'ولّد الصوت المختار' : 'Generate the selected voice' ?></button>
         <?php elseif ($featVideo && $key === 'video' && $copyGate && !$approvedVideo): ?>
-          <button class="primary stage-go" type="submit" form="videoGenerate"<?= $videoConfigured ? '' : ' disabled' ?>><?= $videoJob && in_array((string) $videoJob['status'], ['queued', 'processing'], true) ? ($arabic ? 'جاري إنشاء الفيديو...' : 'Creating the video...') : ($arabic ? 'إنشاء فيديو رَتِّب' : 'Create the RATEB video') ?></button>
+          <button class="primary stage-go" type="submit" form="videoGenerate"<?= $videoConfigured ? '' : ' disabled' ?>><?= $videoRunning ? ($arabic ? 'جاري إنشاء الفيديو...' : 'Creating the video...') : ($arabic ? 'إنشاء فيديو رَتِّب' : 'Create the RATEB video') ?></button>
         <?php endif; ?>
       </li>
     <?php endforeach; ?>
@@ -812,9 +813,9 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
     <?php if (!$videoConfigured): ?>
       <p class="notice is-error"><?= e(rateb_video_message('not_configured', $arabic)) ?></p>
     <?php elseif (!$videoJob || (string) $videoJob['status'] !== 'failed'): ?>
-      <p class="muted"><?= $arabic ? 'يُنشأ الفيديو في الخلفية. يمكنك مغادرة الصفحة والعودة لاحقًا — سنُعلمك عند الجاهزية.' : 'Video runs in the background. You can leave and return later — we will notify you when it is ready.' ?></p>
+      <p class="muted"><?= $arabic ? 'عند الضغط يُرسل الطلب فورًا إلى مزوّد فيديو مجاني معتمد. إن كان المزوّدون مشغولين يظهر خطأ فوري بدون قائمة انتظار وبدون خصم نقاط.' : 'On click, your request is sent immediately to a verified free video provider. If providers are busy you get an immediate error — no waiting queue and no points charged.' ?></p>
     <?php endif; ?>
-    <form id="videoGenerate" method="post" action="/app/ai/video.php" data-video-generate="1" data-campaign="<?= $id ?>"<?= $videoJob && in_array((string) $videoJob['status'], ['queued', 'processing'], true) ? ' data-running="1"' : '' ?>>
+    <form id="videoGenerate" method="post" action="/app/ai/video.php" data-video-generate="1" data-campaign="<?= $id ?>"<?= $videoRunning ? ' data-running="1"' : '' ?>>
       <input type="hidden" name="csrf" value="<?= $csrf ?>">
       <input type="hidden" name="campaign_id" value="<?= $id ?>">
       <input type="hidden" name="seconds" id="video-seconds" value="5">
@@ -822,11 +823,9 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
       <p class="muted"><?= $arabic ? '٥ و١٠ ثوانٍ مجاناً لفيديوين في الشهر. ١٥ و٢٠ و٣٠ ثانية في الباقات المدفوعة. التكلفة تُعرض قبل التأكيد من ملخص نقاط الحملة.' : '5 and 10 seconds are free for two videos a month. 15, 20, and 30 seconds are on paid plans. Estimated points appear in the campaign points summary before you confirm.' ?></p>
       <button class="primary" type="submit"<?= $videoConfigured ? '' : ' disabled' ?>><?= $videoJob && (string) $videoJob['status'] === 'completed' ? ($arabic ? 'إعادة التوليد' : 'Regenerate') : ($arabic ? 'إنشاء الفيديو' : 'Create video') ?></button>
     </form>
-    <p class="notice stage-status" id="video-gen-status"<?= $videoJob && in_array((string) $videoJob['status'], ['queued', 'processing'], true) ? '' : ' hidden' ?>><?php
-      if ($videoJob && (string) $videoJob['status'] === 'queued') {
-          echo e($arabic ? ('في الانتظار' . ((string) ($videoJob['error_code'] ?? '') === 'provider_busy' ? ' — المزوّدون مشغولون مؤقتًا، يمكنك المغادرة' : ' — يمكنك مغادرة الصفحة')) : ('Queued' . ((string) ($videoJob['error_code'] ?? '') === 'provider_busy' ? ' — providers temporarily busy; you can leave' : ' — you can leave this page')));
-      } elseif ($videoJob && (string) $videoJob['status'] === 'processing') {
-          echo e($arabic ? 'جارٍ المعالجة — يمكنك مغادرة الصفحة' : 'Processing — you can leave this page');
+    <p class="notice stage-status" id="video-gen-status"<?= $videoRunning ? '' : ' hidden' ?>><?php
+      if ($videoRunning) {
+          echo e($arabic ? 'جارٍ إنشاء الفيديو عند المزوّد' : 'Provider is creating the video');
       }
     ?></p>
     <?php if ($videoJob && (string) $videoJob['status'] === 'failed'): ?>
@@ -914,7 +913,7 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
               <?php foreach ($uploadedVideos as $item): ?>
                 <video controls playsinline preload="metadata" src="/app/media/file.php?id=<?= (int) $item['id'] ?>"></video>
                 <p class="ready-actions">
-                  <?php if ($featVideo): ?><button class="primary" type="submit" form="videoGenerate"<?= $videoConfigured ? '' : ' disabled' ?>><?= $videoJob && in_array((string) $videoJob['status'], ['queued', 'processing'], true) ? ($arabic ? 'جاري إنشاء الفيديو...' : 'Creating the video...') : ($arabic ? 'إنشاء فيديو رَتِّب' : 'Create the RATEB video') ?></button><?php endif; ?>
+                  <?php if ($featVideo): ?><button class="primary" type="submit" form="videoGenerate"<?= $videoConfigured ? '' : ' disabled' ?>><?= $videoRunning ? ($arabic ? 'جاري إنشاء الفيديو...' : 'Creating the video...') : ($arabic ? 'إنشاء فيديو رَتِّب' : 'Create the RATEB video') ?></button><?php endif; ?>
                   <a class="quiet" href="/app/media/file.php?id=<?= (int) $item['id'] ?>" download><?= $arabic ? 'تنزيل الملف المرفوع' : 'Download the uploaded file' ?></a>
                 </p>
               <?php endforeach; ?>
@@ -975,6 +974,6 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
   </form>
   <div id="demo-stage"></div>
 </dialog>
-<script src="/public/assets/js/app.js?v=namaa-ar1"></script>
+<script src="/public/assets/js/app.js?v=imm-video1"></script>
 </body>
 </html>

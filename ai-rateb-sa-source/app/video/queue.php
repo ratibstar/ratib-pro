@@ -31,7 +31,7 @@ function rateb_video_queue_claim(PDO $pdo, int $limit = 5): array
     $limit = max(1, min(20, $limit));
     $token = bin2hex(random_bytes(16));
     $candidates = $pdo->query(
-        "SELECT id, user_id, campaign_id, status, attempts, locked_until, created_at
+        "SELECT id, user_id, campaign_id, status, attempts, locked_until, created_at, error_code
          FROM video_jobs
          WHERE status IN ('queued', 'processing')
            AND (locked_until IS NULL OR locked_until <= NOW())
@@ -47,6 +47,12 @@ function rateb_video_queue_claim(PDO $pdo, int $limit = 5): array
     foreach ($candidates as $row) {
         $userId = (int) ($row['user_id'] ?? 0);
         if ($userId < 1) {
+            continue;
+        }
+        // Never claim legacy soft-wait rows (queued + provider_busy, no provider task).
+        // Those are preserved for investigation and are not customer-facing retries.
+        $err = (string) ($row['error_code'] ?? '');
+        if ((string) ($row['status'] ?? '') === 'queued' && in_array($err, ['provider_busy', 'http_429'], true)) {
             continue;
         }
         if ((int) ($perUser[$userId] ?? 0) >= rateb_video_queue_per_user_cap()) {
