@@ -99,16 +99,21 @@ final class FreeOnlineVideoManager implements RatebVideoProvider
         $tried = [];
         $sawCapacityBlock = false;
         $started = hrtime(true);
+        if (!function_exists('rateb_video_production_create_blocked')) {
+            require_once __DIR__ . '/production-capacity.php';
+        }
         foreach (rateb_video_free_provider_order() as $name) {
             $status = rateb_video_free_provider_status($name, false);
             $cooling = rateb_video_registry_in_cooldown($name);
-            // Customer-click dispatch ignores prior cooldown so failover is attempted now.
-            // Background poll path keeps cooldown to avoid hammering a full provider.
-            if ($cooling && !$ignoreCooldown) {
+            $createBlocked = rateb_video_production_create_blocked($name);
+            // Ignore cooldown only when a verified alternate can accept the request now.
+            // Never hammer the sole provider after a real create 429 while health still says accepting.
+            $mayIgnoreCooldown = $ignoreCooldown && rateb_video_production_has_other_eligible($name);
+            if (($cooling && !$mayIgnoreCooldown) || $createBlocked) {
                 rateb_video_free_audit_write([
                     'event' => 'skip',
                     'provider' => $name,
-                    'reason' => 'cooldown',
+                    'reason' => $createBlocked ? 'create_blocked' : 'cooldown',
                     'quota_status' => $status['quota_status'],
                 ]);
                 $sawCapacityBlock = true;
@@ -137,6 +142,7 @@ final class FreeOnlineVideoManager implements RatebVideoProvider
                     throw new RuntimeException('provider');
                 }
                 rateb_video_registry_clear_cooldown($name, 'accepted');
+                rateb_video_production_mark_create($name, true, 'accepted');
                 rateb_video_free_audit_write([
                     'event' => 'accepted',
                     'provider' => $name,
@@ -160,14 +166,18 @@ final class FreeOnlineVideoManager implements RatebVideoProvider
                 ]);
                 if (rateb_video_free_error_is_quota($code)) {
                     rateb_video_free_audit_mark_exhausted($name, $code);
+                    rateb_video_production_mark_create($name, false, $code);
                 } elseif ($code === 'http_429') {
                     $sawCapacityBlock = true;
                     rateb_video_registry_mark_cooldown($name, 'http_429');
+                    rateb_video_production_mark_create($name, false, 'http_429');
                     rateb_video_free_audit_write([
                         'event' => 'queue_pressure',
                         'provider' => $name,
                         'reason' => $code,
                     ]);
+                } else {
+                    rateb_video_production_mark_create($name, false, $code);
                 }
                 // Immediate failover to next verified-free provider in this same request.
                 continue;

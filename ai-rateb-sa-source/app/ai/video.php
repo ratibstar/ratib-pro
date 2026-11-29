@@ -40,7 +40,7 @@ $payload = [
     'job_id' => $result['job_id'],
     'status' => $status,
     'can_leave' => $result['ok'] && $status === 'processing',
-    'providers_busy' => !$result['ok'] && in_array((string) ($result['code'] ?? ''), ['provider_busy', 'http_429', 'no_free_video_provider'], true),
+    'providers_busy' => !$result['ok'] && in_array((string) ($result['code'] ?? ''), ['provider_busy', 'http_429', 'no_free_video_provider', 'no_verified_video_capacity'], true),
     'dispatch_ms' => (int) ($result['dispatch_ms'] ?? 0),
     'error' => $result['ok'] ? '' : rateb_video_message($result['code'], $arabic),
     'message' => $result['ok']

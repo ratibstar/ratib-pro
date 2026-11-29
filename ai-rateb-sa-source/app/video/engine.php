@@ -409,6 +409,20 @@ function rateb_video_start(PDO $pdo, array $campaign, array $strategyRow, array 
         if (!$provider instanceof FreeOnlineVideoManager || !rateb_video_registry_has_configured_free()) {
             return ['ok' => false, 'code' => 'no_free_video_provider', 'job_id' => 0, 'status' => 'failed'];
         }
+        // Capacity preflight: health "accepting" is not create proof. Refuse before any charge.
+        if (!function_exists('rateb_video_production_preflight')) {
+            require_once __DIR__ . '/production-capacity.php';
+        }
+        $preflight = rateb_video_production_preflight(false);
+        if (!$preflight['ok']) {
+            return [
+                'ok' => false,
+                'code' => 'no_verified_video_capacity',
+                'job_id' => 0,
+                'status' => 'failed',
+                'capacity' => $preflight['snapshot'],
+            ];
+        }
         $providerName = 'free_chain';
     } else {
         if (!rateb_video_registry_paid_approved() && $provider->name() !== 'private') {
@@ -736,12 +750,35 @@ function rateb_video_advance(PDO $pdo, array $job, array $campaign): array
         // Always compose the final file so campaign voiceover audio is muxed in.
         // A single silent clip shortcut used to skip audio entirely for one-scene jobs.
         $final = rateb_video_compose($pdo, $job, $campaign, $scenes);
+        if (!is_string($final) || strlen($final) < 64 || !str_contains(substr($final, 0, 64), 'ftyp')) {
+            throw new RuntimeException('invalid');
+        }
         $mediaId = media_store_bytes($campaign, 'video', 'ai', 'campaign.mp4', 'video/mp4', $final);
-        // Credits for video_storyboard are taken when the reservation opens (usage_begin).
+        if ($mediaId < 1) {
+            throw new RuntimeException('storage');
+        }
+        // Never mark complete without a verified playable MP4 on disk.
+        if (!function_exists('rateb_video_campaign_deliverable_verify')) {
+            require_once __DIR__ . '/production-capacity.php';
+        }
         $pdo->prepare("UPDATE video_jobs SET status = 'completed', output_media_id = ?, error_code = '' WHERE id = ?")->execute([
             $mediaId,
             (int) $job['id'],
         ]);
+        $audioWanted = $pdo->prepare("SELECT id FROM campaign_media WHERE campaign_id = ? AND user_id = ? AND kind = 'audio' LIMIT 1");
+        $audioWanted->execute([(int) $campaign['id'], (int) $campaign['user_id']]);
+        $verify = rateb_video_campaign_deliverable_verify(
+            $pdo,
+            (int) $campaign['id'],
+            (int) $campaign['user_id'],
+            (bool) $audioWanted->fetchColumn()
+        );
+        if (!$verify['ok']) {
+            // Roll back completion before fail/refund path (status <> failed gate in rateb_video_fail).
+            $pdo->prepare("UPDATE video_jobs SET status = 'processing', error_code = 'invalid', output_media_id = NULL WHERE id = ?")->execute([(int) $job['id']]);
+            throw new RuntimeException('invalid');
+        }
+        // Credits for video_storyboard are taken when the reservation opens (usage_begin).
         rateb_usage_finish($pdo, (int) $job['usage_id'], 'completed');
         $pdo->prepare('UPDATE video_jobs SET lock_token = NULL, locked_until = NULL, error_code = \'\' WHERE id = ?')->execute([(int) $job['id']]);
         $job['status'] = 'completed';
@@ -998,6 +1035,7 @@ function rateb_video_message(string $code, bool $arabic): string
         'no_free_video_provider' => 'لا يوجد مزوّد فيديو أونلاين مجاني متاح حاليًا (أو انتهت الحصص المجانية). لم يُخصم أي رصيد.',
         'http_429' => 'مزوّدو الفيديو المجانيون مشغولون الآن. لم يُحفظ طلب انتظار ولم يُخصم أي رصيد — حاول مرة أخرى بعد قليل.',
         'provider_busy' => 'مزوّدو الفيديو المجانيون مشغولون الآن. لم يُحفظ طلب انتظار ولم يُخصم أي رصيد — حاول مرة أخرى بعد قليل.',
+        'no_verified_video_capacity' => 'لا تتوفر سعة فيديو موثّقة حالياً. لم يُخصم أي رصيد ولم تُعلَّم الحملة مكتملة.',
         'credits' => 'رصيد النقاط غير كافٍ، اضغط هنا لترقية الباقة',
         'package' => 'هذه الميزة غير متاحة في الباقة المجانية، اضغط هنا لترقية الباقة',
         'storage' => 'تعذر حفظ الفيديو.',
@@ -1023,6 +1061,7 @@ function rateb_video_message(string $code, bool $arabic): string
         'no_free_video_provider' => 'No free online video provider is available right now (or free quotas are exhausted). No credits were charged.',
         'http_429' => 'Free video providers are busy right now. No waiting job was saved and no credits were charged — try again shortly.',
         'provider_busy' => 'Free video providers are busy right now. No waiting job was saved and no credits were charged — try again shortly.',
+        'no_verified_video_capacity' => 'No verified video capacity is available right now. No credits were charged and the campaign was not marked complete.',
         'credits' => 'Not enough credits. Click here to upgrade.',
         'package' => 'This feature is not in the free package. Click here to upgrade.',
         'storage' => 'The video could not be saved.',
