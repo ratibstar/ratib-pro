@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/app/bootstrap.php';
+require_once __DIR__ . '/app/video/campaign-capacity-gate.php';
 require_login();
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -9,6 +10,11 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit('Method not allowed');
 }
 check_csrf();
+
+$cap = rateb_campaign_creation_capacity_gate();
+if (empty($cap['ok'])) {
+    rateb_campaign_creation_deny_response(false);
+}
 
 $id = (int) ($_POST['campaign_id'] ?? 0);
 $userId = (int) $_SESSION['user_id'];

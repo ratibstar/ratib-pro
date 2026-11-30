@@ -33,6 +33,20 @@ foreach ($stale as $row) {
 }
 
 $jobs = rateb_video_queue_claim($pdo, rateb_video_queue_worker_batch());
+// Claim path terminalizes legacy soft-waits (no provider retry). Log residual soft rows closed this tick.
+$softClosed = $pdo->query(
+    "SELECT id, user_id, error_code FROM video_jobs
+     WHERE status = 'failed' AND error_code = 'legacy_soft_queue'
+       AND updated_at >= DATE_SUB(NOW(), INTERVAL 2 MINUTE)
+     ORDER BY id ASC LIMIT 20"
+);
+if ($softClosed) {
+    foreach ($softClosed->fetchAll(PDO::FETCH_ASSOC) as $closedRow) {
+        echo 'job=' . (int) $closedRow['id']
+            . ' user=' . (int) $closedRow['user_id']
+            . " status=failed error=legacy_soft_queue\n";
+    }
+}
 $count = 0;
 foreach ($jobs as $job) {
     $campaign = $pdo->prepare('SELECT * FROM campaigns WHERE id = ? AND user_id = ?');

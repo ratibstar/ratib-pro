@@ -193,6 +193,27 @@ function rateb_video_production_preflight(bool $probe = false): array
 }
 
 /**
+ * Product gate: campaign creation may open only with immediately usable
+ * create-verified primary capacity AND an independent backup.
+ * Health probes alone never qualify. Free promotional quota alone never qualifies.
+ *
+ * @return array{ok:bool,code:string,ready:list<string>,funded_usd:float}
+ */
+function rateb_video_production_campaign_open_allowed(bool $probe = false): array
+{
+    $pre = rateb_video_production_preflight($probe);
+    $ready = array_values($pre['ready'] ?? []);
+    $funded = (float) ($pre['snapshot']['funded_usd_estimate'] ?? 0);
+    $ok = count($ready) >= 2 && $funded >= 1.0;
+    return [
+        'ok' => $ok,
+        'code' => $ok ? '' : 'video_capacity_gate',
+        'ready' => $ready,
+        'funded_usd' => $funded,
+    ];
+}
+
+/**
  * Best-effort funded USD estimate for paid video providers (redacted usage only).
  * Does not invent free entitlements.
  */
