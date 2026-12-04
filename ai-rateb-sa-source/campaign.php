@@ -179,31 +179,79 @@ if ($readyDone && !$videoDone) {
     $status = 'in_progress';
     $campaign['status'] = 'in_progress';
 }
-$totalUnits = $requiredPrior + 1;
-$doneUnits = $priorDone + ($readyDone && $priorDone >= $requiredPrior ? 1 : 0);
+$contentDone = $ideaDone
+    && (!$featStrategy || $strategyApproved)
+    && (!$featCopy || $copyApproved);
+$produceProgress = ($featVoice && $campaignVoices !== [])
+    || ($featVideo && $videoRunning)
+    || ($featVideo && is_array($videoJob) && (string) ($videoJob['status'] ?? '') === 'completed')
+    || $videoDone;
+$produceDone = (!$featVoice || $campaignVoices !== []) && $videoDone;
+$imagesDone = $campaignImages !== [] || $produceProgress || $readyDone;
+// Keep legacy prior/ready gates intact; surface progress as 4 customer stages.
+$totalUnits = 4;
+$doneUnits = ($contentDone ? 1 : 0)
+    + ($imagesDone ? 1 : 0)
+    + ($produceDone ? 1 : 0)
+    + (($readyDone && $priorDone >= $requiredPrior) ? 1 : 0);
 $progress = (int) round($doneUnits * 100 / max(1, $totalUnits));
 $stages = [
-    'idea' => ['no' => '01', 'state' => $ideaDone ? 'done' : 'open'],
+    'content' => [
+        'no' => '01',
+        'state' => $contentDone ? 'done' : (($ideaDone || $strategyDoc || $copyStarted) ? 'progress' : 'open'),
+        'panels' => array_values(array_filter(['idea', $featStrategy ? 'strategy' : null, $featCopy ? 'copy' : null])),
+    ],
+    'images' => [
+        'no' => '02',
+        'state' => $campaignImages !== [] ? 'done' : ($copyGate ? 'open' : 'next'),
+        'optional' => true,
+        'panels' => ['images'],
+    ],
+    'produce' => [
+        'no' => '03',
+        'state' => $produceDone ? 'done' : ($produceProgress ? 'progress' : ($copyGate ? 'open' : 'next')),
+        'panels' => array_values(array_filter([$featVoice ? 'voice' : null, 'video'])),
+    ],
+    'ready' => [
+        'no' => '04',
+        'state' => ($readyDone && $priorDone >= $requiredPrior) ? 'done' : ($priorDone >= $requiredPrior ? 'open' : 'next'),
+        'panels' => ['ready'],
+    ],
 ];
-if ($featStrategy) {
-    $stages['strategy'] = ['no' => sprintf('%02d', count($stages) + 1), 'state' => $strategyApproved ? 'done' : ($strategyDoc ? 'progress' : 'open')];
-}
-if ($featCopy) {
-    $stages['copy'] = ['no' => sprintf('%02d', count($stages) + 1), 'state' => $copyApproved ? 'done' : ($copyStarted ? 'progress' : ($strategyGate ? 'open' : 'next'))];
-}
-$stages['images'] = ['no' => sprintf('%02d', count($stages) + 1), 'state' => $campaignImages !== [] ? 'done' : ($copyGate ? 'open' : 'next'), 'optional' => true];
-if ($featVoice) {
-    $stages['voice'] = ['no' => sprintf('%02d', count($stages) + 1), 'state' => $campaignVoices !== [] ? 'done' : ($copyGate ? 'open' : 'next')];
-}
-$stages['video'] = ['no' => sprintf('%02d', count($stages) + 1), 'state' => $videoDone ? 'done' : (($featVideo && $videoRunning) || ($featVideo && $videoJob && (string) $videoJob['status'] === 'completed') ? 'progress' : ($copyGate ? 'open' : 'next'))];
-$stages['ready'] = ['no' => sprintf('%02d', count($stages) + 1), 'state' => ($readyDone && $priorDone >= $requiredPrior) ? 'done' : ($priorDone >= $requiredPrior ? 'open' : 'next')];
 $stageNames = $arabic
-    ? ['idea' => 'الفكرة', 'strategy' => 'الاستراتيجية', 'copy' => 'النص', 'images' => 'الصور', 'voice' => 'الصوت', 'video' => 'الفيديو', 'ready' => 'الحملة الجاهزة']
-    : ['idea' => 'Idea', 'strategy' => 'Strategy', 'copy' => 'Copy', 'images' => 'Images', 'voice' => 'Voice', 'video' => 'Video', 'ready' => 'Ready campaign'];
+    ? [
+        'content' => 'الفكرة والمحتوى',
+        'images' => 'الهوية البصرية',
+        'produce' => 'إنتاج الإعلان',
+        'ready' => 'إعلانك جاهز',
+        'idea' => 'الفكرة',
+        'strategy' => 'الاستراتيجية',
+        'copy' => 'النص',
+        'voice' => 'الصوت',
+        'video' => 'الفيديو',
+    ]
+    : [
+        'content' => 'Idea & content',
+        'images' => 'Visual identity',
+        'produce' => 'Ad production',
+        'ready' => 'Your ad is ready',
+        'idea' => 'Idea',
+        'strategy' => 'Strategy',
+        'copy' => 'Copy',
+        'voice' => 'Voice',
+        'video' => 'Video',
+    ];
 $stateNames = $arabic
     ? ['done' => 'مكتملة', 'progress' => 'قيد الإعداد', 'open' => 'جاهزة للبدء', 'next' => 'الخطوة التالية', 'locked' => 'غير متاحة']
     : ['done' => 'Done', 'progress' => 'In progress', 'open' => 'Ready to start', 'next' => 'Next step', 'locked' => 'Not available'];
 $stateKeys = ['done' => 'state_done', 'progress' => 'state_progress', 'open' => 'state_open', 'next' => 'state_next', 'locked' => 'state_locked'];
+$defaultFlowStage = 'content';
+foreach (['content', 'images', 'produce', 'ready'] as $flowKey) {
+    if (($stages[$flowKey]['state'] ?? '') !== 'done') {
+        $defaultFlowStage = $flowKey;
+        break;
+    }
+}
 $briefRows = [];
 if ($product !== '') {
     $briefRows[] = ['brief_product', $arabic ? 'المنتج' : 'Product', $product];
@@ -263,7 +311,7 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
 <title><?= $arabic ? 'رَتِّب إيه آي — الحملة' : 'RATEB AI — Campaign' ?></title>
 <link rel="icon" href="/favicon.ico">
 <link rel="stylesheet" href="/public/assets/css/theme.css">
-<link rel="stylesheet" href="/public/assets/css/app.css?v=points91">
+<link rel="stylesheet" href="/public/assets/css/app.css?v=flow4-1">
 <style>.social-tabs{display:grid;gap:12px}.social-card{padding:12px;border:1px solid var(--border);border-radius:16px}.goal-pick{display:grid;gap:6px;margin:12px 0}.goal-pick select{border-radius:12px;padding:10px}</style>
 </head>
 <body class="studio page-campaign">
@@ -307,46 +355,53 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
     ?>
     <p class="campaign-points-total" data-campaign-points-total
        data-price-strategy="<?= (int) $pp['strategy_copy'] ?>"
+       data-price-copy="<?= (int) $pp['strategy_copy'] ?>"
        data-price-image="<?= (int) $pp['image'] ?>"
        data-price-storyboard="<?= (int) $pp['storyboard'] ?>"
        data-price-voice-min="<?= (int) $pp['voice_per_minute'] ?>"
        data-price-video-5s="<?= (int) $pp['video_per_5s'] ?>"
-       data-images="1"
-       data-video-seconds="<?= (int) $videoSecondsSelected ?>">
-      <?= $arabic ? ('إجمالي نقاط الحملة: <strong data-points-total-value>' . (int) $pointsEstimate['total'] . '</strong> نقطة')
-                  : ('Campaign points total: <strong data-points-total-value>' . (int) $pointsEstimate['total'] . '</strong> pts') ?>
+       data-images="<?= $campaignImages !== [] ? max(1, count($campaignImages)) : 1 ?>"
+       data-video-seconds="<?= (int) $videoSecondsSelected ?>"
+       data-default-flow="<?= e($defaultFlowStage) ?>">
+      <?= $arabic ? ('إجمالي تقديري للنقاط: <strong data-points-total-value>' . (int) $pointsEstimate['total'] . '</strong> نقطة — الخصم بعد نجاح التوليد فقط')
+                  : ('Estimated points total: <strong data-points-total-value>' . (int) $pointsEstimate['total'] . '</strong> pts — charged only after successful generation') ?>
     </p>
   </section>
-  <ol class="build-stages">
+  <ol class="build-stages flow-stages" data-flow-stages="4">
     <?php foreach ($stages as $key => $stage): ?>
-      <li class="is-<?= e($stage['state']) ?>" data-stage="<?= e($key) ?>" data-state="<?= e($stage['state']) ?>">
-        <button type="button" class="stage-tab<?= $key === 'idea' ? ' is-active' : '' ?><?= in_array($key, ['strategy', 'copy', 'images', 'voice', 'video'], true) ? ' has-credit' : '' ?>" data-tab="<?= e($key) ?>" aria-selected="<?= $key === 'idea' ? 'true' : 'false' ?>">
+      <?php
+        $panelList = implode(',', $stage['panels'] ?? [$key]);
+        $isDefault = $key === $defaultFlowStage;
+      ?>
+      <li class="is-<?= e($stage['state']) ?>" data-stage="<?= e($key) ?>" data-state="<?= e($stage['state']) ?>" data-panels="<?= e($panelList) ?>">
+        <button type="button" class="stage-tab<?= $isDefault ? ' is-active' : '' ?> has-credit" data-tab="<?= e($key) ?>" aria-selected="<?= $isDefault ? 'true' : 'false' ?>">
           <span><?= e($stage['no']) ?></span>
           <b data-i18n="stage_<?= e($key) ?>"><?= e($stageNames[$key]) ?></b>
           <?php if (!empty($stage['optional'])): ?>
             <em class="optional-tag" data-i18n="optional_label"><?= $arabic ? 'اختياري' : 'Optional' ?></em>
           <?php endif; ?>
           <small data-i18n="<?= e($stateKeys[$stage['state']]) ?>"><?= e($stateNames[$stage['state']]) ?></small>
-          <?php if ($key === 'idea'): ?>
-            <em class="stage-credit" data-stage-credit="idea"><strong><?= $arabic ? 'مجاني' : 'Free' ?></strong></em>
-          <?php elseif ($key === 'strategy' || $key === 'copy'): ?>
-            <em class="stage-credit" data-stage-credit="strategy" data-cost="<?= (int) $pp['strategy_copy'] ?>"><strong><?= (int) $pp['strategy_copy'] ?> <?= $arabic ? 'نقطة' : 'pts' ?></strong></em>
+          <?php if ($key === 'content'): ?>
+            <em class="stage-credit" data-stage-credit="content" data-cost="<?= (int) $pp['strategy_copy'] ?>">
+              <strong><?= $arabic ? 'الفكرة مجانية' : 'Idea free' ?></strong>
+              <span><?= $arabic
+                ? ('استراتيجية ' . (int) $pp['strategy_copy'] . ' · نص ' . (int) $pp['strategy_copy'])
+                : ('Strategy ' . (int) $pp['strategy_copy'] . ' · Copy ' . (int) $pp['strategy_copy']) ?></span>
+            </em>
           <?php elseif ($key === 'images'): ?>
             <em class="stage-credit" data-stage-credit="images" data-cost="<?= (int) $pp['image'] ?>">
               <strong><?= (int) $pp['image'] ?> <?= $arabic ? 'نقطة / صورة' : 'pts / image' ?></strong>
             </em>
-          <?php elseif ($key === 'voice'): ?>
-            <em class="stage-credit" data-stage-credit="voice" data-cost="<?= (int) $pp['voice_per_minute'] ?>">
-              <strong><?= (int) $pp['voice_per_minute'] ?> <?= $arabic ? 'نقطة / دقيقة' : 'pts / min' ?></strong>
+          <?php elseif ($key === 'produce'): ?>
+            <em class="stage-credit" data-stage-credit="produce" data-cost="<?= (int) $pp['video_per_5s'] ?>">
+              <strong><?= (int) $pp['voice_per_minute'] ?> <?= $arabic ? 'صوت/د' : 'voice/min' ?></strong>
+              <span><?= (int) $pp['storyboard'] ?> <?= $arabic ? 'ستوري' : 'board' ?> + <?= (int) $pp['video_per_5s'] ?>/5s</span>
             </em>
-          <?php elseif ($key === 'video'): ?>
-            <em class="stage-credit" data-stage-credit="video" data-cost="<?= (int) $pp['video_per_5s'] ?>">
-              <strong><?= (int) $pp['storyboard'] ?> <?= $arabic ? 'نقطة ستوري بورد' : 'pts storyboard' ?></strong>
-              <span>+ <?= (int) $pp['video_per_5s'] ?> <?= $arabic ? 'نقطة / 5 ثوانٍ' : 'pts / 5s' ?></span>
-            </em>
+          <?php elseif ($key === 'ready'): ?>
+            <em class="stage-credit" data-stage-credit="ready"><strong><?= $arabic ? 'معاينة وتنزيل' : 'Preview & download' ?></strong></em>
           <?php endif; ?>
         </button>
-        <?php if ($featStrategy && $key === 'strategy' && $ideaDone && $strategyDoc === null): ?>
+        <?php if ($key === 'content' && $featStrategy && $ideaDone && $strategyDoc === null): ?>
           <form class="stage-action" data-ai="1" data-status="stage-status" data-busy="generating_strategy">
             <input type="hidden" name="csrf" value="<?= $csrf ?>">
             <input type="hidden" name="campaign_id" value="<?= $id ?>">
@@ -354,36 +409,23 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
             <input type="hidden" name="confirm" value="0">
             <button class="primary stage-go" type="submit" data-i18n="start_strategy"><?= $arabic ? 'ابدأ الاستراتيجية' : 'Start Strategy' ?></button>
           </form>
-        <?php elseif ($featStrategy && $key === 'strategy' && $strategyDoc !== null && !$strategyApproved): ?>
+        <?php elseif ($key === 'content' && $featStrategy && $strategyDoc !== null && !$strategyApproved): ?>
           <form class="stage-action" method="post" action="/app/content/approve.php">
             <input type="hidden" name="csrf" value="<?= $csrf ?>">
             <input type="hidden" name="campaign_id" value="<?= $id ?>">
             <input type="hidden" name="kind" value="strategy">
             <button class="primary stage-go" type="submit" data-i18n="approve_strategy"><?= $arabic ? 'اعتماد الاستراتيجية' : 'Approve Strategy' ?></button>
           </form>
-          <form class="stage-action" data-ai="1" data-status="stage-status" data-busy="generating_strategy">
-            <input type="hidden" name="csrf" value="<?= $csrf ?>">
-            <input type="hidden" name="campaign_id" value="<?= $id ?>">
-            <input type="hidden" name="stage" value="strategy">
-            <input type="hidden" name="confirm" value="0">
-            <button class="quiet stage-go" type="submit" data-i18n="regenerate"><?= $arabic ? 'إعادة توليد' : 'Regenerate' ?></button>
-          </form>
-        <?php elseif ($featStrategy && $key === 'strategy' && $strategyApproved): ?>
-          <form class="stage-action" data-ai="1" data-status="stage-status" data-busy="generating_strategy" data-locked="1">
-            <input type="hidden" name="csrf" value="<?= $csrf ?>">
-            <input type="hidden" name="campaign_id" value="<?= $id ?>">
-            <input type="hidden" name="stage" value="strategy">
-            <input type="hidden" name="confirm" value="0">
-            <button class="quiet stage-go" type="submit" data-i18n="regenerate"><?= $arabic ? 'إعادة توليد' : 'Regenerate' ?></button>
-          </form>
-        <?php elseif ($featCopy && $key === 'copy' && $strategyGate && !$copyStarted): ?>
+        <?php elseif ($key === 'content' && $featCopy && $strategyGate && !$copyStarted): ?>
           <form class="stage-action" data-ai="1" data-status="stage-status" data-busy="generating_copy">
             <input type="hidden" name="csrf" value="<?= $csrf ?>">
             <input type="hidden" name="campaign_id" value="<?= $id ?>">
             <input type="hidden" name="stage" value="copy">
             <input type="hidden" name="confirm" value="0">
-            <button class="primary stage-go" type="submit" data-i18n="start_copy"><?= $arabic ? 'ابدأ كتابة الإعلان' : 'Generate Copy' ?></button>
+            <button class="primary stage-go" type="submit" data-i18n="start_copy"><?= $arabic ? 'ولّد النصوص' : 'Generate Copy' ?></button>
           </form>
+        <?php elseif ($key === 'content' && $contentDone): ?>
+          <button type="button" class="primary stage-go" data-open="images"><?= $arabic ? 'التالي: الهوية البصرية' : 'Next: Visual identity' ?></button>
         <?php elseif ($featAiImage && $key === 'images' && $copyGate): ?>
           <form id="imageForm" class="stage-action" data-status="stage-status" data-job-ttl="<?= (int) rateb_image_job_ttl() ?>">
             <input type="hidden" name="csrf" value="<?= $csrf ?>">
@@ -404,18 +446,25 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
             </select>
             <button class="<?= $campaignImages !== [] ? 'quiet' : 'primary' ?> stage-go" type="submit" data-i18n="<?= $campaignImages !== [] ? 'another_image' : 'start_images' ?>"><?= $campaignImages !== [] ? ($arabic ? 'صورة أخرى' : 'Another image') : ($arabic ? 'توليد صورة (اختياري)' : 'Generate image (optional)') ?></button>
           </form>
-        <?php elseif ($featVoice && $key === 'voice' && $copyGate): ?>
+          <button type="button" class="quiet stage-go" data-open="produce" data-i18n="skip_images"><?= $arabic ? 'تخطَّ إلى إنتاج الإعلان' : 'Skip to ad production' ?></button>
+        <?php elseif ($key === 'images' && $copyGate): ?>
+          <button type="button" class="primary stage-go" data-open="produce" data-i18n="skip_images"><?= $arabic ? 'تخطَّ إلى إنتاج الإعلان' : 'Skip to ad production' ?></button>
+        <?php elseif ($key === 'produce' && $copyGate && $featVoice): ?>
           <button class="<?= $campaignVoices !== [] ? 'quiet' : 'primary' ?> stage-go" type="submit" form="voiceForm"<?= $voiceEnglishBlocked ? ' disabled' : '' ?>><?= $arabic ? 'ولّد الصوت المختار' : 'Generate the selected voice' ?></button>
-        <?php elseif ($featVideo && $key === 'video' && $copyGate && !$approvedVideo): ?>
+        <?php elseif ($key === 'produce' && $copyGate && $featVideo && !$approvedVideo): ?>
           <button class="primary stage-go" type="submit" form="videoGenerate"<?= $videoConfigured ? '' : ' disabled' ?>><?= $videoRunning ? ($arabic ? 'جاري إنشاء الفيديو...' : 'Creating the video...') : ($arabic ? 'إنشاء فيديو رَتِّب' : 'Create the RATEB video') ?></button>
+        <?php elseif ($key === 'produce' && $produceDone): ?>
+          <button type="button" class="primary stage-go" data-open="ready"><?= $arabic ? 'عرض إعلانك الجاهز' : 'View your ready ad' ?></button>
         <?php endif; ?>
       </li>
     <?php endforeach; ?>
   </ol>
   <p id="stage-status" class="stage-status"></p>
 
-  <section class="panel is-active" id="idea" data-panel="idea">
+  <section class="panel is-active" id="idea" data-panel="idea" data-flow="content">
+    <p class="flow-kicker" data-i18n="stage_content"><?= $arabic ? '01 — الفكرة والمحتوى' : '01 — Idea & content' ?></p>
     <h2 data-i18n="brief_title"><?= $arabic ? 'ملخص الحملة' : 'Campaign brief' ?></h2>
+    <p class="muted stage-credit-line" data-stage-credit="idea"><?= $arabic ? 'توليد الفكرة مجاني. يمكنك التعديل قبل المتابعة.' : 'Idea generation is free. Edit before continuing.' ?></p>
     <dl class="brief-list workspace-brief">
       <?php foreach ($briefRows as $row): ?>
         <div><dt data-i18n="<?= e($row[0]) ?>"><?= e($row[1]) ?></dt><dd><?php if ($row[0] === 'brief_language'): ?><span data-i18n="<?= e(['ar' => 'lang_ar', 'en' => 'lang_en', 'bilingual' => 'lang_bilingual', 'auto' => 'lang_auto'][$campaignLanguage] ?? 'lang_auto') ?>"><?= e($row[2]) ?></span><?php else: ?><?= e($row[2]) ?><?php endif; ?></dd></div>
@@ -467,8 +516,11 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
   </section>
 
   <?php if ($featStrategy): ?>
-  <section class="panel" id="strategy" data-panel="strategy">
+  <section class="panel" id="strategy" data-panel="strategy" data-flow="content">
     <h2 data-i18n="strategy_title"><?= $arabic ? 'استراتيجية الحملة' : 'Campaign strategy' ?></h2>
+    <p class="muted stage-credit-line" data-stage-credit="strategy" data-cost="<?= (int) $pp['strategy_copy'] ?>"><?= $arabic
+      ? ('تكلفة الاستراتيجية: ' . (int) $pp['strategy_copy'] . ' نقاط — تُخصم بعد نجاح التوليد فقط.')
+      : ('Strategy cost: ' . (int) $pp['strategy_copy'] . ' points — charged only after successful generation.') ?></p>
     <?php if ($strategyDoc === null): ?>
       <p class="empty" data-i18n="no_strategy"><?= $arabic ? 'ما فيه استراتيجية بعد. ابنِها من ملخص الحملة.' : 'No strategy yet. Build it from the campaign brief.' ?></p>
     <?php else: ?>
@@ -524,8 +576,11 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
   <?php endif; ?>
 
   <?php if ($featCopy): ?>
-  <section class="panel" id="copy" data-panel="copy">
+  <section class="panel" id="copy" data-panel="copy" data-flow="content">
     <h2 data-i18n="copy_title"><?= $arabic ? 'نصوص الحملة' : 'Campaign copy' ?></h2>
+    <p class="muted stage-credit-line" data-stage-credit="copy" data-cost="<?= (int) $pp['strategy_copy'] ?>"><?= $arabic
+      ? ('تكلفة النص الإعلاني: ' . (int) $pp['strategy_copy'] . ' نقاط — تُخصم بعد نجاح التوليد فقط.')
+      : ('Ad copy cost: ' . (int) $pp['strategy_copy'] . ' points — charged only after successful generation.') ?></p>
     <?php if (!$strategyGate): ?>
       <p class="empty" data-i18n="copy_locked"><?= $arabic ? 'اعتمد الاستراتيجية أولًا، ثم يكتب رَتِّب النصوص.' : 'Approve the strategy first, then RATEB writes the copy.' ?></p>
     <?php else: ?>
@@ -638,18 +693,25 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
         <button class="primary" type="submit" data-i18n="<?= $copyRows ? 'regenerate_copy' : 'start_copy' ?>"><?= $copyRows ? ($arabic ? 'إعادة توليد' : 'Regenerate') : ($arabic ? 'ابدأ كتابة الإعلان' : 'Generate Copy') ?></button>
       </form>
       <p id="copy-status" class="muted"></p>
+      <?php if ($copyApproved || (!$featCopy && $strategyGate)): ?>
+        <div class="action-row flow-continue">
+          <button type="button" class="primary" data-open="images"><?= $arabic ? 'متابعة إلى الهوية البصرية' : 'Continue to visual identity' ?></button>
+          <button type="button" class="quiet" data-open="produce"><?= $arabic ? 'تخطَّ الصور إلى الإنتاج' : 'Skip images to production' ?></button>
+        </div>
+      <?php endif; ?>
     <?php endif; ?>
   </section>
   <?php endif; ?>
 
-  <section class="panel" id="images" data-panel="images">
+  <section class="panel" id="images" data-panel="images" data-flow="images">
+    <p class="flow-kicker" data-i18n="stage_images"><?= $arabic ? '02 — الهوية البصرية' : '02 — Visual identity' ?></p>
     <h2>
       <span data-i18n="stage_images"><?= $arabic ? 'الصور' : 'Images' ?></span>
       <em class="optional-tag" data-i18n="optional_label"><?= $arabic ? 'اختياري' : 'Optional' ?></em>
     </h2>
     <p class="muted" data-i18n="images_optional_lead"><?= $arabic
-      ? 'مرحلة اختيارية: ولّد صورة بالذكاء أو ارفع من جهازك، أو تخطَّ إلى الصوت.'
-      : 'Optional stage: generate an AI image, upload from your device, or skip to voice.' ?></p>
+      ? 'مرحلة اختيارية: ولّد صورة بالذكاء أو ارفع من جهازك، أو تخطَّ إلى إنتاج الإعلان.'
+      : 'Optional stage: generate an AI image, upload from your device, or skip to ad production.' ?></p>
     <p class="muted stage-credit-line" data-stage-credit="images" data-cost="<?= (int) $pp['image'] ?>"><?= $arabic
       ? ('تكلفة هذه المرحلة: ' . (int) $pp['image'] . ' نقطة لكل صورة مولَّدة.')
       : ('Stage cost: ' . (int) $pp['image'] . ' points per generated image.') ?></p>
@@ -712,22 +774,36 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
       <p class="empty" data-i18n="images_need_copy"><?= $arabic ? 'اعتمد النص أولًا، ثم ابدأ الصور.' : 'Approve the copy first, then start the images.' ?></p>
     <?php else: ?>
       <p class="empty" data-i18n="images_empty"><?= $featAiImage
-        ? ($arabic ? 'اختياري — لم تُولَّد صورة بعد. ابدأ التوليد أو أرفق صورة، أو تخطَّ للصوت.' : 'Optional — no image yet. Generate or attach one, or skip to voice.')
-        : ($arabic ? 'اختياري — أرفق صورة من جهازك، أو تخطَّ للصوت.' : 'Optional — attach an image from your device, or skip to voice.') ?></p>
+        ? ($arabic ? 'اختياري — لم تُولَّد صورة بعد. ابدأ التوليد أو أرفق صورة، أو تخطَّ للإنتاج.' : 'Optional — no image yet. Generate or attach one, or skip to production.')
+        : ($arabic ? 'اختياري — أرفق صورة من جهازك، أو تخطَّ للإنتاج.' : 'Optional — attach an image from your device, or skip to production.') ?></p>
+    <?php endif; ?>
+    <?php if ($copyGate): ?>
+      <div class="action-row flow-continue">
+        <button type="button" class="primary" data-open="produce"><?= $arabic ? ($campaignImages !== [] ? 'متابعة إلى إنتاج الإعلان' : 'تخطَّ إلى إنتاج الإعلان') : ($campaignImages !== [] ? 'Continue to ad production' : 'Skip to ad production') ?></button>
+      </div>
     <?php endif; ?>
   </section>
   <?php if ($featVoice): ?>
-  <section class="panel" id="voice" data-panel="voice">
+  <section class="panel" id="voice" data-panel="voice" data-flow="produce">
+    <p class="flow-kicker" data-i18n="stage_produce"><?= $arabic ? '03 — إنتاج الإعلان' : '03 — Ad production' ?></p>
     <h2 data-i18n="stage_voice"><?= $arabic ? 'الصوت' : 'Voice' ?></h2>
+    <p class="muted stage-credit-line" data-stage-credit="voice" data-cost="<?= (int) $pp['voice_per_minute'] ?>"><?= $arabic
+      ? ('تكلفة الصوت: ' . (int) $pp['voice_per_minute'] . ' نقاط لكل دقيقة — تُخصم بعد نجاح التوليد فقط.')
+      : ('Voice cost: ' . (int) $pp['voice_per_minute'] . ' points per minute — charged only after successful generation.') ?></p>
     <form id="voiceForm" data-status="stage-status" data-voice-library data-voice-choose="1">
         <input type="hidden" name="csrf" value="<?= $csrf ?>">
         <input type="hidden" name="campaign_id" value="<?= $id ?>">
         <div class="voice-filters">
+          <fieldset class="voice-gender" data-voice-gender-group>
+            <legend><?= $arabic ? 'الجنس' : 'Gender' ?></legend>
+            <label><input type="radio" name="gender" value="female" data-voice-gender> <?= $arabic ? 'أنثى' : 'Female' ?></label>
+            <label><input type="radio" name="gender" value="male" data-voice-gender checked> <?= $arabic ? 'ذكر' : 'Male' ?></label>
+          </fieldset>
           <input type="search" data-voice-search placeholder="<?= $arabic ? 'ابحث بالاسم' : 'Search by name' ?>">
           <select data-voice-country><option value=""><?= $arabic ? 'اختر الدولة' : 'Choose a country' ?></option></select>
           <select data-voice-dialect disabled><option value=""><?= $arabic ? 'اختر اللهجة' : 'Choose a dialect' ?></option></select>
         </div>
-        <p class="muted" data-voice-note><?= $arabic ? 'كل الأصوات العامة من الكتالوج.' : 'Every public voice from the catalog.' ?></p>
+        <p class="muted" data-voice-note><?= $arabic ? 'اختر الجنس أولاً، ثم الصوت المعتمد (نوف / سراج).' : 'Choose gender first, then the approved voice (Nouf / Seraj).' ?></p>
         <div class="voice-picks" data-voice-picks></div>
         <label class="goal-pick">
           <span><?= $arabic ? 'نبرة الصوت' : 'Voice tone' ?></span>
@@ -737,7 +813,7 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
             <option value="soft"><?= $arabic ? 'هادئ ولطيف' : 'Soft' ?></option>
           </select>
         </label>
-        <p class="muted"><?= $arabic ? '١) اختر الصوت واسمع العينة. ٢) رَتِّب يقرأ الكلام المعتمد بصوت ناما السعودي المستهدف.' : '1) Choose a voice and play its sample. 2) RATEB reads the approved words with the target Saudi NAMAA voice.' ?></p>
+        <p class="muted"><?= $arabic ? '١) اختر ذكر أو أنثى. ٢) الصوت المعتمد للإعلان السعودي: نوف (أنثى) أو سراج (ذكر) عبر همسة. لن يُستبدل بجنس آخر تلقائياً.' : '1) Choose Male or Female. 2) Approved Saudi ad voices: Nouf (female) or Seraj (male) via Hamsa. The opposite gender is never substituted automatically.' ?></p>
         <?php if ($voiceEnglishBlocked): ?>
           <p class="notice is-error"><?= e(rateb_ui_error('voice_english')) ?></p>
         <?php endif; ?>
@@ -772,11 +848,21 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
     <?php endif; ?>
   </section>
   <?php endif; ?>
-  <section class="panel" id="video" data-panel="video">
+  <section class="panel" id="video" data-panel="video" data-flow="produce">
+    <?php if (!$featVoice): ?>
+      <p class="flow-kicker" data-i18n="stage_produce"><?= $arabic ? '03 — إنتاج الإعلان' : '03 — Ad production' ?></p>
+    <?php endif; ?>
     <h2 data-i18n="stage_video"><?= $arabic ? 'الفيديو' : 'Video' ?></h2>
-    <p class="muted stage-credit-line" data-stage-credit="video" data-cost="<?= (int) $pp['video_per_5s'] ?>"><?= $arabic
-      ? ('تكلفة الفيديو: ' . (int) $pp['storyboard'] . ' نقطة للستوري بورد + ' . (int) $pp['video_per_5s'] . ' نقطة لكل 5 ثوانٍ.')
-      : ('Video cost: ' . (int) $pp['storyboard'] . ' pts storyboard + ' . (int) $pp['video_per_5s'] . ' pts per 5 seconds.') ?></p>
+    <div class="produce-estimate" data-produce-estimate>
+      <p class="muted stage-credit-line" data-stage-credit="video" data-cost="<?= (int) $pp['video_per_5s'] ?>"><?= $arabic
+        ? ('تكلفة الفيديو: ' . (int) $pp['storyboard'] . ' نقطة للستوري بورد + ' . (int) $pp['video_per_5s'] . ' نقطة لكل 5 ثوانٍ.')
+        : ('Video cost: ' . (int) $pp['storyboard'] . ' pts storyboard + ' . (int) $pp['video_per_5s'] . ' pts per 5 seconds.') ?></p>
+      <p class="campaign-produce-total" data-produce-total-line>
+        <?= $arabic
+          ? ('التقدير قبل التنفيذ: صوت + ستوري بورد + فيديو ≈ <strong data-produce-total-value>—</strong> نقطة')
+          : ('Estimate before run: voice + storyboard + video ≈ <strong data-produce-total-value>—</strong> pts') ?>
+      </p>
+    </div>
     <?php if ($featVideo): ?>
     <?php if ($approvedVideo): ?>
       <p class="badge"><?= $arabic ? 'الفيديو معتمد' : 'Video approved' ?></p>
@@ -884,8 +970,15 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
       </article>
     <?php endforeach; ?>
   </section>
-  <section class="panel ready-review" id="ready" data-panel="ready">
-    <h2 data-i18n="stage_ready"><?= $arabic ? 'الاستوديو' : 'Studio' ?></h2>
+  <section class="panel ready-review" id="ready" data-panel="ready" data-flow="ready">
+    <p class="flow-kicker" data-i18n="stage_ready"><?= $arabic ? '04 — إعلانك جاهز' : '04 — Your ad is ready' ?></p>
+    <h2 data-i18n="stage_ready"><?= $arabic ? 'إعلانك جاهز' : 'Your ad is ready' ?></h2>
+    <ul class="ready-checklist">
+      <li class="<?= $contentDone ? 'is-done' : 'is-missing' ?>"><?= $arabic ? 'المحتوى' : 'Content' ?> — <?= $contentDone ? ($arabic ? 'مكتمل' : 'done') : ($arabic ? 'غير مكتمل' : 'incomplete') ?></li>
+      <li class="<?= $campaignImages !== [] ? 'is-done' : 'is-optional' ?>"><?= $arabic ? 'الصور' : 'Images' ?> — <?= $campaignImages !== [] ? ($arabic ? 'متوفرة' : 'available') : ($arabic ? 'اختيارية / غير مضافة' : 'optional / not added') ?></li>
+      <li class="<?= $campaignVoices !== [] ? 'is-done' : 'is-missing' ?>"><?= $arabic ? 'الصوت' : 'Voice' ?> — <?= $campaignVoices !== [] ? ($arabic ? 'متوفر' : 'available') : ($arabic ? 'غير متوفر' : 'unavailable') ?></li>
+      <li class="<?= $videoDone ? 'is-done' : 'is-missing' ?>"><?= $arabic ? 'الفيديو' : 'Video' ?> — <?= $videoDone ? ($arabic ? 'متوفر' : 'available') : ($arabic ? 'غير متوفر' : 'unavailable') ?></li>
+    </ul>
     <?php if ($priorDone < $requiredPrior): ?>
       <p class="empty studio-empty" data-i18n="stage_ready_next"><?= $arabic ? 'الحملة الجاهزة تأتي بعد اكتمال المراحل السابقة.' : 'The ready campaign comes after the earlier stages are complete.' ?></p>
     <?php else: ?>
@@ -974,6 +1067,6 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
   </form>
   <div id="demo-stage"></div>
 </dialog>
-<script src="/public/assets/js/app.js?v=imm-video1"></script>
+<script src="/public/assets/js/app.js?v=flow4-1"></script>
 </body>
 </html>

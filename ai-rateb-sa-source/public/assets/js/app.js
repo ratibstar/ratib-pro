@@ -84,12 +84,15 @@
       stage_idea: 'Idea',
       stage_strategy: 'Strategy',
       stage_copy: 'Copy',
-      stage_images: 'Images',
+      stage_content: 'Idea & content',
+      stage_images: 'Visual identity',
+      stage_produce: 'Ad production',
       optional_label: 'Optional',
-      images_optional_lead: 'Optional stage: generate an AI image, upload from your device, or skip to voice.',
+      images_optional_lead: 'Optional stage: generate an AI image, upload from your device, or skip to ad production.',
+      skip_images: 'Skip to ad production',
       stage_voice: 'Voice',
       stage_video: 'Video',
-      stage_ready: 'Ready campaign',
+      stage_ready: 'Your ad is ready',
       revise_idea: 'Edit',
       ask_product: 'What is the product or service?',
       ask_lead: 'Only this detail is still missing.',
@@ -525,12 +528,15 @@
       stage_idea: 'الفكرة',
       stage_strategy: 'الاستراتيجية',
       stage_copy: 'النص',
-      stage_images: 'الصور',
+      stage_content: 'الفكرة والمحتوى',
+      stage_images: 'الهوية البصرية',
+      stage_produce: 'إنتاج الإعلان',
       optional_label: 'اختياري',
-      images_optional_lead: 'مرحلة اختيارية: ولّد صورة بالذكاء أو ارفع من جهازك، أو تخطَّ إلى الصوت.',
+      images_optional_lead: 'مرحلة اختيارية: ولّد صورة بالذكاء أو ارفع من جهازك، أو تخطَّ إلى إنتاج الإعلان.',
+      skip_images: 'تخطَّ إلى إنتاج الإعلان',
       stage_voice: 'الصوت',
       stage_video: 'الفيديو',
-      stage_ready: 'الحملة الجاهزة',
+      stage_ready: 'إعلانك جاهز',
       revise_idea: 'تعديل',
       ask_product: 'وش المنتج أو الخدمة؟',
       ask_lead: 'باقي هالمعلومة فقط.',
@@ -1008,11 +1014,42 @@
             : ('Video cost: ' + story + ' pts storyboard + ' + cost + ' pts per 5 seconds.');
         }
       } else if (kind === 'idea') {
-        node.innerHTML = '<strong>' + (language === 'ar' ? 'مجاني' : 'Free') + '</strong>';
-      } else if (kind === 'strategy') {
-        node.innerHTML = '<strong>' + cost + (language === 'ar' ? ' نقطة' : ' pts') + '</strong>';
+        if (node.classList.contains('stage-credit-line')) {
+          node.textContent = language === 'ar'
+            ? 'توليد الفكرة مجاني. يمكنك التعديل قبل المتابعة.'
+            : 'Idea generation is free. Edit before continuing.';
+        } else {
+          node.innerHTML = '<strong>' + (language === 'ar' ? 'مجاني' : 'Free') + '</strong>';
+        }
+      } else if (kind === 'strategy' || kind === 'copy') {
+        if (node.classList.contains('stage-credit-line')) {
+          node.textContent = language === 'ar'
+            ? ('تكلفة ' + (kind === 'copy' ? 'النص الإعلاني' : 'الاستراتيجية') + ': ' + cost + ' نقاط — تُخصم بعد نجاح التوليد فقط.')
+            : ((kind === 'copy' ? 'Ad copy' : 'Strategy') + ' cost: ' + cost + ' points — charged only after successful generation.');
+        } else {
+          node.innerHTML = '<strong>' + cost + (language === 'ar' ? ' نقطة' : ' pts') + '</strong>';
+        }
+      } else if (kind === 'content') {
+        node.innerHTML = language === 'ar'
+          ? ('<strong>الفكرة مجانية</strong><span>استراتيجية ' + cost + ' · نص ' + cost + '</span>')
+          : ('<strong>Idea free</strong><span>Strategy ' + cost + ' · Copy ' + cost + '</span>');
+      } else if (kind === 'produce') {
+        var box = document.querySelector('[data-campaign-points-total]');
+        var voiceMin = box ? (box.getAttribute('data-price-voice-min') || '5') : '5';
+        var storyP = box ? (box.getAttribute('data-price-storyboard') || '20') : '20';
+        node.innerHTML = language === 'ar'
+          ? ('<strong>' + voiceMin + ' صوت/د</strong><span>' + storyP + ' ستوري + ' + cost + '/5s</span>')
+          : ('<strong>' + voiceMin + ' voice/min</strong><span>' + storyP + ' board + ' + cost + '/5s</span>');
       } else if (kind === 'voice') {
-        node.innerHTML = '<strong>' + cost + (language === 'ar' ? ' نقطة / دقيقة' : ' pts / min') + '</strong>';
+        if (node.classList.contains('stage-credit-line')) {
+          node.textContent = language === 'ar'
+            ? ('تكلفة الصوت: ' + cost + ' نقاط لكل دقيقة — تُخصم بعد نجاح التوليد فقط.')
+            : ('Voice cost: ' + cost + ' points per minute — charged only after successful generation.');
+        } else {
+          node.innerHTML = '<strong>' + cost + (language === 'ar' ? ' نقطة / دقيقة' : ' pts / min') + '</strong>';
+        }
+      } else if (kind === 'ready') {
+        node.innerHTML = '<strong>' + (language === 'ar' ? 'معاينة وتنزيل' : 'Preview & download') + '</strong>';
       }
     });
     if (typeof window.ratebRecalcCampaignPoints === 'function') {
@@ -1054,38 +1091,66 @@
   function initTabs() {
     var tabs = document.querySelectorAll('[data-tab]');
     if (!tabs.length) return;
-    var names = ['idea', 'strategy', 'copy', 'images', 'voice', 'video', 'ready'];
+    var flowNames = ['content', 'images', 'produce', 'ready'];
+    var legacyMap = {
+      idea: 'content',
+      strategy: 'content',
+      copy: 'content',
+      ai: 'content',
+      overview: 'content',
+      details: 'content',
+      planner: 'content',
+      variations: 'content',
+      brand: 'content',
+      media: 'images',
+      images: 'images',
+      voice: 'produce',
+      video: 'produce',
+      produce: 'produce',
+      ready: 'ready'
+    };
+    function resolveFlow(name) {
+      if (!name) return 'content';
+      if (flowNames.indexOf(name) >= 0) return name;
+      return legacyMap[name] || 'content';
+    }
     function openTab(name) {
-      if (name === 'overview' || name === 'details' || name === 'planner' || name === 'variations' || name === 'brand') name = 'idea';
-      if (name === 'ai') name = 'strategy';
-      if (name === 'media') name = 'images';
-      if (names.indexOf(name) < 0) name = 'idea';
+      var flow = resolveFlow(name);
       document.body.classList.add('tabs-ready');
       document.querySelectorAll('[data-panel]').forEach(function (panel) {
-        panel.classList.toggle('is-active', panel.getAttribute('data-panel') === name);
+        var panelFlow = panel.getAttribute('data-flow') || panel.getAttribute('data-panel');
+        var panelName = panel.getAttribute('data-panel');
+        var on = panelFlow === flow || panelName === flow;
+        panel.classList.toggle('is-active', on);
       });
       tabs.forEach(function (tab) {
-        var on = tab.getAttribute('data-tab') === name;
+        var on = resolveFlow(tab.getAttribute('data-tab')) === flow;
         tab.classList.toggle('is-active', on);
         tab.setAttribute('aria-selected', on ? 'true' : 'false');
       });
+      var activeTab = document.querySelector('[data-tab].is-active');
+      if (activeTab) {
+        try { activeTab.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); } catch (e) {}
+      }
     }
     tabs.forEach(function (tab) {
       tab.onclick = function () {
         var name = tab.getAttribute('data-tab');
         openTab(name);
-        history.replaceState(null, '', '#' + name);
+        history.replaceState(null, '', '#' + resolveFlow(name));
       };
     });
     document.querySelectorAll('[data-open]').forEach(function (node) {
       node.onclick = function () {
         var name = node.getAttribute('data-open');
         openTab(name);
-        history.replaceState(null, '', '#' + name);
+        history.replaceState(null, '', '#' + resolveFlow(name));
       };
     });
     var hash = (location.hash || '').replace('#', '');
-    openTab(hash || 'idea');
+    var box = document.querySelector('[data-campaign-points-total]');
+    var fallback = box ? (box.getAttribute('data-default-flow') || 'content') : 'content';
+    openTab(hash || fallback);
   }
 
   document.querySelectorAll('form[data-ai]').forEach(function (form) {
@@ -1469,10 +1534,22 @@
   if (voiceForm) {
     voiceForm.onsubmit = async function (event) {
       event.preventDefault();
-      var voiceTab = document.querySelector('[data-tab="voice"]');
+      var voiceTab = document.querySelector('[data-tab="produce"], [data-tab="voice"]');
       if (voiceTab) voiceTab.click();
       var status = document.getElementById(voiceForm.getAttribute('data-status') || 'voice-status');
       var button = voiceForm.querySelector('button');
+      var pickedGender = voiceForm.querySelector('input[name="gender"]:checked');
+      if (!pickedGender) {
+        if (button) {
+          button.disabled = false;
+          button.classList.remove('is-busy');
+        }
+        if (status) {
+          status.className = 'notice is-error stage-status';
+          status.textContent = language === 'ar' ? 'اختر الجنس: ذكر أو أنثى.' : 'Choose a gender: Male or Female.';
+        }
+        return;
+      }
       var picked = voiceForm.querySelector('input[name="voice"]:checked') || voiceForm.querySelector('input[name="voice"]');
       if (picked) picked.checked = true;
       if (!voiceForm.querySelector('input[name="voice"]:checked')) {
@@ -1483,7 +1560,21 @@
         var voiceStatus = document.getElementById(voiceForm.getAttribute('data-status') || 'voice-status');
         if (voiceStatus) {
           voiceStatus.className = 'notice is-error stage-status';
-          voiceStatus.textContent = language === 'ar' ? 'اختر الدولة ثم اللهجة، ويظهر الصوت الجاهز تلقائياً.' : 'Choose a country and a dialect. A ready voice is selected for you.';
+          voiceStatus.textContent = language === 'ar' ? 'اختر الجنس ثم الدولة واللهجة، ويظهر الصوت المعتمد تلقائياً.' : 'Choose gender, then country and dialect. The approved voice is selected for you.';
+        }
+        return;
+      }
+      var pickedVoiceGender = (picked.getAttribute('data-voice-gender-value') || '').toLowerCase();
+      if (pickedVoiceGender && pickedVoiceGender !== String(pickedGender.value || '').toLowerCase()) {
+        if (button) {
+          button.disabled = false;
+          button.classList.remove('is-busy');
+        }
+        if (status) {
+          status.className = 'notice is-error stage-status';
+          status.textContent = language === 'ar'
+            ? 'الصوت المختار لا يطابق الجنس. لن نبدّل إلى الجنس الآخر تلقائياً.'
+            : 'Selected voice does not match gender. The opposite gender will not be substituted.';
         }
         return;
       }
@@ -1507,7 +1598,7 @@
         if (stopped || !src || src === current) return;
         stopped = true;
         clearInterval(watch);
-        location.href = '/campaign.php?id=' + encodeURIComponent(campaignId) + '&play=1#voice';
+        location.href = '/campaign.php?id=' + encodeURIComponent(campaignId) + '&play=1#produce';
       };
       var watch = setInterval(async function () {
         if (stopped || !campaignId) return;
@@ -1600,6 +1691,7 @@
           var countrySelect = library.querySelector('[data-voice-country]');
           var dialectSelect = library.querySelector('[data-voice-dialect]');
           var searchInput = library.querySelector('[data-voice-search]');
+          var genderInputs = library.querySelectorAll('[data-voice-gender]');
           applyVoiceFilters();
           if (!payload || !payload.ok) {
             if (note) {
@@ -1609,7 +1701,22 @@
           }
           var voices = payload.voices || [];
           library._voices = voices;
-          var defaultVoiceId = payload.default_voice || 'namaa_saudi_m1';
+          library._approvedVoices = payload.approved_voices || {};
+          var defaultVoiceId = payload.default_voice || 'hamsa_ksa_seraj';
+          var normalizeGender = function (value) {
+            var g = String(value || '').toLowerCase();
+            if (g === 'm' || g === 'male') return 'male';
+            if (g === 'f' || g === 'female') return 'female';
+            return '';
+          };
+          var selectedGender = function () {
+            var checked = library.querySelector('[data-voice-gender]:checked');
+            return normalizeGender(checked ? checked.value : 'male') || 'male';
+          };
+          var approvedIdForGender = function (gender) {
+            var row = (library._approvedVoices || {})[gender];
+            return row && row.id ? String(row.id) : (gender === 'female' ? 'hamsa_ksa_nouf' : 'hamsa_ksa_seraj');
+          };
           var countryNames = { SD: 'السودان', JO: 'الأردن', PS: 'فلسطين', TN: 'تونس', IQ: 'العراق', OM: 'عُمان', SA: 'السعودية', EG: 'مصر', YE: 'اليمن', SY: 'سوريا', KW: 'الكويت', BH: 'البحرين', QA: 'قطر', AE: 'الإمارات', LB: 'لبنان', LY: 'ليبيا', MA: 'المغرب', DZ: 'الجزائر', MSA: 'العربية الفصحى' };
           var dialectNames = { Darfur: 'دارفور', Mafraq: 'المفرق', Tunisian: 'تونسية', Tunis: 'تونس', Hebron: 'الخليل', Mosul: 'الموصل', Muscat: 'مسقط', Yemeni: 'يمنية', Gaza: 'غزة', Najdi: 'نجدية', Cairo: 'القاهرة', Maan: 'معان', Hijazi: 'حجازية', Kuwaiti: 'كويتية', 'Modern Standard Arabic': 'فصحى', Saudi: 'سعودية', Tihami: 'تهامية', Idlib: 'إدلب', Bahraini: 'بحرينية', Karak: 'الكرك', Irbid: 'إربد', Galilee: 'الجليل', Sudanese: 'سودانية', Qatari: 'قطرية', Emirati: 'إماراتية', Khartoum: 'الخرطوم', Syrian: 'سورية', Sanaa: 'صنعاء', 'Central Sudan': 'وسط السودان', Taiz: 'تعز', Aleppo: 'حلب', 'Port Said': 'بورسعيد', Amman: 'عمّان', Palestinian: 'فلسطينية', 'Northern Syria': 'شمال سوريا', Jordanian: 'أردنية', 'Southern Tunisia': 'جنوب تونس', 'Southern Lebanon': 'جنوب لبنان', Nablus: 'نابلس', Quneitra: 'القنيطرة', Moroccan: 'مغربية', Iraqi: 'عراقية', Zarqa: 'الزرقاء', 'Northern Jordan': 'شمال الأردن', Omani: 'عُمانية', 'Eastern Saudi Arabia': 'الشرقية', 'Northern Yemen': 'شمال اليمن', Suwayda: 'السويداء', Homs: 'حمص', Hauran: 'حوران', Tripoli: 'طرابلس', Jazira: 'الجزيرة', Balqa: 'البلقاء', Aden: 'عدن', Asiri: 'عسيرية', Baghdad: 'بغداد', Ajloun: 'عجلون', 'Inland Oman': 'داخلية عُمان', Libyan: 'ليبية', Beheira: 'البحيرة', Qassim: 'القصيم', Misrata: 'مصراتة', Fayoum: 'الفيوم', Beirut: 'بيروت', Egyptian: 'مصرية', Najran: 'نجران', Hail: 'حائل', Ghor: 'الغور', 'Abu Dhabi': 'أبوظبي', Sharjah: 'الشارقة', 'Southern Saudi Arabia': 'جنوب السعودية', Jawf: 'الجوف', 'Al Ain': 'العين', Yafai: 'يافع', Barqa: 'برقة', Socotra: 'سقطرى', 'Northern Palestine': 'شمال فلسطين', 'West Bank': 'الضفة', Casablanca: 'الدار البيضاء', Kairouan: 'القيروان', Sfax: 'صفاقس', 'Coastal Tunisia': 'الساحل التونسي', Oran: 'وهران', 'Saharan Algeria': 'صحراء الجزائر', Algerian: 'جزائرية', Algiers: 'الجزائر العاصمة', 'Inland Tunisia': 'داخلية تونس', 'Northern Morocco': 'شمال المغرب', 'Southern Palestine': 'جنوب فلسطين', Rabat: 'الرباط', Dubai: 'دبي', 'Central Palestine': 'وسط فلسطين', Alexandria: 'الإسكندرية', Manama: 'المنامة' };
           var codeCountry = { sa: 'SA', saudi: 'SA', eg: 'EG', ae: 'AE', lb: 'LB', bh: 'BH', jo: 'JO', pal: 'PS', ps: 'PS', iq: 'IQ', sy: 'SY', tn: 'TN', ye: 'YE', dz: 'DZ', kw: 'KW', ly: 'LY', ma: 'MA', om: 'OM', sd: 'SD', qa: 'QA', msa: 'MSA' };
@@ -1663,19 +1770,31 @@
           };
           var draw = function () {
             var q = (searchInput.value || '').trim().toLowerCase();
+            var gender = selectedGender();
+            var preferredId = approvedIdForGender(gender);
             picks.textContent = '';
             if (!countrySelect.value || !dialectSelect.value) {
-              if (note) note.textContent = language === 'ar' ? 'اختر الدولة، ثم اختر اللهجة.' : 'Choose a country, then choose a dialect.';
+              if (note) note.textContent = language === 'ar' ? 'اختر الجنس، ثم الدولة واللهجة.' : 'Choose gender, then country and dialect.';
               return;
             }
             if (note) note.textContent = '';
             var matched = voices.filter(function (voice) {
               if (voice._country !== countrySelect.value || voice._dialect !== dialectSelect.value) return false;
+              var vg = normalizeGender(voice.gender);
+              if (vg && vg !== gender) return false;
               if (q && String(voice.name || '').toLowerCase().indexOf(q) === -1) return false;
               return true;
             });
+            // Prefer approved Hamsa advertising voice for the selected gender at the top.
+            matched.sort(function (a, b) {
+              var aScore = a.id === preferredId ? 0 : (String(a.provider || '') === 'hamsa' ? 1 : 2);
+              var bScore = b.id === preferredId ? 0 : (String(b.provider || '') === 'hamsa' ? 1 : 2);
+              return aScore - bScore;
+            });
             if (!matched.length) {
-              if (note) note.textContent = language === 'ar' ? 'لا يوجد صوت في هذه اللهجة. اختر لهجة أخرى.' : 'No voice in this dialect. Choose another one.';
+              if (note) note.textContent = language === 'ar'
+                ? 'لا يوجد صوت بهذا الجنس في هذه اللهجة. لن نبدّل إلى الجنس الآخر تلقائياً.'
+                : 'No voice for this gender in this dialect. The opposite gender will not be substituted.';
               return;
             }
             matched.forEach(function (voice) {
@@ -1686,7 +1805,8 @@
               input.name = 'voice';
               input.value = voice.id;
               input.setAttribute('data-voice-id', voice.id);
-              if (voice.id === defaultVoiceId) input.checked = true;
+              input.setAttribute('data-voice-gender-value', normalizeGender(voice.gender) || gender);
+              if (voice.id === preferredId) input.checked = true;
               var name = document.createElement('bdi');
               var labelText = voice.name || voice.id;
               if (voice.status === 'setup' && language === 'ar') labelText += ' — قيد التجهيز';
@@ -1697,20 +1817,30 @@
               picks.appendChild(label);
             });
             var chosen = picks.querySelector('input:checked');
-            var preferred = picks.querySelector('input[value="' + defaultVoiceId + '"]');
+            var preferred = picks.querySelector('input[value="' + preferredId + '"]');
             var firstVoice = picks.querySelector('input[name="voice"]');
             if (!chosen && preferred) preferred.checked = true;
             else if (!chosen && firstVoice) firstVoice.checked = true;
             var selected = matched.find(function (v) { return v.id === ((picks.querySelector('input:checked') || {}).value); });
             if (selected && selected.status === 'setup' && note) {
               note.textContent = language === 'ar'
-                ? 'صوت ناما السعودي هو المستهدف. يحتاج خادم استدلال مخصّص — بدون تحويل تلقائي لمزود آخر.'
-                : 'NAMAA Saudi is the target voice. It needs a dedicated inference host — no automatic fallback.';
+                ? (String(selected.provider || '') === 'hamsa'
+                  ? 'صوت همسة المعتمد يحتاج مفتاح API على الخادم — بدون تحويل تلقائي لجنس أو مزود آخر.'
+                  : 'صوت ناما السعودي يحتاج خادم استدلال مخصّص — بدون تحويل تلقائي لمزود آخر.')
+                : (String(selected.provider || '') === 'hamsa'
+                  ? 'Approved Hamsa voice needs a server API key — no automatic gender or provider fallback.'
+                  : 'NAMAA Saudi needs a dedicated inference host — no automatic fallback.');
             }
           };
           countrySelect.addEventListener('change', function () { fillDialects(); draw(); });
           dialectSelect.addEventListener('change', draw);
           searchInput.addEventListener('input', draw);
+          genderInputs.forEach(function (input) {
+            input.addEventListener('change', function () {
+              defaultVoiceId = approvedIdForGender(selectedGender());
+              draw();
+            });
+          });
           if (countries.SA) {
             countrySelect.value = 'SA';
           }
@@ -1722,6 +1852,7 @@
               dialectSelect.selectedIndex = 1;
             }
           }
+          defaultVoiceId = approvedIdForGender(selectedGender());
           draw();
         });
       }).catch(function () {
@@ -2335,24 +2466,29 @@
     var video5 = Number(box.getAttribute('data-price-video-5s') || 30);
     var images = Math.max(0, Number(box.getAttribute('data-images') || 1));
     var videoSeconds = Math.max(0, Number(box.getAttribute('data-video-seconds') || 30));
-    var durationSelect = document.querySelector('[data-video-seconds]');
+    var durationSelect = document.querySelector('#videoGenerate [data-video-seconds], [data-video-seconds]');
     if (durationSelect && durationSelect.value) {
       videoSeconds = Math.max(0, Number(durationSelect.value) || videoSeconds);
       box.setAttribute('data-video-seconds', String(videoSeconds));
     }
     var voiceSeconds = videoSeconds;
+    var voicePts = voiceMin * Math.max(1, Math.ceil(voiceSeconds / 60));
+    var videoPts = video5 * Math.max(1, Math.ceil(videoSeconds / 5));
+    var producePts = voicePts + storyboard + videoPts;
     var total = strategy
       + (images * image)
       + storyboard
-      + (voiceMin * Math.max(1, Math.ceil(voiceSeconds / 60)))
-      + (video5 * Math.max(1, Math.ceil(videoSeconds / 5)));
+      + voicePts
+      + videoPts;
     var value = box.querySelector('[data-points-total-value]');
     if (value) value.textContent = String(total);
     else {
       box.innerHTML = (document.documentElement.lang === 'ar' || language === 'ar')
-        ? ('إجمالي نقاط الحملة: <strong data-points-total-value>' + total + '</strong> نقطة')
-        : ('Campaign points total: <strong data-points-total-value>' + total + '</strong> pts');
+        ? ('إجمالي تقديري للنقاط: <strong data-points-total-value>' + total + '</strong> نقطة — الخصم بعد نجاح التوليد فقط')
+        : ('Estimated points total: <strong data-points-total-value>' + total + '</strong> pts — charged only after successful generation');
     }
+    var produceValue = document.querySelector('[data-produce-total-value]');
+    if (produceValue) produceValue.textContent = String(producePts);
   }
   window.ratebRecalcCampaignPoints = ratebRecalcCampaignPoints;
   document.querySelectorAll('[data-video-seconds]').forEach(function (node) {
