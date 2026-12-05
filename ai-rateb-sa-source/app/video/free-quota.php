@@ -10,8 +10,8 @@ declare(strict_types=1);
 /** @return list<string> */
 function rateb_video_free_provider_order(): array
 {
-    // Primary free Agnes, then independent paid backups (fal / runware) when approved+funded, then Replicate.
-    return ['agnes', 'fal', 'runware', 'replicate'];
+    // Primary free Agnes, then Magic Hour free-tier credits, then paid backups, then Replicate.
+    return ['agnes', 'magic_hour', 'fal', 'runware', 'replicate'];
 }
 
 /**
@@ -53,6 +53,7 @@ function rateb_video_free_entitlement_flag(string $provider): bool
 {
     $map = [
         'agnes' => 'RATEB_AGNES_FREE_ENTITLEMENT',
+        'magic_hour' => 'RATEB_MAGIC_HOUR_FREE_ENTITLEMENT',
         'replicate' => 'RATEB_REPLICATE_FREE_ENTITLEMENT',
         'runware' => 'RATEB_RUNWARE_FREE_ENTITLEMENT',
     ];
@@ -65,26 +66,29 @@ function rateb_video_free_entitlement_flag(string $provider): bool
 }
 
 /**
- * True only for free-only mode when Agnes is the sole FREE_AVAILABLE provider.
- * Used to skip RATEB point reserve/charge; never applies to Runway/private/local
- * or to free-chain jobs that still have another eligible free provider.
+ * True for free-only free_chain when at least one FREE_AVAILABLE provider is eligible
+ * and no paid-approved backup is eligible. Skips RATEB point reserve/charge.
+ * Never applies to Runway/private/local.
  */
 function rateb_video_free_agnes_no_credit(): bool
 {
     if (!rateb_video_free_only_mode()) {
         return false;
     }
-    $agnes = rateb_video_free_provider_status('agnes', false);
-    if (empty($agnes['free_available']) || empty($agnes['eligible'])) {
+    $anyFree = false;
+    foreach (rateb_video_free_provider_order() as $name) {
+        $status = rateb_video_free_provider_status($name, false);
+        if (empty($status['eligible'])) {
+            continue;
+        }
+        if (!empty($status['free_available'])) {
+            $anyFree = true;
+            continue;
+        }
+        // Paid-eligible provider in the chain → keep normal customer billing.
         return false;
     }
-    foreach (['fal', 'runware', 'replicate'] as $other) {
-        $status = rateb_video_free_provider_status($other, false);
-        if (!empty($status['eligible'])) {
-            return false;
-        }
-    }
-    return true;
+    return $anyFree;
 }
 
 /**
@@ -134,6 +138,34 @@ function rateb_video_free_provider_status(string $provider, bool $probe = false)
                 return $base;
             }
             $base['quota_status'] = $base['free_entitlement_flag'] ? 'VERIFIED_FREE' : 'UNKNOWN';
+        } elseif ($base['free_entitlement_flag'] && $base['configured']) {
+            $base['quota_status'] = 'VERIFIED_FREE';
+        }
+    } elseif ($provider === 'magic_hour') {
+        $adapter = new MagicHourVideoProvider();
+        $base['configured'] = $adapter->configured();
+        $base['notes'] = 'Magic Hour free-tier LTX 2.5 image-to-video. FREE_AVAILABLE needs RATEB_MAGIC_HOUR_FREE_ENTITLEMENT=1 plus free tier, auto_reload disabled, and credits remaining.';
+        if ($probe && $base['configured']) {
+            $probeResult = $adapter->probeAccount();
+            if (!$probeResult['ok']) {
+                $base['last_error'] = (string) ($probeResult['error'] ?? 'probe_failed');
+                return $base;
+            }
+            $tier = strtolower((string) ($probeResult['tier'] ?? ''));
+            $auto = strtolower((string) ($probeResult['auto_reload'] ?? ''));
+            $credits = (int) ($probeResult['credits'] ?? 0);
+            if ($tier !== 'free' || $auto !== 'disabled') {
+                $base['quota_status'] = 'UNKNOWN';
+                $base['notes'] .= ' Tier/auto_reload not free-safe.';
+                return $base;
+            }
+            if ($credits <= 0) {
+                $base['quota_status'] = 'EXHAUSTED';
+                $base['exhausted'] = true;
+                return $base;
+            }
+            $base['quota_status'] = $base['free_entitlement_flag'] ? 'VERIFIED_FREE' : 'UNKNOWN';
+            $base['notes'] .= ' Free credits observed (value redacted).';
         } elseif ($base['free_entitlement_flag'] && $base['configured']) {
             $base['quota_status'] = 'VERIFIED_FREE';
         }

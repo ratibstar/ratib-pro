@@ -989,6 +989,335 @@ final class FalVideoProvider implements RatebVideoProvider
 }
 
 /**
+ * Magic Hour LTX image-to-video — free-tier promotional credits (company account).
+ * Uses upload-urls + image-to-video; never enables auto-reload spend.
+ */
+final class MagicHourVideoProvider implements RatebVideoProvider
+{
+    public function name(): string
+    {
+        return 'magic_hour';
+    }
+
+    public function configured(): bool
+    {
+        return $this->apiKey() !== '';
+    }
+
+    public function modelId(): string
+    {
+        $model = trim((string) rateb_video_env('RATEB_MAGIC_HOUR_VIDEO_MODEL'));
+        return $model !== '' ? $model : 'ltx-2.5';
+    }
+
+    /**
+     * @return array{ok:bool,error?:string,http?:int,credits?:int,tier?:string,auto_reload?:string}
+     */
+    public function probeAccount(): array
+    {
+        $key = $this->apiKey();
+        if ($key === '') {
+            return ['ok' => false, 'error' => 'not_configured'];
+        }
+        $res = $this->request('GET', 'https://api.magichour.ai/v1/account', null);
+        if (($res['_http'] ?? 0) === 401 || ($res['_http'] ?? 0) === 403) {
+            return ['ok' => false, 'error' => 'auth', 'http' => (int) $res['_http']];
+        }
+        if (($res['_http'] ?? 0) < 200 || ($res['_http'] ?? 0) >= 300) {
+            return ['ok' => false, 'error' => 'provider', 'http' => (int) ($res['_http'] ?? 0)];
+        }
+        $auto = $res['auto_reload']['status'] ?? ($res['auto_reload'] ?? 'unknown');
+        if (is_array($auto)) {
+            $auto = (string) ($auto['status'] ?? 'unknown');
+        }
+        return [
+            'ok' => true,
+            'http' => (int) $res['_http'],
+            'credits' => (int) ($res['credits'] ?? 0),
+            'tier' => (string) ($res['tier'] ?? ''),
+            'auto_reload' => (string) $auto,
+        ];
+    }
+
+    public function generateFromImage(string $imageDataUri, string $prompt, int $seconds, string $ratio): array
+    {
+        if (!$this->configured()) {
+            throw new RuntimeException('not_configured');
+        }
+        $acct = $this->probeAccount();
+        if (!$acct['ok']) {
+            throw new RuntimeException((string) ($acct['error'] ?? 'auth'));
+        }
+        if (strtolower((string) ($acct['tier'] ?? '')) !== 'free') {
+            throw new RuntimeException('rejected_credit');
+        }
+        if (strtolower((string) ($acct['auto_reload'] ?? '')) !== 'disabled') {
+            throw new RuntimeException('rejected_credit');
+        }
+        $seconds = 5; // free LTX path locked to 5s / 480p
+        [$bytes, $ext, $mime] = $this->decodeImage($imageDataUri);
+        $estimate = $this->estimateCredits($seconds);
+        if ($estimate > 0 && (int) ($acct['credits'] ?? 0) < $estimate) {
+            throw new RuntimeException('rejected_credit');
+        }
+
+        $upload = $this->request('POST', 'https://api.magichour.ai/v1/files/upload-urls', [
+            'items' => [['type' => 'image', 'extension' => $ext]],
+        ]);
+        $uploadUrl = (string) ($upload['items'][0]['upload_url'] ?? '');
+        $filePath = (string) ($upload['items'][0]['file_path'] ?? '');
+        if ($uploadUrl === '' || $filePath === '') {
+            throw new RuntimeException('provider');
+        }
+        $this->putBytes($uploadUrl, $bytes, $mime);
+
+        $create = $this->request('POST', 'https://api.magichour.ai/v1/image-to-video', [
+            'name' => 'RATEB AI free ' . gmdate('YmdHis'),
+            'end_seconds' => $seconds,
+            'model' => $this->modelId(),
+            'resolution' => '480p',
+            'audio' => false,
+            'style' => [
+                'prompt' => mb_substr($prompt, 0, 1500),
+            ],
+            'assets' => [
+                'image_file_path' => $filePath,
+            ],
+        ]);
+        $id = (string) ($create['id'] ?? '');
+        if ($id === '') {
+            $code = strtolower((string) ($create['code'] ?? ''));
+            if (in_array($code, ['insufficient_credits', 'subscription_required', 'plan_upgrade_required'], true)
+                || (int) ($create['_http'] ?? 0) === 402) {
+                throw new RuntimeException('rejected_credit');
+            }
+            if ((int) ($create['_http'] ?? 0) === 429) {
+                throw new RuntimeException('http_429');
+            }
+            throw new RuntimeException('provider');
+        }
+        return ['task_id' => $id];
+    }
+
+    public function generateFromText(string $prompt, int $seconds, string $ratio): array
+    {
+        throw new RuntimeException('rejected_model');
+    }
+
+    public function generateFromVideo(string $videoUri, string $prompt, int $seconds, string $ratio): array
+    {
+        throw new RuntimeException('rejected_model');
+    }
+
+    public function getTaskStatus(string $taskId): array
+    {
+        if (preg_match('/^[A-Za-z0-9_-]{6,120}$/', $taskId) !== 1) {
+            return ['status' => 'failed', 'url' => '', 'error' => 'rejected'];
+        }
+        try {
+            $res = $this->request('GET', 'https://api.magichour.ai/v1/video-projects/' . rawurlencode($taskId), null);
+        } catch (RuntimeException $e) {
+            $code = $e->getMessage();
+            return ['status' => 'failed', 'url' => '', 'error' => $code === 'http_429' ? 'http_429' : 'provider'];
+        }
+        $status = strtolower((string) ($res['status'] ?? ''));
+        if (in_array($status, ['queued', 'pending', 'rendering', 'processing', 'draft'], true)) {
+            return ['status' => in_array($status, ['queued', 'pending', 'draft'], true) ? 'queued' : 'processing', 'url' => '', 'error' => ''];
+        }
+        if ($status === 'complete' || $status === 'completed') {
+            $downloads = $res['downloads'] ?? [];
+            $url = is_array($downloads) && isset($downloads[0]['url']) ? (string) $downloads[0]['url'] : '';
+            if ($url === '' || !str_starts_with($url, 'https://')) {
+                return ['status' => 'failed', 'url' => '', 'error' => 'provider'];
+            }
+            return ['status' => 'completed', 'url' => $url, 'error' => ''];
+        }
+        if (in_array($status, ['error', 'failed', 'canceled', 'cancelled'], true)) {
+            return ['status' => 'failed', 'url' => '', 'error' => 'provider'];
+        }
+        return ['status' => 'processing', 'url' => '', 'error' => ''];
+    }
+
+    public function downloadResult(string $url): string
+    {
+        $parts = parse_url($url);
+        $host = strtolower((string) ($parts['host'] ?? ''));
+        if (($parts['scheme'] ?? '') !== 'https' || $host === '') {
+            throw new RuntimeException('rejected');
+        }
+        $allowed = ['magichour.ai', 'magic-hour.ai', 'amazonaws.com', 'cloudfront.net'];
+        $okHost = false;
+        foreach ($allowed as $suffix) {
+            if ($host === $suffix || str_ends_with($host, '.' . $suffix)) {
+                $okHost = true;
+                break;
+            }
+        }
+        if (!$okHost) {
+            throw new RuntimeException('rejected');
+        }
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_MAXREDIRS => 3,
+            CURLOPT_TIMEOUT => 120,
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+            CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS,
+        ]);
+        $body = curl_exec($ch);
+        $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        if (!is_string($body) || $code < 200 || $code >= 300 || !str_contains(substr($body, 0, 32), 'ftyp')) {
+            throw new RuntimeException('provider');
+        }
+        if (strlen($body) < 1024 || strlen($body) > 80 * 1024 * 1024) {
+            throw new RuntimeException('provider');
+        }
+        return $body;
+    }
+
+    private function estimateCredits(int $seconds): int
+    {
+        $url = 'https://api.magichour.ai/v1/estimate/video?tool=image-to-video'
+            . '&end_seconds=' . rawurlencode((string) $seconds)
+            . '&model=' . rawurlencode($this->modelId())
+            . '&resolution=480p&audio=false';
+        try {
+            $res = $this->request('GET', $url, null);
+            return max(0, (int) ($res['estimated_credits'] ?? 0));
+        } catch (RuntimeException) {
+            return 0;
+        }
+    }
+
+    /** @return array{0:string,1:string,2:string} bytes, extension, mime */
+    private function decodeImage(string $src): array
+    {
+        $src = trim($src);
+        if (preg_match('#^data:image/(jpeg|jpg|png|webp);base64,#i', $src, $match) === 1) {
+            $comma = strpos($src, ',');
+            if ($comma === false) {
+                throw new RuntimeException('rejected_image');
+            }
+            $bin = base64_decode(substr($src, $comma + 1), true);
+            if ($bin === false || strlen($bin) < 64 || strlen($bin) > 8_000_000) {
+                throw new RuntimeException('rejected_image');
+            }
+            $ext = strtolower($match[1]);
+            if ($ext === 'jpeg') {
+                $ext = 'jpg';
+            }
+            $mime = 'image/' . ($ext === 'jpg' ? 'jpeg' : $ext);
+            return [$bin, $ext === 'jpg' ? 'jpg' : $ext, $mime];
+        }
+        if (str_starts_with($src, 'https://')) {
+            $ch = curl_init($src);
+            curl_setopt_array($ch, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_FOLLOWLOCATION => true,
+                CURLOPT_TIMEOUT => 45,
+                CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+            ]);
+            $bin = curl_exec($ch);
+            $http = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            $ctype = strtolower((string) curl_getinfo($ch, CURLINFO_CONTENT_TYPE));
+            curl_close($ch);
+            if (!is_string($bin) || $http < 200 || $http >= 300 || strlen($bin) < 64) {
+                throw new RuntimeException('rejected_image');
+            }
+            $ext = str_contains($ctype, 'png') ? 'png' : (str_contains($ctype, 'webp') ? 'webp' : 'jpg');
+            $mime = str_contains($ctype, 'image/') ? explode(';', $ctype)[0] : ('image/' . ($ext === 'jpg' ? 'jpeg' : $ext));
+            return [$bin, $ext, $mime];
+        }
+        throw new RuntimeException('rejected_image');
+    }
+
+    private function putBytes(string $url, string $bytes, string $mime): void
+    {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_CUSTOMREQUEST => 'PUT',
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_HTTPHEADER => ['Content-Type: ' . $mime],
+            CURLOPT_POSTFIELDS => $bytes,
+            CURLOPT_TIMEOUT => 60,
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+        ]);
+        curl_exec($ch);
+        $http = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        if ($http < 200 || $http >= 300) {
+            throw new RuntimeException('provider');
+        }
+    }
+
+    /** @param array<string,mixed>|null $payload @return array<string,mixed> */
+    private function request(string $method, string $url, ?array $payload): array
+    {
+        $key = $this->apiKey();
+        if ($key === '') {
+            throw new RuntimeException('not_configured');
+        }
+        $headers = [
+            'Authorization: Bearer ' . $key,
+            'Accept: application/json',
+        ];
+        $opts = [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CUSTOMREQUEST => $method,
+            CURLOPT_TIMEOUT => 60,
+            CURLOPT_HTTPHEADER => $headers,
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+        ];
+        if ($payload !== null) {
+            $headers[] = 'Content-Type: application/json';
+            $opts[CURLOPT_HTTPHEADER] = $headers;
+            $opts[CURLOPT_POSTFIELDS] = json_encode($payload, JSON_UNESCAPED_UNICODE);
+        }
+        $ch = curl_init($url);
+        curl_setopt_array($ch, $opts);
+        $body = curl_exec($ch);
+        $http = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        if ($http === 401 || $http === 403) {
+            throw new RuntimeException('auth');
+        }
+        if ($http === 429) {
+            throw new RuntimeException('http_429');
+        }
+        if ($http === 402) {
+            throw new RuntimeException('rejected_credit');
+        }
+        $decoded = is_string($body) ? json_decode($body, true) : null;
+        if (!is_array($decoded)) {
+            $decoded = [];
+        }
+        $decoded['_http'] = $http;
+        if ($http < 200 || $http >= 300) {
+            $code = strtolower((string) ($decoded['code'] ?? ''));
+            if (in_array($code, ['insufficient_credits', 'subscription_required', 'plan_upgrade_required'], true)) {
+                throw new RuntimeException('rejected_credit');
+            }
+            // Still return for probeAccount callers that inspect _http; create paths throw.
+            if ($method !== 'GET') {
+                throw new RuntimeException('provider');
+            }
+        }
+        return $decoded;
+    }
+
+    private function apiKey(): string
+    {
+        $key = trim((string) rateb_video_env('MAGIC_HOUR_API_KEY'));
+        if ($key !== '') {
+            return $key;
+        }
+        return trim((string) rateb_video_env('RATEB_MAGIC_HOUR_API_KEY'));
+    }
+}
+
+/**
  * @param list<string> $allowedSuffixes
  */
 function rateb_video_free_download(string $url, array $allowedSuffixes): string

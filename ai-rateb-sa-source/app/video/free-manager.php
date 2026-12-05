@@ -4,7 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/registry.php';
 
 /**
- * Automatic video failover: Agnes → fal (paid) → Runware → Replicate.
+ * Automatic video failover: Agnes → Magic Hour (free) → fal (paid) → Runware → Replicate.
  * Never selects Runway. Never falls back to local rendering.
  * Respects temporary provider cooldowns from the central registry.
  */
@@ -17,6 +17,7 @@ final class FreeOnlineVideoManager implements RatebVideoProvider
     {
         $this->adapters = [
             'agnes' => new AgnesVideoProvider(),
+            'magic_hour' => new MagicHourVideoProvider(),
             'fal' => new FalVideoProvider(),
             'runware' => new RunwareVideoProvider(),
             'replicate' => new ReplicateVideoProvider(),

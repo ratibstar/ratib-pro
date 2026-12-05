@@ -50,6 +50,7 @@ function rateb_video_registry_cooldown_seconds(string $provider, int $streak = 1
 {
     $base = match (strtolower($provider)) {
         'agnes' => 900,
+        'magic_hour' => 300,
         'replicate' => 600,
         'runware' => 600,
         'runway' => 300,
