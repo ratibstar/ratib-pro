@@ -2786,11 +2786,23 @@ function rateb_image_prompt_integrity(array $facts, string $prompt, array $plan 
  *
  * @param array<string,string> $facts
  */
+/** True when the campaign brief is a short-form video / competition scene (not SaaS stationery). */
+function rateb_image_is_scene_content_brief(array $facts): bool
+{
+    return is_array(rateb_image_scene_content_plan($facts));
+}
+
 function rateb_image_caption_hard_accept(array $facts, string $caption): bool
 {
     $caption = mb_strtolower(trim($caption));
     if ($caption === '' || rateb_image_caption_hard_reject($facts, $caption) !== null) {
         return false;
+    }
+    // Short-form video / rivalry scenes: people and energetic action ARE the subject.
+    if (rateb_image_is_scene_content_brief($facts)
+        && preg_match('/\b(people|person|man|woman|men|women|couple|friends?|rivals?|competitors?|challenge|competition|race|playful|energetic|running|fighting|video|reel|cinematic|motion|crowd)\b/u', $caption) === 1
+        && preg_match('/\b(toilet|bathroom|earth from space|cactus|neon orb|stock chart)\b/u', $caption) !== 1) {
+        return true;
     }
     $source = mb_strtolower(rateb_image_subject_facts($facts));
     $isMarketing = preg_match('/تسويق|حملات|إعلان|اعلان|marketing|campaign|advert/u', $source) === 1;
@@ -2941,10 +2953,11 @@ function rateb_image_caption_hard_reject(array $facts, string $caption): ?string
     // (Default creative_direction "صورة إعلانية…" otherwise flags every food brief as marketing stationery.)
     $foodHero = preg_match('/مطعم|وجبات|وجبة|برجر|بيتزا|شاورما|طعام|مشوي|restaurant|burger|pizza|meal|grill/u', $source) === 1
         && preg_match('/\b(food|meal|dish|plate|meat|burger|grill(?:ed)?|restaurant|pizza|shawarma|bread|salad)\b/u', $caption) === 1;
-    $missingCreative = $isMarketing && !$creativeOutputs && !$printedDesk && !$foodHero && !$dashboardHero;
+    $sceneContent = rateb_image_is_scene_content_brief($facts);
+    $missingCreative = $isMarketing && !$sceneContent && !$creativeOutputs && !$printedDesk && !$foodHero && !$dashboardHero;
     $spaceStock = preg_match('/\b(earth from space|planet earth|outer space|from orbit|galaxy|astronaut|satellite view)\b/u', $caption) === 1;
     $furnitureShowroom = preg_match('/\b(furniture|conference (table|room|chairs?)|dining (table|chairs?|room)|office chairs?|pink chairs?|sofa set|showroom)\b/u', $caption) === 1;
-    if ($abstract || $trading || $dashboardOnly || ($isMarketing && $writtenPaper) || $missingCreative || ($isMarketing && $peopleHeavy) || ($isMarketing && $homeDecor) || ($isMarketing && $bathroom) || ($isMarketing && $metalWall) || ($isMarketing && $blankScreens) || ($isMarketing && $emptyDesk) || ($isMarketing && $giftCardFlat) || ($isMarketing && $plantDominant) || ($isMarketing && $blankFrames) || ($isMarketing && $hasTypography) || ($isMarketing && $deviceUi) || ($isMarketing && $spaceStock) || ($isMarketing && $furnitureShowroom)) {
+    if ($abstract || $trading || $dashboardOnly || ($isMarketing && $writtenPaper) || $missingCreative || ($isMarketing && $peopleHeavy && !$sceneContent) || ($isMarketing && $homeDecor) || ($isMarketing && $bathroom) || ($isMarketing && $metalWall) || ($isMarketing && $blankScreens) || ($isMarketing && $emptyDesk) || ($isMarketing && $giftCardFlat) || ($isMarketing && $plantDominant) || ($isMarketing && $blankFrames) || ($isMarketing && $hasTypography) || ($isMarketing && $deviceUi && !$sceneContent) || ($isMarketing && $spaceStock) || ($isMarketing && $furnitureShowroom)) {
         return 'caption shows generic stationery instead of marketing creative outputs';
     }
     // Short Arabic tokens must not match inside unrelated words (عود inside سعودية).
@@ -2997,9 +3010,13 @@ function rateb_image_scene_content_plan(array $facts): ?array
         (string) ($facts['ad_copy'] ?? ''),
     ])));
     $isVideoFormat = preg_match('/فيديو|ستوري|ريلز|reel|shorts?|\bvideo\b|\bclip\b/u', $blob) === 1;
+    // Require a concrete human/competition scene — "فيديوهات" inside a SaaS brief is not enough.
     $hasScene = preg_match('/شخص|ناس|رجل|امر|حر(?:ة|مه)|تحد|تناف|سباق|فوز|friends?|people|couple|challenge|compet|rival/u', $blob) === 1;
     $desc = trim((string) ($facts['description'] ?? $facts['positioning'] ?? ''));
-    if ((!$isVideoFormat && !$hasScene) || mb_strlen($desc) < 12) {
+    if (!$hasScene || mb_strlen($desc) < 12) {
+        return null;
+    }
+    if (!$isVideoFormat && preg_match('/تحد|تناف|سباق|challenge|compet|rival/u', $blob) !== 1) {
         return null;
     }
     $mood = rateb_image_visual_mood_from_facts($facts);
