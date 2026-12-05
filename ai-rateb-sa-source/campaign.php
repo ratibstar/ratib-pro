@@ -934,7 +934,7 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
     <?php if (!$videoConfigured): ?>
       <p class="notice is-error"><?= e(rateb_video_message('not_configured', $arabic)) ?></p>
     <?php elseif (!$videoJob || (string) $videoJob['status'] !== 'failed'): ?>
-      <p class="muted"><?= $arabic ? 'عند الضغط يُرسل الطلب فورًا إلى مزوّد فيديو مجاني معتمد. إن كان المزوّدون مشغولين يظهر خطأ فوري بدون قائمة انتظار وبدون خصم نقاط.' : 'On click, your request is sent immediately to a verified free video provider. If providers are busy you get an immediate error — no waiting queue and no points charged.' ?></p>
+      <p class="muted"><?= $arabic ? 'عند الضغط يُجهَّز الفيديو فوراً من صور حملتك مع التعليق الصوتي — بدون طابور مزوّدين وبدون خصم نقاط على المسار المجاني.' : 'On click, your video is prepared immediately from your campaign images with voiceover — no provider queue, and no points charged on the free path.' ?></p>
     <?php endif; ?>
     <form id="videoGenerate" method="post" action="/app/ai/video.php" data-video-generate="1" data-campaign="<?= $id ?>"<?= $videoRunning ? ' data-running="1"' : '' ?>>
       <input type="hidden" name="csrf" value="<?= $csrf ?>">

@@ -455,9 +455,13 @@ function rateb_video_ensure_default_image(PDO $pdo, array $campaign, array $imag
 function rateb_video_start(PDO $pdo, array $campaign, array $strategyRow, array $copyRows, array $images, int $seconds = 5): array
 {
     $provider = rateb_video_provider();
-    if ($provider instanceof FreeOnlineVideoManager || rateb_video_free_only_mode()) {
+    // Free-only product path: render locally in seconds (Ken Burns + voiceover).
+    // Online free providers (Agnes/Replicate/Magic Hour) are queue-bound and feel broken to customers.
+    if (rateb_video_free_only_mode()) {
+        $providerName = 'local';
+    } elseif ($provider instanceof FreeOnlineVideoManager) {
         // Immediate dispatch only — never accept a soft waiting-queue job while cooling.
-        if (!$provider instanceof FreeOnlineVideoManager || !rateb_video_registry_has_configured_free()) {
+        if (!rateb_video_registry_has_configured_free()) {
             return ['ok' => false, 'code' => 'no_free_video_provider', 'job_id' => 0, 'status' => 'failed'];
         }
         // Capacity preflight: health "accepting" is not create proof. Refuse before any charge.
@@ -527,9 +531,9 @@ function rateb_video_start(PDO $pdo, array $campaign, array $strategyRow, array 
     foreach ($scenes as $scene) {
         $seconds += (int) $scene['duration'];
     }
-    // Verified free Agnes-only jobs skip RATEB reserve/charge. All other providers
-    // (Runway, private, local, multi-provider free chain) keep normal billing.
-    if ($providerName === 'free_chain' && rateb_video_free_agnes_no_credit()) {
+    // Free-only (local instant) and verified free online jobs skip RATEB reserve/charge.
+    if (($providerName === 'local' && rateb_video_free_only_mode())
+        || ($providerName === 'free_chain' && rateb_video_free_agnes_no_credit())) {
         $gate = [
             'ok' => true,
             'code' => '',
@@ -591,7 +595,26 @@ function rateb_video_start(PDO $pdo, array $campaign, array $strategyRow, array 
         (int) $gate['id'],
         !empty($gate['watermark']) ? 1 : 0,
     ]);
-    return ['ok' => true, 'code' => '', 'job_id' => (int) $pdo->lastInsertId(), 'status' => 'queued'];
+    $jobId = (int) $pdo->lastInsertId();
+    // Instant local path: finish in this request so the customer never waits on a queue.
+    if ($providerName === 'local' && rateb_video_free_only_mode()) {
+        $job = $pdo->prepare('SELECT * FROM video_jobs WHERE id = ? AND user_id = ?');
+        $job->execute([$jobId, (int) $campaign['user_id']]);
+        $row = $job->fetch(PDO::FETCH_ASSOC);
+        if (is_array($row)) {
+            $started = hrtime(true);
+            $row = rateb_video_advance($pdo, $row, $campaign);
+            $status = (string) ($row['status'] ?? 'failed');
+            return [
+                'ok' => $status === 'completed',
+                'code' => $status === 'completed' ? '' : (string) ($row['error_code'] ?? 'provider'),
+                'job_id' => $jobId,
+                'status' => $status === 'completed' ? 'completed' : ($status !== '' ? $status : 'failed'),
+                'dispatch_ms' => (int) ((hrtime(true) - $started) / 1_000_000),
+            ];
+        }
+    }
+    return ['ok' => true, 'code' => '', 'job_id' => $jobId, 'status' => 'queued'];
 }
 
 /**
@@ -726,17 +749,8 @@ function rateb_video_advance(PDO $pdo, array $job, array $campaign): array
                 }
                 $sceneRatio = (string) ($scene['ratio'] ?? '9:16');
                 $jobProvider = (string) ($job['provider'] ?? '');
-                $freeOnlyJob = $jobProvider === 'free_chain' || rateb_video_free_only_mode();
-                // Free-only online jobs never use local Ken Burns / FFmpeg slideshow fallback.
-                if ($freeOnlyJob) {
-                    if (!$provider instanceof FreeOnlineVideoManager || !$provider->configured()) {
-                        throw new RuntimeException(
-                            rateb_video_registry_all_cooling_or_unavailable()
-                                ? 'http_429'
-                                : 'no_free_video_provider'
-                        );
-                    }
-                } elseif (!$provider->configured() || $jobProvider === 'local') {
+                // Local jobs (free-only instant path) always Ken Burns. Online free_chain stays online-only.
+                if ($jobProvider === 'local' || (!$provider->configured() && $jobProvider !== 'free_chain')) {
                     $localFrame = rateb_video_local_clip($campaign, $job, $index, $row, (int) $scene['duration'], $sceneRatio, $localFrame);
                     $scenes[$index]['status'] = 'ready';
                     $scenes[$index]['local'] = true;
@@ -746,6 +760,15 @@ function rateb_video_advance(PDO $pdo, array $job, array $campaign): array
                     ]);
                     continue;
                 }
+                if ($jobProvider === 'free_chain') {
+                    if (!$provider instanceof FreeOnlineVideoManager || !$provider->configured()) {
+                        throw new RuntimeException(
+                            rateb_video_registry_all_cooling_or_unavailable()
+                                ? 'http_429'
+                                : 'no_free_video_provider'
+                        );
+                    }
+                }
                 try {
                     $created = $provider->generateFromImage(
                         rateb_video_image_data_uri($row),
@@ -754,7 +777,7 @@ function rateb_video_advance(PDO $pdo, array $job, array $campaign): array
                         rateb_video_ratio()
                     );
                 } catch (RuntimeException $providerError) {
-                    if ($freeOnlyJob || $providerError->getMessage() !== 'rejected_credit') {
+                    if ($jobProvider === 'free_chain' || $providerError->getMessage() !== 'rejected_credit') {
                         throw $providerError;
                     }
                     $localFrame = rateb_video_local_clip($campaign, $job, $index, $row, (int) $scene['duration'], $sceneRatio, $localFrame);

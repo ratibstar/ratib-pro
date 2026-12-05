@@ -2096,6 +2096,10 @@
             return;
           }
           showVideoStatus(videoStatusText(payload), false);
+          if (payload.status === 'completed') {
+            location.reload();
+            return;
+          }
           if (payload.status === 'processing' || payload.status === 'queued') {
             setVideoBusy(true, language === 'ar' ? 'جاري تجهيز الفيديو…' : 'Preparing your video…');
             watchVideo();

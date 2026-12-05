@@ -44,9 +44,11 @@ $payload = [
     'dispatch_ms' => (int) ($result['dispatch_ms'] ?? 0),
     'error' => $result['ok'] ? '' : rateb_video_message($result['code'], $arabic),
     'message' => $result['ok']
-        ? ($arabic
-            ? 'تم إرسال الطلب إلى مزوّد الفيديو المجاني. جارٍ إنشاء الفيديو…'
-            : 'Your request was sent to a free video provider. Creating the video…')
+        ? (
+            $status === 'completed'
+                ? ($arabic ? 'تم تجهيز الفيديو وهو جاهز للمعاينة.' : 'Your video is ready to preview.')
+                : ($arabic ? 'جارٍ تجهيز الفيديو الآن…' : 'Preparing your video now…')
+        )
         : '',
 ];
 header('Content-Type: application/json; charset=utf-8');
