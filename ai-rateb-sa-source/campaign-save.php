@@ -5,7 +5,10 @@ require_once __DIR__.'/app/video/campaign-capacity-gate.php';
 require_login();
 if($_SERVER['REQUEST_METHOD']!=='POST') exit('Method not allowed');
 check_csrf();
-rateb_campaign_creation_capacity_gate();
+$capacity = rateb_campaign_creation_capacity_gate();
+if (empty($capacity['ok'])) {
+    rateb_campaign_creation_deny_response(false);
+}
 $price = campaign_money_or_null((string) ($_POST['price'] ?? ''));
 $budget = campaign_money_or_null((string) ($_POST['budget'] ?? ''));
 $status = campaign_one_of((string) ($_POST['status'] ?? 'draft'), campaign_status_values(), 'draft');

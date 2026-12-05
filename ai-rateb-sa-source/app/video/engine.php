@@ -180,11 +180,72 @@ function rateb_video_copy_parts(array $rows, string $prefer = 'ar'): array
 }
 
 /** @param array<int,array<string,mixed>> $images @param array<string,mixed> $brand */
+/**
+ * Cinematic T2V prompt from campaign brief (Direct Campaign-to-Video).
+ */
+function rateb_video_cinematic_prompt(array $campaign, array $strategy, string $copyLine, string $style = 'cinematic', string $prefer = 'ar'): string
+{
+    $product = trim((string) ($campaign['product_name'] ?? ''));
+    if ($product === '') {
+        $product = trim((string) ($campaign['title'] ?? 'premium product'));
+    }
+    $purpose = rateb_prompt_plain($strategy['creative_direction'] ?? '', $prefer);
+    if ($purpose === '') {
+        $purpose = rateb_prompt_plain($strategy['core_message'] ?? '', $prefer);
+    }
+    if ($purpose === '') {
+        $purpose = $copyLine;
+    }
+    $purpose = mb_substr($purpose !== '' ? $purpose : $product, 0, 180);
+    $style = strtolower(trim($style)) !== '' ? strtolower(trim($style)) : 'cinematic';
+    return mb_substr(
+        $style . ' luxury commercial, photoreal moving scenes, slow camera push-in, '
+        . 'premium lighting, shallow depth of field, real product motion, no text, no logos, no cartoon. '
+        . 'Product: ' . $product . '. Story: ' . $purpose,
+        0,
+        1500
+    );
+}
+
+/**
+ * Direct T2V storyboard (no reference image required).
+ *
+ * @return list<array<string,mixed>>
+ */
+function rateb_video_storyboard_direct_t2v(array $campaign, array $strategy, array $copyParts, int $planSeconds, array $brand = [], string $prefer = 'ar', string $style = 'cinematic'): array
+{
+    unset($brand);
+    $prefer = $prefer === 'en' ? 'en' : 'ar';
+    $seconds = max(4, min(12, $planSeconds > 0 ? $planSeconds : 10));
+    $spokenCopy = rateb_video_copy_text((string) ($copyParts[0] ?? ''), $prefer, rateb_video_voiceover_limit());
+    $copyLine = mb_substr($spokenCopy, 0, 180);
+    $prompt = rateb_video_cinematic_prompt($campaign, $strategy, $copyLine, $style, $prefer);
+    $purpose = mb_substr($copyLine !== '' ? $copyLine : (string) ($campaign['product_name'] ?? ''), 0, 180);
+    return [[
+        'scene' => 1,
+        'visual' => $prompt,
+        'voiceover' => $spokenCopy !== '' ? $spokenCopy : $purpose,
+        'purpose' => $purpose,
+        'image_id' => 0,
+        'duration' => $seconds,
+        'ratio' => '9:16',
+        'motion' => 'cinematic camera push-in, real moving scenes',
+        'prompt' => $prompt,
+        'mode' => 't2v',
+        'task_id' => '',
+        'status' => 'queued',
+        'url' => '',
+    ]];
+}
+
 function rateb_video_storyboard(array $campaign, array $strategy, array $copyParts, array $images, int $planSeconds, array $brand = [], string $prefer = 'ar'): array
 {
     $images = array_values(array_filter($images, 'is_array'));
+    if ($images === []) {
+        return rateb_video_storyboard_direct_t2v($campaign, $strategy, $copyParts, $planSeconds, $brand, $prefer);
+    }
     $clips = rateb_video_clips_for_images($planSeconds, count($images));
-    if ($clips === [] || $images === []) {
+    if ($clips === []) {
         return [];
     }
     $motions = [
@@ -469,7 +530,9 @@ function rateb_video_start(PDO $pdo, array $campaign, array $strategyRow, array 
             require_once __DIR__ . '/production-capacity.php';
         }
         $preflight = rateb_video_production_preflight(false);
-        if (!$preflight['ok']) {
+        $open = rateb_video_production_campaign_open_allowed(false);
+        // Direct path: refuse before charge unless primary + 2 backups are create-verified.
+        if (!$preflight['ok'] || empty($open['ok']) || count($open['ready'] ?? []) < 3) {
             return [
                 'ok' => false,
                 'code' => 'no_verified_video_capacity',
@@ -498,12 +561,8 @@ function rateb_video_start(PDO $pdo, array $campaign, array $strategyRow, array 
     if (!$approvedCopy) {
         return ['ok' => false, 'code' => 'missing_copy', 'job_id' => 0, 'status' => 'failed'];
     }
-    if ($images === []) {
-        $images = rateb_video_ensure_default_image($pdo, $campaign);
-    }
-    if ($images === []) {
-        return ['ok' => false, 'code' => 'missing_image', 'job_id' => 0, 'status' => 'failed'];
-    }
+    // Optional reference image: empty → Direct Text-to-Video (no default plate).
+    $directT2v = $images === [];
     $active = rateb_video_latest_job($pdo, (int) $campaign['id'], (int) $campaign['user_id']);
     // Resume a stuck local free render left as queued after a short web timeout.
     if ($active
@@ -539,9 +598,15 @@ function rateb_video_start(PDO $pdo, array $campaign, array $strategyRow, array 
     $strategy = rateb_strategy_document((string) $strategyRow['content']) ?? [];
     $prefer = (string) (rateb_output_language($pdo, $campaign)['speech'] ?? 'ar') === 'en' ? 'en' : 'ar';
     $parts = rateb_video_copy_parts($copyRows, $prefer);
-    $scenes = rateb_video_storyboard($campaign, $strategy, $parts, $images, $seconds, rateb_video_brand($pdo, (int) $campaign['user_id']), $prefer);
+    $scenes = $directT2v
+        ? rateb_video_storyboard_direct_t2v($campaign, $strategy, $parts, $seconds, rateb_video_brand($pdo, (int) $campaign['user_id']), $prefer)
+        : rateb_video_storyboard($campaign, $strategy, $parts, $images, $seconds, rateb_video_brand($pdo, (int) $campaign['user_id']), $prefer);
     if ($scenes === []) {
         return ['ok' => false, 'code' => 'invalid', 'job_id' => 0, 'status' => 'failed'];
+    }
+    // Local Ken Burns is not Direct T2V — refuse free-only local for text-only jobs.
+    if ($directT2v && $providerName === 'local') {
+        return ['ok' => false, 'code' => 'no_verified_video_capacity', 'job_id' => 0, 'status' => 'failed'];
     }
     $seconds = 0;
     foreach ($scenes as $scene) {
@@ -649,26 +714,39 @@ function rateb_video_dispatch_free_immediate(PDO $pdo, array $campaign, FreeOnli
         return ['ok' => false, 'code' => 'invalid', 'scenes' => $scenes, 'dispatch_ms' => 0];
     }
     $scene = $scenes[0];
-    $image = $pdo->prepare('SELECT * FROM campaign_media WHERE id = ? AND campaign_id = ? AND user_id = ? AND kind = \'image\'');
-    $image->execute([(int) ($scene['image_id'] ?? 0), (int) $campaign['id'], (int) $campaign['user_id']]);
-    $row = $image->fetch(PDO::FETCH_ASSOC);
-    if (!$row) {
-        return ['ok' => false, 'code' => 'missing_image', 'scenes' => $scenes, 'dispatch_ms' => 0];
-    }
+    $t2v = ((string) ($scene['mode'] ?? '') === 't2v') || (int) ($scene['image_id'] ?? 0) < 1;
     try {
-        $created = $provider->generateFromImage(
-            rateb_video_image_data_uri($row),
-            (string) ($scene['prompt'] ?? ''),
-            (int) ($scene['duration'] ?? 5),
-            rateb_video_ratio(),
-            true
-        );
+        if ($t2v) {
+            $created = $provider->generateFromText(
+                (string) ($scene['prompt'] ?? ''),
+                (int) ($scene['duration'] ?? 10),
+                (string) ($scene['ratio'] ?? rateb_video_ratio()),
+                true
+            );
+        } else {
+            $image = $pdo->prepare('SELECT * FROM campaign_media WHERE id = ? AND campaign_id = ? AND user_id = ? AND kind = \'image\'');
+            $image->execute([(int) ($scene['image_id'] ?? 0), (int) $campaign['id'], (int) $campaign['user_id']]);
+            $row = $image->fetch(PDO::FETCH_ASSOC);
+            if (!$row) {
+                return ['ok' => false, 'code' => 'missing_image', 'scenes' => $scenes, 'dispatch_ms' => 0];
+            }
+            $created = $provider->generateFromImage(
+                rateb_video_image_data_uri($row),
+                (string) ($scene['prompt'] ?? ''),
+                (int) ($scene['duration'] ?? 5),
+                rateb_video_ratio(),
+                true
+            );
+        }
         $taskId = (string) ($created['task_id'] ?? '');
         if ($taskId === '') {
             throw new RuntimeException('provider');
         }
         $scenes[0]['task_id'] = $taskId;
         $scenes[0]['status'] = 'processing';
+        if ($t2v) {
+            $scenes[0]['mode'] = 't2v';
+        }
         return [
             'ok' => true,
             'code' => '',
@@ -760,24 +838,11 @@ function rateb_video_advance(PDO $pdo, array $job, array $campaign): array
             }
             $taskId = (string) ($scene['task_id'] ?? '');
             if ($taskId === '') {
-                $image = db()->prepare('SELECT * FROM campaign_media WHERE id = ? AND campaign_id = ? AND user_id = ? AND kind = \'image\'');
-                $image->execute([(int) $scene['image_id'], (int) $campaign['id'], (int) $campaign['user_id']]);
-                $row = $image->fetch();
-                if (!$row) {
-                    throw new RuntimeException('missing_image');
-                }
                 $sceneRatio = (string) ($scene['ratio'] ?? '9:16');
                 $jobProvider = (string) ($job['provider'] ?? '');
-                // Local jobs (free-only instant path) always Ken Burns. Online free_chain stays online-only.
-                if ($jobProvider === 'local' || (!$provider->configured() && $jobProvider !== 'free_chain')) {
-                    $localFrame = rateb_video_local_clip($campaign, $job, $index, $row, (int) $scene['duration'], $sceneRatio, $localFrame);
-                    $scenes[$index]['status'] = 'ready';
-                    $scenes[$index]['local'] = true;
-                    $pdo->prepare("UPDATE video_jobs SET status = 'processing', storyboard = ? WHERE id = ?")->execute([
-                        json_encode($scenes, JSON_UNESCAPED_UNICODE),
-                        (int) $job['id'],
-                    ]);
-                    continue;
+                $t2v = ((string) ($scene['mode'] ?? '') === 't2v') || (int) ($scene['image_id'] ?? 0) < 1;
+                if ($t2v && ($jobProvider === 'local' || $jobProvider === '')) {
+                    throw new RuntimeException('no_verified_video_capacity');
                 }
                 if ($jobProvider === 'free_chain') {
                     if (!$provider instanceof FreeOnlineVideoManager || !$provider->configured()) {
@@ -788,25 +853,52 @@ function rateb_video_advance(PDO $pdo, array $job, array $campaign): array
                         );
                     }
                 }
-                try {
-                    $created = $provider->generateFromImage(
-                        rateb_video_image_data_uri($row),
+                if ($t2v) {
+                    $created = $provider->generateFromText(
                         (string) $scene['prompt'],
                         (int) $scene['duration'],
                         rateb_video_ratio()
                     );
-                } catch (RuntimeException $providerError) {
-                    if ($jobProvider === 'free_chain' || $providerError->getMessage() !== 'rejected_credit') {
-                        throw $providerError;
+                    $scenes[$index]['mode'] = 't2v';
+                } else {
+                    $image = db()->prepare('SELECT * FROM campaign_media WHERE id = ? AND campaign_id = ? AND user_id = ? AND kind = \'image\'');
+                    $image->execute([(int) $scene['image_id'], (int) $campaign['id'], (int) $campaign['user_id']]);
+                    $row = $image->fetch();
+                    if (!$row) {
+                        throw new RuntimeException('missing_image');
                     }
-                    $localFrame = rateb_video_local_clip($campaign, $job, $index, $row, (int) $scene['duration'], $sceneRatio, $localFrame);
-                    $scenes[$index]['status'] = 'ready';
-                    $scenes[$index]['local'] = true;
-                    $pdo->prepare("UPDATE video_jobs SET status = 'processing', storyboard = ? WHERE id = ?")->execute([
-                        json_encode($scenes, JSON_UNESCAPED_UNICODE),
-                        (int) $job['id'],
-                    ]);
-                    continue;
+                    // Local jobs (free-only instant path) always Ken Burns. Online free_chain stays online-only.
+                    if ($jobProvider === 'local' || (!$provider->configured() && $jobProvider !== 'free_chain')) {
+                        $localFrame = rateb_video_local_clip($campaign, $job, $index, $row, (int) $scene['duration'], $sceneRatio, $localFrame);
+                        $scenes[$index]['status'] = 'ready';
+                        $scenes[$index]['local'] = true;
+                        $pdo->prepare("UPDATE video_jobs SET status = 'processing', storyboard = ? WHERE id = ?")->execute([
+                            json_encode($scenes, JSON_UNESCAPED_UNICODE),
+                            (int) $job['id'],
+                        ]);
+                        continue;
+                    }
+                    try {
+                        $created = $provider->generateFromImage(
+                            rateb_video_image_data_uri($row),
+                            (string) $scene['prompt'],
+                            (int) $scene['duration'],
+                            rateb_video_ratio()
+                        );
+                    } catch (RuntimeException $providerError) {
+                        // Direct / free_chain: never silent local fallback.
+                        if ($jobProvider === 'free_chain' || $providerError->getMessage() !== 'rejected_credit') {
+                            throw $providerError;
+                        }
+                        $localFrame = rateb_video_local_clip($campaign, $job, $index, $row, (int) $scene['duration'], $sceneRatio, $localFrame);
+                        $scenes[$index]['status'] = 'ready';
+                        $scenes[$index]['local'] = true;
+                        $pdo->prepare("UPDATE video_jobs SET status = 'processing', storyboard = ? WHERE id = ?")->execute([
+                            json_encode($scenes, JSON_UNESCAPED_UNICODE),
+                            (int) $job['id'],
+                        ]);
+                        continue;
+                    }
                 }
                 $scenes[$index]['task_id'] = $created['task_id'];
                 $scenes[$index]['status'] = 'processing';
@@ -873,6 +965,21 @@ function rateb_video_advance(PDO $pdo, array $job, array $campaign): array
             // Roll back completion before fail/refund path (status <> failed gate in rateb_video_fail).
             $pdo->prepare("UPDATE video_jobs SET status = 'processing', error_code = 'invalid', output_media_id = NULL WHERE id = ?")->execute([(int) $job['id']]);
             throw new RuntimeException('invalid');
+        }
+        // Direct T2V: auto-approve so ready stage does not need a separate click.
+        $directDone = false;
+        foreach ($scenes as $doneScene) {
+            if (((string) ($doneScene['mode'] ?? '') === 't2v') || (int) ($doneScene['image_id'] ?? 0) < 1) {
+                $directDone = true;
+                break;
+            }
+        }
+        if ($directDone) {
+            $pdo->prepare("UPDATE video_jobs SET approval_status = 'approved' WHERE id = ? AND user_id = ?")->execute([
+                (int) $job['id'],
+                (int) $campaign['user_id'],
+            ]);
+            $job['approval_status'] = 'approved';
         }
         // Credits for video_storyboard are taken when the reservation opens (usage_begin).
         rateb_usage_finish($pdo, (int) $job['usage_id'], 'completed');
@@ -1006,6 +1113,48 @@ function rateb_video_local_clip(array $campaign, array $job, int $index, array $
     return [$width, $height];
 }
 
+/**
+ * Local royalty-free beds (ffmpeg-synthesized). No paid purchase.
+ *
+ * @return array{music:string,sfx:string}
+ */
+function rateb_video_audio_bed_paths(): array
+{
+    $root = dirname(__DIR__, 2) . '/public/assets/audio-beds';
+    if (!is_dir($root)) {
+        @mkdir($root, 0755, true);
+    }
+    $music = $root . '/cinematic-bed.aac';
+    $sfx = $root . '/whoosh-sfx.aac';
+    $ffmpeg = is_file('/home/admin/bin/ffmpeg') ? '/home/admin/bin/ffmpeg' : 'ffmpeg';
+    if (!is_file($music) && function_exists('proc_open')) {
+        $cmd = escapeshellarg($ffmpeg) . ' -y -f lavfi -i "sine=frequency=110:duration=12,afade=t=in:st=0:d=0.5,afade=t=out:st=11:d=0.8,volume=0.35" -c:a aac -b:a 128k ' . escapeshellarg($music);
+        $p = proc_open($cmd, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        if (is_resource($p)) {
+            stream_get_contents($pipes[1]);
+            stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            proc_close($p);
+        }
+    }
+    if (!is_file($sfx) && function_exists('proc_open')) {
+        $cmd = escapeshellarg($ffmpeg) . ' -y -f lavfi -i "sine=frequency=420:duration=0.35,afade=t=in:st=0:d=0.05,afade=t=out:st=0.2:d=0.15,volume=0.5" -c:a aac -b:a 96k ' . escapeshellarg($sfx);
+        $p = proc_open($cmd, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        if (is_resource($p)) {
+            stream_get_contents($pipes[1]);
+            stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            proc_close($p);
+        }
+    }
+    return [
+        'music' => is_file($music) ? $music : '',
+        'sfx' => is_file($sfx) ? $sfx : '',
+    ];
+}
+
 /** @param array<int,array<string,mixed>> $scenes */
 function rateb_video_compose(PDO $pdo, array $job, array $campaign, array $scenes): string
 {
@@ -1055,11 +1204,42 @@ function rateb_video_compose(PDO $pdo, array $job, array $campaign, array $scene
     foreach ($scenes as $scene) {
         $totalSeconds += max(1, (int) ($scene['duration'] ?? 0));
     }
+    $beds = rateb_video_audio_bed_paths();
+    $musicPath = (string) ($beds['music'] ?? '');
+    $sfxPath = (string) ($beds['sfx'] ?? '');
     $cmd = escapeshellarg($ffmpeg) . ' -y -f concat -safe 0 -i ' . escapeshellarg($list);
+    $inputs = 1;
     if ($audioPath !== '' && is_file($audioPath)) {
         $cmd .= ' -i ' . escapeshellarg($audioPath);
-        // Pad short voiceovers with silence so every slideshow scene is kept (-shortest used to drop trailing images).
-        $cmd .= ' -filter_complex ' . escapeshellarg('[0:v]' . $filter . '[v];[1:a]apad=whole_dur=' . $totalSeconds . '[a]');
+        $inputs++;
+    }
+    $hasMusic = $musicPath !== '' && is_file($musicPath);
+    $hasSfx = $sfxPath !== '' && is_file($sfxPath);
+    if ($hasMusic) {
+        $cmd .= ' -stream_loop -1 -i ' . escapeshellarg($musicPath);
+        $inputs++;
+    }
+    if ($hasSfx) {
+        $cmd .= ' -stream_loop -1 -i ' . escapeshellarg($sfxPath);
+        $inputs++;
+    }
+    if ($audioPath !== '' && is_file($audioPath)) {
+        $mixParts = [];
+        $mixParts[] = '[1:a]apad=whole_dur=' . $totalSeconds . ',volume=1.0[vo]';
+        $labels = ['[vo]'];
+        $next = 2;
+        if ($hasMusic) {
+            $mixParts[] = '[' . $next . ':a]volume=0.22,afade=t=in:st=0:d=0.4,afade=t=out:st=' . max(0.5, $totalSeconds - 0.6) . ':d=0.5[m]';
+            $labels[] = '[m]';
+            $next++;
+        }
+        if ($hasSfx) {
+            $mixParts[] = '[' . $next . ':a]volume=0.14,afade=t=in:st=0:d=0.15[s]';
+            $labels[] = '[s]';
+        }
+        $n = count($labels);
+        $mixParts[] = implode('', $labels) . 'amix=inputs=' . $n . ':duration=first:dropout_transition=0[a]';
+        $cmd .= ' -filter_complex ' . escapeshellarg('[0:v]' . $filter . '[v];' . implode(';', $mixParts));
         $cmd .= ' -map [v] -map [a] -t ' . $totalSeconds;
     } else {
         $cmd .= ' -vf ' . escapeshellarg($filter) . ' -an -t ' . $totalSeconds;

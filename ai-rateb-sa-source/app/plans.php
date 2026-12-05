@@ -1032,10 +1032,10 @@ function rateb_voice_reservation_max_age(): int
 
 function rateb_campaign_requirements_met(bool $idea, bool $strategy, bool $copy, bool $image, bool $audio, bool $video): bool
 {
-    // Stage 02 images are optional in the customer UI. Video auto-seeds a default
-    // plate when none exists; ready must not fail solely for a missing image.
-    unset($image);
-    return $idea && $strategy && $copy && $audio && $video;
+    // Direct Campaign-to-Video: idea + approved final MP4. Strategy/copy/audio are
+    // auto-produced inside direct-produce; separate image stage is optional.
+    unset($image, $strategy, $copy, $audio);
+    return $idea && $video;
 }
 
 /**

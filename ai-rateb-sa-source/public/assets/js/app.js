@@ -128,6 +128,7 @@
       plan_videos: 'Your plan does not include video.',
       ask_required: 'Write the product or service.',
       save_failed: 'The campaign could not be saved.',
+      video_capacity_gate: 'Campaign blocked: primary plus two funded create-verified backups are required before creation.',
       target: 'Target customer',
       description: 'Description',
       generate: 'Generate AI Campaign',
@@ -572,6 +573,7 @@
       credits: 'رصيد النقاط غير كافٍ. رقِّ الباقة أو اشترِ نقاطًا ثم أعد المحاولة.',
       ask_required: 'اكتب المنتج أو الخدمة.',
       save_failed: 'تعذر حفظ الحملة.',
+      video_capacity_gate: 'الحملة موقوفة: يلزم مزوّد أساسي ونسخ احتياطية مموّلة وجاهزة قبل الإنشاء.',
       target: 'العميل المستهدف',
       description: 'الوصف',
       generate: 'توليد الحملة بالذكاء الاصطناعي',
@@ -1091,7 +1093,7 @@
   function initTabs() {
     var tabs = document.querySelectorAll('[data-tab]');
     if (!tabs.length) return;
-    var flowNames = ['content', 'images', 'produce', 'ready'];
+    var flowNames = ['content', 'produce', 'ready'];
     var legacyMap = {
       idea: 'content',
       strategy: 'content',
@@ -1102,8 +1104,8 @@
       planner: 'content',
       variations: 'content',
       brand: 'content',
-      media: 'images',
-      images: 'images',
+      media: 'produce',
+      images: 'produce',
       voice: 'produce',
       video: 'produce',
       produce: 'produce',

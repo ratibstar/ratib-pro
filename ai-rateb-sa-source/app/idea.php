@@ -349,11 +349,14 @@ function rateb_idea_commit(int $userId, array $draft): int
     if ($idea === '' || $product === '') {
         throw new RuntimeException('incomplete');
     }
-    // Video capacity is enforced at produce time, not at campaign create.
+    // Block create before INSERT / any credit charge when capacity is missing.
     if (!function_exists('rateb_campaign_creation_capacity_gate')) {
         require_once __DIR__ . '/video/campaign-capacity-gate.php';
     }
-    rateb_campaign_creation_capacity_gate();
+    $capacity = rateb_campaign_creation_capacity_gate();
+    if (empty($capacity['ok'])) {
+        throw new RuntimeException('video_capacity_gate');
+    }
     $files = is_array($draft['files'] ?? null) ? $draft['files'] : [];
     $pdo = db();
     $title = mb_substr($product !== '' ? $product : $idea, 0, 120);
@@ -612,6 +615,10 @@ function rateb_idea_message(string $key): string
         'plan_videos' => ['خطتك لا تسمح بفيديو.', 'Your plan does not include video.'],
         'ask_required' => ['اكتب المنتج أو الخدمة.', 'Write the product or service.'],
         'save_failed' => ['تعذر حفظ الحملة.', 'The campaign could not be saved.'],
+        'video_capacity_gate' => [
+            'لا يمكن فتح الحملة الآن: يلزم مزوّد أساسي ونسخ احتياطية مموّلة وجاهزة قبل الإنشاء.',
+            'Campaign cannot open: primary plus two funded create-verified backups are required before creation.',
+        ],
     ];
     if (!isset($messages[$key])) {
         return '';

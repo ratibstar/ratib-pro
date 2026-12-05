@@ -183,8 +183,9 @@ if ($userId > 0 && $_SERVER['REQUEST_METHOD'] === 'POST') {
             header('Location: /campaign.php?id=' . $campaignId);
             exit;
         } catch (Throwable $error) {
-            error_log('rateb_idea_commit failed user=' . $userId . ' code=' . $error->getMessage());
-            $draft['error'] = 'save_failed';
+            $code = $error->getMessage();
+            error_log('rateb_idea_commit failed user=' . $userId . ' code=' . $code);
+            $draft['error'] = $code === 'video_capacity_gate' ? 'video_capacity_gate' : 'save_failed';
             $_SESSION['campaign_draft'] = $draft;
             header('Location: /campaign-new.php?view=confirm');
             exit;
@@ -205,7 +206,7 @@ if (
     && $view === 'confirm'
     && $gap === null
     && !empty($draft['ready'])
-    && (string) ($draft['error'] ?? '') === 'save_failed'
+    && in_array((string) ($draft['error'] ?? ''), ['save_failed', 'video_capacity_gate'], true)
     && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET'
 ) {
     try {
@@ -213,8 +214,9 @@ if (
         header('Location: /campaign.php?id=' . $campaignId);
         exit;
     } catch (Throwable $error) {
-        error_log('rateb_idea_commit retry failed user=' . $userId . ' code=' . $error->getMessage());
-        $draft['error'] = 'save_failed';
+        $code = $error->getMessage();
+        error_log('rateb_idea_commit retry failed user=' . $userId . ' code=' . $code);
+        $draft['error'] = $code === 'video_capacity_gate' ? 'video_capacity_gate' : 'save_failed';
         $_SESSION['campaign_draft'] = $draft;
     }
 }
@@ -255,10 +257,10 @@ foreach ($files as $file) {
     }
 }
 $langKey = ['ar' => 'lang_ar', 'en' => 'lang_en', 'bilingual' => 'lang_bilingual', 'auto' => 'lang_auto'][$language];
-$errorKeys = ['idea_required', 'idea_long', 'file_type', 'file_size', 'video_one', 'video_long', 'video_unknown', 'plan_images', 'plan_videos', 'ask_required', 'save_failed'];
+$errorKeys = ['idea_required', 'idea_long', 'file_type', 'file_size', 'video_one', 'video_long', 'video_unknown', 'plan_images', 'plan_videos', 'ask_required', 'save_failed', 'video_capacity_gate'];
 $journeySteps = $arabic
-    ? ['idea' => 'الفكرة', 'strategy' => 'الاستراتيجية', 'copy' => 'النص', 'images' => 'الصور', 'voice' => 'الصوت', 'video' => 'الفيديو']
-    : ['idea' => 'Idea', 'strategy' => 'Strategy', 'copy' => 'Copy', 'images' => 'Images', 'voice' => 'Voice', 'video' => 'Video'];
+    ? ['idea' => 'الفكرة', 'video' => 'فيديو نهائي']
+    : ['idea' => 'Idea', 'video' => 'Final video'];
 $journeyOrder = array_keys($journeySteps);
 ?>
 <!doctype html>

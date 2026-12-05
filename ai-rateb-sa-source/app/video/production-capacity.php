@@ -188,8 +188,8 @@ function rateb_video_production_preflight(bool $probe = false): array
             'providers' => $rows,
             'ready_count' => count($ready),
             'funded_usd_estimate' => $fundedUsd,
-            // Free promotional quota alone never counts as commercial readiness.
-            'commercially_ready' => $ok && $fundedUsd >= 1.0 && count($ready) >= 2,
+            // Primary + 2 backups create-verified and funded; free promo alone never qualifies.
+            'commercially_ready' => $fundedUsd >= 1.0 && count($ready) >= 3,
             'alerts' => rateb_video_production_capacity_load()['alerts'],
             'policy' => [
                 'no_customer_queue' => true,
@@ -202,9 +202,9 @@ function rateb_video_production_preflight(bool $probe = false): array
 }
 
 /**
- * Product gate: campaign creation may open when at least one create-ready
- * provider exists (covers free Agnes-only ops). Health probes alone never qualify.
- * Dual-provider + funded USD remains a commercial readiness signal only.
+ * Direct Campaign-to-Video open gate: primary + two independent backups must be
+ * create-verified (dispatch_ready). Health probes alone never qualify.
+ * Funded USD ≥ $1 required for commercial readiness (no auto top-up).
  *
  * @return array{ok:bool,code:string,ready:list<string>,funded_usd:float,commercially_ready:bool}
  */
@@ -213,11 +213,11 @@ function rateb_video_production_campaign_open_allowed(bool $probe = false): arra
     $pre = rateb_video_production_preflight($probe);
     $ready = array_values($pre['ready'] ?? []);
     $funded = (float) ($pre['snapshot']['funded_usd_estimate'] ?? 0);
-    $commercial = count($ready) >= 2 && $funded >= 1.0;
-    $ok = count($ready) >= 1;
+    $triple = count($ready) >= 3;
+    $commercial = $triple && $funded >= 1.0;
     return [
-        'ok' => $ok,
-        'code' => $ok ? '' : 'video_capacity_gate',
+        'ok' => $commercial,
+        'code' => $commercial ? '' : 'video_capacity_gate',
         'ready' => $ready,
         'funded_usd' => $funded,
         'commercially_ready' => $commercial,

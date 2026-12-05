@@ -179,65 +179,56 @@ if ($readyDone && !$videoDone) {
     $status = 'in_progress';
     $campaign['status'] = 'in_progress';
 }
-$contentDone = $ideaDone
-    && (!$featStrategy || $strategyApproved)
-    && (!$featCopy || $copyApproved);
-$produceProgress = ($featVoice && $campaignVoices !== [])
-    || ($featVideo && $videoRunning)
+$contentDone = $ideaDone;
+$produceProgress = ($featVideo && $videoRunning)
     || ($featVideo && is_array($videoJob) && (string) ($videoJob['status'] ?? '') === 'completed')
-    || $videoDone;
-$produceDone = (!$featVoice || $campaignVoices !== []) && $videoDone;
-$imagesDone = $campaignImages !== [] || $produceProgress || $readyDone;
-// Keep legacy prior/ready gates intact; surface progress as 4 customer stages.
-$totalUnits = 4;
+    || $videoDone
+    || ($featVoice && $campaignVoices !== []);
+$produceDone = $videoDone;
+$imagesDone = true; // optional reference image — not a customer stage
+// Direct Campaign-to-Video: idea → final video → ready.
+$totalUnits = 3;
 $doneUnits = ($contentDone ? 1 : 0)
-    + ($imagesDone ? 1 : 0)
     + ($produceDone ? 1 : 0)
-    + (($readyDone && $priorDone >= $requiredPrior) ? 1 : 0);
+    + (($readyDone && $videoDone) ? 1 : 0);
 $progress = (int) round($doneUnits * 100 / max(1, $totalUnits));
 $stages = [
     'content' => [
         'no' => '01',
-        'state' => $contentDone ? 'done' : (($ideaDone || $strategyDoc || $copyStarted) ? 'progress' : 'open'),
-        'panels' => array_values(array_filter(['idea', $featStrategy ? 'strategy' : null, $featCopy ? 'copy' : null])),
-    ],
-    'images' => [
-        'no' => '02',
-        'state' => $campaignImages !== [] ? 'done' : ($copyGate ? 'open' : 'next'),
-        'optional' => true,
-        'panels' => ['images'],
+        'state' => $contentDone ? 'done' : ($ideaDone ? 'progress' : 'open'),
+        'panels' => ['idea'],
     ],
     'produce' => [
-        'no' => '03',
-        'state' => $produceDone ? 'done' : ($produceProgress ? 'progress' : ($copyGate ? 'open' : 'next')),
-        'panels' => array_values(array_filter([$featVoice ? 'voice' : null, 'video'])),
+        'no' => '02',
+        'state' => $produceDone ? 'done' : ($produceProgress ? 'progress' : ($ideaDone ? 'open' : 'next')),
+        'panels' => ['video'],
     ],
     'ready' => [
-        'no' => '04',
-        'state' => ($readyDone && $priorDone >= $requiredPrior) ? 'done' : ($priorDone >= $requiredPrior ? 'open' : 'next'),
+        'no' => '03',
+        'state' => ($readyDone && $videoDone) ? 'done' : ($videoDone ? 'open' : 'next'),
         'panels' => ['ready'],
     ],
 ];
 $stageNames = $arabic
     ? [
-        'content' => 'الفكرة والمحتوى',
-        'images' => 'الهوية البصرية',
-        'produce' => 'إنتاج الإعلان',
+        'content' => 'الفكرة',
+        'produce' => 'الفيديو النهائي',
         'ready' => 'إعلانك جاهز',
         'idea' => 'الفكرة',
         'strategy' => 'الاستراتيجية',
         'copy' => 'النص',
+        'images' => 'صورة مرجعية',
         'voice' => 'الصوت',
         'video' => 'الفيديو',
     ]
     : [
-        'content' => 'Idea & content',
-        'images' => 'Visual identity',
-        'produce' => 'Ad production',
+        'content' => 'Campaign idea',
+        'produce' => 'Final video',
         'ready' => 'Your ad is ready',
         'idea' => 'Idea',
         'strategy' => 'Strategy',
         'copy' => 'Copy',
+        'images' => 'Reference image',
         'voice' => 'Voice',
         'video' => 'Video',
     ];
@@ -246,7 +237,7 @@ $stateNames = $arabic
     : ['done' => 'Done', 'progress' => 'In progress', 'open' => 'Ready to start', 'next' => 'Next step', 'locked' => 'Not available'];
 $stateKeys = ['done' => 'state_done', 'progress' => 'state_progress', 'open' => 'state_open', 'next' => 'state_next', 'locked' => 'state_locked'];
 $defaultFlowStage = 'content';
-foreach (['content', 'images', 'produce', 'ready'] as $flowKey) {
+foreach (['content', 'produce', 'ready'] as $flowKey) {
     if (($stages[$flowKey]['state'] ?? '') !== 'done') {
         $defaultFlowStage = $flowKey;
         break;
@@ -298,7 +289,7 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
     foreach ($options as $option) {
         $seconds = (int) $option['seconds'];
         $label = $seconds . ($arabic ? ' ثانية' : ' seconds') . (!empty($option['paid']) ? ($arabic ? ' · مدفوعة' : ' · Paid') : ($arabic ? ' · مجانية' : ' · Free'));
-        echo '<option value="' . $seconds . '"' . (empty($option['enabled']) ? ' disabled' : '') . ($seconds === 5 ? ' selected' : '') . '>' . e($label) . '</option>';
+        echo '<option value="' . $seconds . '"' . (empty($option['enabled']) ? ' disabled' : '') . ($seconds === 10 ? ' selected' : '') . '>' . e($label) . '</option>';
     }
     echo '</select></label>';
 }
@@ -449,10 +440,8 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
           <button type="button" class="quiet stage-go" data-open="produce" data-i18n="skip_images"><?= $arabic ? 'تخطَّ إلى إنتاج الإعلان' : 'Skip to ad production' ?></button>
         <?php elseif ($key === 'images' && $copyGate): ?>
           <button type="button" class="primary stage-go" data-open="produce" data-i18n="skip_images"><?= $arabic ? 'تخطَّ إلى إنتاج الإعلان' : 'Skip to ad production' ?></button>
-        <?php elseif ($key === 'produce' && $copyGate && $featVoice): ?>
-          <button class="<?= $campaignVoices !== [] ? 'quiet' : 'primary' ?> stage-go" type="submit" form="voiceForm"<?= $voiceEnglishBlocked ? ' disabled' : '' ?>><?= $arabic ? 'ولّد الصوت المختار' : 'Generate the selected voice' ?></button>
-        <?php elseif ($key === 'produce' && $copyGate && $featVideo && !$approvedVideo): ?>
-          <button class="primary stage-go" type="submit" form="videoGenerate"<?= ($videoConfigured && !$videoRunning) ? '' : ' disabled' ?>><?= $videoRunning ? ($arabic ? 'جاري تجهيز الفيديو…' : 'Preparing your video…') : ($arabic ? 'إنشاء فيديو رَتِّب' : 'Create the RATEB video') ?></button>
+        <?php elseif ($key === 'produce' && $ideaDone && $featVideo && !$approvedVideo): ?>
+          <button class="primary stage-go" type="submit" form="videoGenerate"<?= ($videoConfigured && !$videoRunning) ? '' : ' disabled' ?>><?= $videoRunning ? ($arabic ? 'جاري تجهيز الفيديو…' : 'Preparing your video…') : ($arabic ? 'توليد الفيديو النهائي' : 'Generate final video') ?></button>
         <?php elseif ($key === 'produce' && $produceDone): ?>
           <button type="button" class="primary stage-go" data-open="ready"><?= $arabic ? 'عرض إعلانك الجاهز' : 'View your ready ad' ?></button>
         <?php endif; ?>
@@ -462,7 +451,7 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
   <p id="stage-status" class="stage-status"></p>
 
   <section class="panel is-active" id="idea" data-panel="idea" data-flow="content">
-    <p class="flow-kicker" data-i18n="stage_content"><?= $arabic ? '01 — الفكرة والمحتوى' : '01 — Idea & content' ?></p>
+    <p class="flow-kicker" data-i18n="stage_content"><?= $arabic ? '01 — الفكرة' : '01 — Campaign idea' ?></p>
     <h2 data-i18n="brief_title"><?= $arabic ? 'ملخص الحملة' : 'Campaign brief' ?></h2>
     <p class="muted stage-credit-line" data-stage-credit="idea"><?= $arabic ? 'توليد الفكرة مجاني. يمكنك التعديل قبل المتابعة.' : 'Idea generation is free. Edit before continuing.' ?></p>
     <dl class="brief-list workspace-brief">
@@ -934,21 +923,27 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
     <?php if (!$videoConfigured): ?>
       <p class="notice is-error"><?= e(rateb_video_message('not_configured', $arabic)) ?></p>
     <?php elseif (!$videoJob || (string) $videoJob['status'] !== 'failed'): ?>
-      <p class="muted"><?= $arabic ? 'عند الضغط يُجهَّز الفيديو فوراً من صور حملتك مع التعليق الصوتي — بدون طابور مزوّدين وبدون خصم نقاط على المسار المجاني.' : 'On click, your video is prepared immediately from your campaign images with voiceover — no provider queue, and no points charged on the free path.' ?></p>
+      <p class="muted"><?= $arabic ? 'توليد مباشر من الفكرة إلى فيديو سينمائي متحرك مع تعليق عربي وموسيقى ومؤثرات — بدون خطوات صور/صوت منفصلة وبدون طابور.' : 'Direct idea → cinematic moving video with Arabic voice-over, music and SFX — no separate image/voice steps, no customer queue.' ?></p>
     <?php endif; ?>
-    <form id="videoGenerate" method="post" action="/app/ai/video.php" data-video-generate="1" data-campaign="<?= $id ?>"<?= $videoRunning ? ' data-running="1"' : '' ?>>
+    <form id="videoGenerate" method="post" action="/app/ai/direct-produce.php" enctype="multipart/form-data" data-video-generate="1" data-direct="1" data-campaign="<?= $id ?>"<?= $videoRunning ? ' data-running="1"' : '' ?>>
       <input type="hidden" name="csrf" value="<?= $csrf ?>">
       <input type="hidden" name="campaign_id" value="<?= $id ?>">
-      <input type="hidden" name="seconds" id="video-seconds" value="5">
+      <input type="hidden" name="seconds" id="video-seconds" value="10">
+      <input type="hidden" name="style" value="cinematic">
+      <input type="hidden" name="voice" value="hamsa_ksa_fahd">
       <?php rateb_campaign_duration_select($videoDurations, $arabic); ?>
-      <p class="muted"><?= $arabic ? '٥ و١٠ ثوانٍ مجاناً لفيديوين في الشهر. ١٥ و٢٠ و٣٠ ثانية في الباقات المدفوعة. التكلفة تُعرض قبل التأكيد من ملخص نقاط الحملة.' : '5 and 10 seconds are free for two videos a month. 15, 20, and 30 seconds are on paid plans. Estimated points appear in the campaign points summary before you confirm.' ?></p>
+      <label class="muted">
+        <span><?= $arabic ? 'صورة مرجعية (اختياري) — الافتراضي نص إلى فيديو' : 'Reference image (optional) — default is Text-to-Video' ?></span>
+        <input type="file" name="reference_image" accept="image/jpeg,image/png,image/webp">
+      </label>
+      <p class="muted"><?= $arabic ? 'الافتراضي للاختبار: عطر رجالي فاخر · ١٠ ثوانٍ · سينمائي · صوت سعودي رجالي.' : 'Default test: luxury men’s perfume · 10s · cinematic · Saudi male voice.' ?></p>
       <button class="primary" type="submit"<?= ($videoConfigured && !$videoRunning) ? '' : ' disabled' ?>><?php
         if ($videoRunning) {
             echo e($arabic ? 'جاري تجهيز الفيديو…' : 'Preparing your video…');
         } elseif ($videoJob && (string) $videoJob['status'] === 'completed') {
             echo e($arabic ? 'إعادة التوليد' : 'Regenerate');
         } else {
-            echo e($arabic ? 'إنشاء الفيديو' : 'Create video');
+            echo e($arabic ? 'توليد الفيديو النهائي' : 'Generate final video');
         }
       ?></button>
     </form>
@@ -1016,16 +1011,14 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
     <?php endforeach; ?>
   </section>
   <section class="panel ready-review" id="ready" data-panel="ready" data-flow="ready">
-    <p class="flow-kicker" data-i18n="stage_ready"><?= $arabic ? '04 — إعلانك جاهز' : '04 — Your ad is ready' ?></p>
+    <p class="flow-kicker" data-i18n="stage_ready"><?= $arabic ? '03 — إعلانك جاهز' : '03 — Your ad is ready' ?></p>
     <h2 data-i18n="stage_ready"><?= $arabic ? 'إعلانك جاهز' : 'Your ad is ready' ?></h2>
     <ul class="ready-checklist">
-      <li class="<?= $contentDone ? 'is-done' : 'is-missing' ?>"><?= $arabic ? 'المحتوى' : 'Content' ?> — <?= $contentDone ? ($arabic ? 'مكتمل' : 'done') : ($arabic ? 'غير مكتمل' : 'incomplete') ?></li>
-      <li class="<?= $campaignImages !== [] ? 'is-done' : 'is-optional' ?>"><?= $arabic ? 'الصور' : 'Images' ?> — <?= $campaignImages !== [] ? ($arabic ? 'متوفرة' : 'available') : ($arabic ? 'اختيارية / غير مضافة' : 'optional / not added') ?></li>
-      <li class="<?= $campaignVoices !== [] ? 'is-done' : 'is-missing' ?>"><?= $arabic ? 'الصوت' : 'Voice' ?> — <?= $campaignVoices !== [] ? ($arabic ? 'متوفر' : 'available') : ($arabic ? 'غير متوفر' : 'unavailable') ?></li>
-      <li class="<?= $videoDone ? 'is-done' : 'is-missing' ?>"><?= $arabic ? 'فيديو رَتِّب' : 'RATEB video' ?> — <?= $videoDone ? ($arabic ? 'معتمد' : 'approved') : ($arabic ? 'غير مكتمل (الرفع وحده لا يكفي)' : 'incomplete (upload alone does not count)') ?></li>
+      <li class="<?= $contentDone ? 'is-done' : 'is-missing' ?>"><?= $arabic ? 'الفكرة' : 'Idea' ?> — <?= $contentDone ? ($arabic ? 'مكتمل' : 'done') : ($arabic ? 'غير مكتمل' : 'incomplete') ?></li>
+      <li class="<?= $videoDone ? 'is-done' : 'is-missing' ?>"><?= $arabic ? 'الفيديو النهائي مع الصوت' : 'Final video with audio' ?> — <?= $videoDone ? ($arabic ? 'معتمد' : 'approved') : ($arabic ? 'غير مكتمل' : 'incomplete') ?></li>
     </ul>
-    <?php if ($priorDone < $requiredPrior): ?>
-      <p class="empty studio-empty" data-i18n="stage_ready_next"><?= $arabic ? 'الحملة الجاهزة تأتي بعد اكتمال المراحل السابقة.' : 'The ready campaign comes after the earlier stages are complete.' ?></p>
+    <?php if (!$videoDone): ?>
+      <p class="empty studio-empty" data-i18n="stage_ready_next"><?= $arabic ? 'أكمل توليد الفيديو النهائي أولاً.' : 'Finish generating the final video first.' ?></p>
     <?php else: ?>
       <div class="studio-board">
         <div class="studio-screen">
