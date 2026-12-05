@@ -1314,10 +1314,14 @@ final class MagicHourVideoProvider implements RatebVideoProvider
     private function apiKey(): string
     {
         $key = trim((string) rateb_video_env('MAGIC_HOUR_API_KEY'));
-        if ($key !== '') {
-            return $key;
+        if ($key === '') {
+            $key = trim((string) rateb_video_env('RATEB_MAGIC_HOUR_API_KEY'));
         }
-        return trim((string) rateb_video_env('RATEB_MAGIC_HOUR_API_KEY'));
+        // Ignore unit-test placeholders so status()/preflight never curl in offline tests.
+        if ($key === '' || str_starts_with($key, '__') || str_contains($key, 'not_real') || str_contains($key, 'test_key')) {
+            return '';
+        }
+        return $key;
     }
 }
 
