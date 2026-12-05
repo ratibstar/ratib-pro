@@ -1048,16 +1048,20 @@ final class MagicHourVideoProvider implements RatebVideoProvider
         if (!$acct['ok']) {
             throw new RuntimeException((string) ($acct['error'] ?? 'auth'));
         }
-        if (strtolower((string) ($acct['tier'] ?? '')) !== 'free') {
+        $tier = strtolower(trim((string) ($acct['tier'] ?? '')));
+        $auto = strtolower(trim((string) ($acct['auto_reload'] ?? '')));
+        // Guard paid spend: only free tier with auto-reload off.
+        if ($tier !== '' && $tier !== 'free') {
             throw new RuntimeException('rejected_credit');
         }
-        if (strtolower((string) ($acct['auto_reload'] ?? '')) !== 'disabled') {
+        if ($auto !== '' && !in_array($auto, ['disabled', 'off', 'false', '0', 'none'], true)) {
             throw new RuntimeException('rejected_credit');
         }
         $seconds = 5; // free LTX path locked to 5s / 480p
         [$bytes, $ext, $mime] = $this->decodeImage($imageDataUri);
+        $credits = (int) ($acct['credits'] ?? 0);
         $estimate = $this->estimateCredits($seconds);
-        if ($estimate > 0 && (int) ($acct['credits'] ?? 0) < $estimate) {
+        if ($credits <= 0 || ($estimate > 0 && $credits < $estimate)) {
             throw new RuntimeException('rejected_credit');
         }
 

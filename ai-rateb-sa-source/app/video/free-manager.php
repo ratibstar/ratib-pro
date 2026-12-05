@@ -167,8 +167,33 @@ final class FreeOnlineVideoManager implements RatebVideoProvider
                     'immediate' => $ignoreCooldown,
                 ]);
                 if (rateb_video_free_error_is_quota($code)) {
-                    rateb_video_free_audit_mark_exhausted($name, $code);
-                    rateb_video_production_mark_create($name, false, $code);
+                    // Magic Hour: do not latch permanent exhaustion on a single rejected_credit
+                    // while the free account still has promotional credits (request/image faults).
+                    $latchExhausted = true;
+                    if ($name === 'magic_hour' && $code === 'rejected_credit') {
+                        try {
+                            $mhProbe = (new MagicHourVideoProvider())->probeAccount();
+                            $mhCredits = (int) ($mhProbe['credits'] ?? 0);
+                            $mhTier = strtolower((string) ($mhProbe['tier'] ?? ''));
+                            if (!empty($mhProbe['ok']) && $mhCredits > 0 && ($mhTier === '' || $mhTier === 'free')) {
+                                $latchExhausted = false;
+                                rateb_video_registry_mark_cooldown($name, 'rejected_credit', 60);
+                                rateb_video_production_mark_create($name, false, 'provider');
+                                rateb_video_free_audit_write([
+                                    'event' => 'soft_reject',
+                                    'provider' => $name,
+                                    'reason' => $code,
+                                    'credits_remaining' => true,
+                                ]);
+                            }
+                        } catch (Throwable) {
+                            $latchExhausted = true;
+                        }
+                    }
+                    if ($latchExhausted) {
+                        rateb_video_free_audit_mark_exhausted($name, $code);
+                        rateb_video_production_mark_create($name, false, $code);
+                    }
                 } elseif ($code === 'http_429') {
                     $sawCapacityBlock = true;
                     rateb_video_registry_mark_cooldown($name, 'http_429');

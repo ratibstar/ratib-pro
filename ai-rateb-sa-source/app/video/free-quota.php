@@ -144,8 +144,10 @@ function rateb_video_free_provider_status(string $provider, bool $probe = false)
     } elseif ($provider === 'magic_hour') {
         $adapter = new MagicHourVideoProvider();
         $base['configured'] = $adapter->configured();
-        $base['notes'] = 'Magic Hour free-tier LTX 2.5 image-to-video. FREE_AVAILABLE needs RATEB_MAGIC_HOUR_FREE_ENTITLEMENT=1 plus free tier, auto_reload disabled, and credits remaining.';
-        if ($probe && $base['configured']) {
+        $base['notes'] = 'Magic Hour free-tier LTX 2.5 image-to-video. FREE_AVAILABLE needs RATEB_MAGIC_HOUR_FREE_ENTITLEMENT=1 plus free tier, auto_reload disabled, and enough credits for one render.';
+        // Always probe account when configured: entitlement alone is not create-capacity
+        // (LTX 5s/480p costs ~120 credits; a leftover balance can be below one render).
+        if ($base['configured']) {
             $probeResult = $adapter->probeAccount();
             if (!$probeResult['ok']) {
                 $base['last_error'] = (string) ($probeResult['error'] ?? 'probe_failed');
@@ -154,20 +156,20 @@ function rateb_video_free_provider_status(string $provider, bool $probe = false)
             $tier = strtolower((string) ($probeResult['tier'] ?? ''));
             $auto = strtolower((string) ($probeResult['auto_reload'] ?? ''));
             $credits = (int) ($probeResult['credits'] ?? 0);
-            if ($tier !== 'free' || $auto !== 'disabled') {
+            $minCredits = 96; // cheapest documented free LTX combo (4s/480p)
+            if ($tier !== 'free' || !in_array($auto, ['disabled', 'off', 'false', '0', 'none', ''], true)) {
                 $base['quota_status'] = 'UNKNOWN';
                 $base['notes'] .= ' Tier/auto_reload not free-safe.';
                 return $base;
             }
-            if ($credits <= 0) {
+            if ($credits < $minCredits) {
                 $base['quota_status'] = 'EXHAUSTED';
                 $base['exhausted'] = true;
+                $base['notes'] .= ' Credits below one free render.';
                 return $base;
             }
             $base['quota_status'] = $base['free_entitlement_flag'] ? 'VERIFIED_FREE' : 'UNKNOWN';
             $base['notes'] .= ' Free credits observed (value redacted).';
-        } elseif ($base['free_entitlement_flag'] && $base['configured']) {
-            $base['quota_status'] = 'VERIFIED_FREE';
         }
     } elseif ($provider === 'replicate') {
         $adapter = new ReplicateVideoProvider();
