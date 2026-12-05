@@ -1268,36 +1268,46 @@ function ai_image_plan(array $facts): array
     $data = json_decode((string) $raw, true);
     $content = is_array($data) ? (string) ($data['choices'][0]['message']['content'] ?? '') : '';
     $plan = rateb_image_plan_parse($content, rateb_image_brand_words($facts), $facts);
+    if (is_array($plan) && ($plan['sufficient'] ?? false) === true) {
+        // Do not ground here — ai_campaign_image_prompt grounds once with the real variant.
+        return ['status' => 'ok', 'plan' => $plan, 'raw' => $content];
+    }
+    // LLM missing/insufficient: recover from campaign scene facts (not a generic desk guess).
+    $direction = rateb_image_creative_direction($facts, 0);
+    if (is_array($direction) && ($direction['sufficient'] ?? false) === true) {
+        return [
+            'status' => 'ok',
+            'plan' => [
+                'sufficient' => true,
+                'category' => (string) $direction['category'],
+                'subject' => (string) $direction['subject'],
+                'elements' => (array) ($direction['elements'] ?? []),
+                'setting' => (string) ($direction['setting'] ?? ''),
+                'mood' => (string) ($direction['mood'] ?? ''),
+                'avoid' => (array) ($direction['avoid'] ?? []),
+                'evidence' => mb_substr((string) ($facts['description'] ?? $facts['product'] ?? ''), 0, 120),
+                'story' => (string) ($direction['story'] ?? ''),
+                'recovery' => $plan === null ? 'creative_direction' : 'insufficient_llm_creative_direction',
+            ],
+            'raw' => $content,
+        ];
+    }
+    $recovered = rateb_image_plan_recover_marketing($facts);
+    if ($recovered !== null) {
+        $recovered['recovery'] = $plan === null ? 'marketing_recover' : 'insufficient_llm_marketing_recover';
+        return ['status' => 'ok', 'plan' => $recovered, 'raw' => $content];
+    }
+    if (function_exists('rateb_image_scene_content_plan')) {
+        $scene = rateb_image_scene_content_plan($facts);
+        if (is_array($scene) && ($scene['sufficient'] ?? false) === true) {
+            $scene['recovery'] = 'scene_content';
+            return ['status' => 'ok', 'plan' => $scene, 'raw' => $content];
+        }
+    }
     if ($plan === null) {
-        // Prefer a campaign-specific creative direction over a generic desk scene.
-        $direction = rateb_image_creative_direction($facts, 0);
-        if (is_array($direction) && ($direction['sufficient'] ?? false) === true) {
-            return [
-                'status' => 'ok',
-                'plan' => [
-                    'sufficient' => true,
-                    'category' => (string) $direction['category'],
-                    'subject' => (string) $direction['subject'],
-                    'elements' => (array) $direction['elements'],
-                    'setting' => (string) $direction['setting'],
-                    'mood' => (string) $direction['mood'],
-                    'avoid' => [],
-                    'evidence' => mb_substr((string) ($facts['description'] ?? $facts['product'] ?? ''), 0, 120),
-                    'story' => (string) ($direction['story'] ?? ''),
-                    'recovery' => 'creative_direction',
-                ],
-                'raw' => $content,
-            ];
-        }
-        $recovered = rateb_image_plan_recover_marketing($facts);
-        if ($recovered !== null) {
-            $recovered['recovery'] = 'marketing_recover';
-            return ['status' => 'ok', 'plan' => $recovered, 'raw' => $content];
-        }
         return ['status' => 'invalid', 'raw' => $content];
     }
-    // Do not ground here — ai_campaign_image_prompt grounds once with the real variant.
-    return ['status' => ($plan['sufficient'] ?? false) === true ? 'ok' : 'insufficient', 'plan' => $plan, 'raw' => $content];
+    return ['status' => 'insufficient', 'plan' => $plan, 'raw' => $content];
 }
 
 function ai_horde_queue_too_long(int $wait, int $queue): bool

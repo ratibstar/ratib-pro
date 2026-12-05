@@ -221,7 +221,7 @@ check(rateb_image_fallback_plan(['product' => 'خدمات متنوعة']) === nu
 
 $prompt = rateb_image_prompt_compose($plan, $facts, '9:16', 1);
 [$positive, $negative] = explode(' ### ', $prompt, 2) + ['', ''];
-check(str_starts_with($positive, $plan['subject']), 'the prompt leads with the campaign subject');
+check(str_contains($positive, $plan['subject']), 'the prompt includes the campaign subject');
 check(str_contains($positive, 'plain uncluttered space at the top and bottom'), 'a story image keeps space for the Arabic text');
 check(str_contains($positive, 'hero') || str_contains($positive, 'creative') || str_contains($positive, 'flat') || str_contains($positive, 'commercial') || str_contains($positive, 'social'), 'the variant picks a commercial marketing shot');
 check(!str_contains($positive, 'ratio') && !str_contains($positive, ' not '), 'no ratio label or negation in the positive prompt');

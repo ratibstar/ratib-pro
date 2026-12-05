@@ -1637,8 +1637,17 @@ function rateb_image_brief(array $campaign, array $brief, array $outputs, array 
             $copy[$type] = $text;
         }
     }
+    $product = rateb_image_fact($brief['product'] ?? '') ?: rateb_image_fact($campaign['product_name'] ?? '');
+    $positioning = $strategyFacts['positioning'] ?? '';
+    // Format-only products ("فيديو قصير") are not the advertised subject — prefer strategy positioning.
+    if ($product !== '' && preg_match('/^(فيديو\s*قصير|ريلز|ستوري|short\s*video|reel|story|video)$/u', mb_strtolower($product)) === 1) {
+        $better = rateb_image_fact($positioning);
+        if ($better !== '' && mb_strlen((string) preg_replace('/[^\p{L}]+/u', '', $better)) >= 4) {
+            $product = mb_substr($better, 0, 120);
+        }
+    }
     $facts = [
-        'product' => rateb_image_fact($brief['product'] ?? '') ?: rateb_image_fact($campaign['product_name'] ?? ''),
+        'product' => $product,
         'title' => rateb_image_fact($campaign['title'] ?? ''),
         'description' => rateb_image_fact($brief['description'] ?? '') ?: rateb_image_fact($campaign['description'] ?? ''),
         'price' => rateb_image_fact($campaign['price'] ?? ''),
@@ -1647,7 +1656,7 @@ function rateb_image_brief(array $campaign, array $brief, array $outputs, array 
         'location' => rateb_image_fact($brief['location'] ?? ''),
         'core_message' => rateb_image_fact($brief['core_message'] ?? '') ?: ($strategyFacts['core_message'] ?? ''),
         'creative_direction' => rateb_image_fact($brief['creative_direction'] ?? '') ?: ($strategyFacts['creative_direction'] ?? ''),
-        'positioning' => $strategyFacts['positioning'] ?? '',
+        'positioning' => $positioning,
         'tone' => rateb_image_fact($brief['brand_tone'] ?? '') ?: ($strategyFacts['tone'] ?? '') ?: rateb_image_fact($brand['tone'] ?? ''),
         'channels' => rateb_image_fact($brief['channels'] ?? '') ?: ($strategyFacts['channels'] ?? ''),
         'platforms' => implode(', ', array_keys($platforms)),
@@ -2320,6 +2329,13 @@ function rateb_image_creative_direction(array $facts, int $variant = 0): ?array
         ];
     }
 
+    // Short-form video / social content with a concrete scene in the brief
+    // (e.g. "فيديو قصير" + two people competing) — not a SaaS dashboard.
+    $scene = rateb_image_scene_content_plan($facts);
+    if (is_array($scene)) {
+        return $scene;
+    }
+
     if (!is_array($industry)) {
         return null;
     }
@@ -2960,11 +2976,68 @@ function rateb_image_caption_hard_reject(array $facts, string $caption): ?string
  * @param array<string,string> $facts
  * @return array<string,mixed>|null
  */
+/**
+ * Plan for entertainment / short-form video campaigns that describe a real scene
+ * (people, challenge, rivalry) even when the "product" field is only a format name.
+ *
+ * @param array<string,string> $facts
+ * @return array<string,mixed>|null
+ */
+function rateb_image_scene_content_plan(array $facts): ?array
+{
+    if (!rateb_image_brief_sufficient($facts)) {
+        return null;
+    }
+    $blob = mb_strtolower(implode(' ', array_filter([
+        (string) ($facts['product'] ?? ''),
+        (string) ($facts['title'] ?? ''),
+        (string) ($facts['description'] ?? ''),
+        (string) ($facts['positioning'] ?? ''),
+        (string) ($facts['core_message'] ?? ''),
+        (string) ($facts['ad_copy'] ?? ''),
+    ])));
+    $isVideoFormat = preg_match('/فيديو|ستوري|ريلز|reel|shorts?|\bvideo\b|\bclip\b/u', $blob) === 1;
+    $hasScene = preg_match('/شخص|ناس|رجل|امر|حر(?:ة|مه)|تحد|تناف|سباق|فوز|friends?|people|couple|challenge|compet|rival/u', $blob) === 1;
+    $desc = trim((string) ($facts['description'] ?? $facts['positioning'] ?? ''));
+    if ((!$isVideoFormat && !$hasScene) || mb_strlen($desc) < 12) {
+        return null;
+    }
+    $mood = rateb_image_visual_mood_from_facts($facts);
+    if (!preg_match('/energetic|حماسي|playful|bold|modern/u', $mood)) {
+        $mood = trim($mood . ' energetic');
+    }
+    return [
+        'sufficient' => true,
+        'category' => 'other',
+        'subject' => 'cinematic advertising freeze-frame from an energetic short-form social video, playful rivalry between two competitors in a lighthearted challenge moment, dynamic motion energy, high contrast commercial lighting, '
+            . $mood . ' mood, no readable text, no logos',
+        'elements' => [
+            'two competitors in a playful challenge',
+            'short-form vertical social video framing',
+            'dynamic motion energy',
+        ],
+        'setting' => 'cinematic short-form social video set',
+        'mood' => $mood,
+        'story' => 'Show the competition scene described in the campaign brief as one photoreal advertising still.',
+        'must_show' => ['playful rivalry challenge moment', 'short-form social video energy'],
+        'avoid' => [
+            'text', 'letters', 'numbers', 'logo', 'watermark', 'arabic script', 'english typography',
+            'computer monitor', 'dashboard', 'saas UI', 'neon orb', 'earth from space',
+        ],
+        'evidence' => mb_substr($desc, 0, 120),
+        'industry' => 'short_form_video',
+    ];
+}
+
 function rateb_image_fallback_plan(array $facts): ?array
 {
     $text = mb_strtolower(implode(' ', array_intersect_key($facts, array_flip(['product', 'title', 'description', 'positioning', 'product_description', 'headline', 'short_ad']))));
     $digital = preg_match('/منص|تطبيق|برنامج|برمج|موقع|نظام|ذكاء|اصطناع|رقمي|platform|software|\bapp\b|saas|\bai\b/u', $text) === 1;
     $marketing = preg_match('/إعلان|اعلان|تسويق|حمل|محتوى|فيديو|تصميم|advert|\bads?\b|marketing|campaign|video/u', $text) === 1;
+    $scene = rateb_image_scene_content_plan($facts);
+    if (is_array($scene)) {
+        return $scene;
+    }
     $concrete = rateb_image_concrete_catalog_plan($facts);
     if (is_array($concrete)) {
         return $concrete;
