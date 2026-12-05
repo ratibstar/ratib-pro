@@ -22,8 +22,9 @@ check(!rateb_image_job_active(0, $now), 'image job without a start time is not a
 check(rateb_image_job_ttl() === 1200, 'image job lifetime allows a bounded multi-minute Horde wait');
 
 check(rateb_video_stage_complete(true, false), 'approved generated video completes the stage');
-check(rateb_video_stage_complete(false, true), 'uploaded video completes the stage');
+check(!rateb_video_stage_complete(false, true), 'uploaded video alone does not complete the stage');
 check(!rateb_video_stage_complete(false, false), 'unapproved generated video does not complete the stage');
+check(rateb_video_stage_complete(true, true), 'approved generated video still completes when an upload also exists');
 
 $english = rateb_voice_script_from_rows([
     ['output_type' => 'headline', 'approval_status' => 'approved', 'content' => 'A short English offer for the shop'],
@@ -218,10 +219,14 @@ check($expiry['finish'] === [92] && !isset($expiry['refund']), 'an expired job h
 check(rateb_image_reservation_max_age() > rateb_image_job_ttl(), 'the stale-reservation sweep never runs before the image job lifetime ends');
 
 check(rateb_campaign_requirements_met(true, true, true, true, true, true), 'a campaign with every stage done meets the ready rule');
-foreach (['idea', 'strategy', 'copy', 'image', 'audio', 'video'] as $index => $stage) {
-    $flags = array_fill(0, 6, true);
-    $flags[$index] = false;
-    check(!rateb_campaign_requirements_met(...$flags), 'a campaign missing the ' . $stage . ' stage does not meet the ready rule');
+check(rateb_campaign_requirements_met(true, true, true, false, true, true), 'ready allows optional images stage to be empty');
+foreach (['idea', 'strategy', 'copy', 'audio', 'video'] as $stage) {
+    $flags = ['idea' => true, 'strategy' => true, 'copy' => true, 'image' => true, 'audio' => true, 'video' => true];
+    $flags[$stage] = false;
+    check(
+        !rateb_campaign_requirements_met($flags['idea'], $flags['strategy'], $flags['copy'], $flags['image'], $flags['audio'], $flags['video']),
+        'a campaign missing the ' . $stage . ' stage does not meet the ready rule'
+    );
 }
 $edited = rateb_edited_output_state('عرض اليوم', 'عرض الغد', 'approved');
 check($edited === ['status' => 'draft', 'invalidate_ready' => true], 'editing approved copy returns it to draft and invalidates readiness');

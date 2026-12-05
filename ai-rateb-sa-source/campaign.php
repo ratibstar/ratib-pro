@@ -713,8 +713,8 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
       <em class="optional-tag" data-i18n="optional_label"><?= $arabic ? 'اختياري' : 'Optional' ?></em>
     </h2>
     <p class="muted" data-i18n="images_optional_lead"><?= $arabic
-      ? 'مرحلة اختيارية: ولّد صورة بالذكاء أو ارفع من جهازك، أو تخطَّ إلى إنتاج الإعلان.'
-      : 'Optional stage: generate an AI image, upload from your device, or skip to ad production.' ?></p>
+      ? 'مرحلة اختيارية: ولّد صورة بالذكاء أو ارفع من جهازك، أو تخطَّ إلى الإنتاج — إن تخطّيت سنستخدم صورة افتراضية لفيديو الإعلان.'
+      : 'Optional stage: generate an AI image, upload from your device, or skip to production — if you skip, a default plate is used for the ad video.' ?></p>
     <p class="muted stage-credit-line" data-stage-credit="images" data-cost="<?= (int) $pp['image'] ?>"><?= $arabic
       ? ('تكلفة هذه المرحلة: ' . (int) $pp['image'] . ' نقطة لكل صورة مولَّدة.')
       : ('Stage cost: ' . (int) $pp['image'] . ' points per generated image.') ?></p>
@@ -790,9 +790,9 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
   <section class="panel" id="voice" data-panel="voice" data-flow="produce">
     <p class="flow-kicker" data-i18n="stage_produce"><?= $arabic ? '03 — إنتاج الإعلان' : '03 — Ad production' ?></p>
     <h2 data-i18n="stage_voice"><?= $arabic ? 'الصوت' : 'Voice' ?></h2>
-    <p class="muted stage-credit-line" data-stage-credit="voice" data-cost="<?= (int) $pp['voice_per_minute'] ?>"><?= $arabic
-      ? ('تكلفة الصوت: ' . (int) $pp['voice_per_minute'] . ' نقاط لكل دقيقة — تُخصم بعد نجاح التوليد فقط.')
-      : ('Voice cost: ' . (int) $pp['voice_per_minute'] . ' points per minute — charged only after successful generation.') ?></p>
+    <p class="muted stage-credit-line" data-stage-credit="voice" data-cost="0"><?= $arabic
+      ? 'أصوات همسة المعتمدة (هبة/فهد): بدون خصم من رصيد العميل. مزودات أخرى قد تُحسب بالنقطة.'
+      : 'Approved Hamsa voices (Hiba/Fahd): no customer-wallet charge. Other providers may use points.' ?></p>
     <?php
       $savedVoiceGender = strtolower(trim((string) ($brief['voice_gender'] ?? '')));
       if ($savedVoiceGender === 'f') {
@@ -1088,7 +1088,7 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
             </form>
           <?php endif; ?>
           <?php if (($_GET['ready_error'] ?? '') === '1'): ?>
-            <p class="notice is-error"><?= $arabic ? 'أكمل النص والصورة والصوت والفيديو أولاً.' : 'Finish the copy, image, voice, and video first.' ?></p>
+            <p class="notice is-error"><?= $arabic ? 'أكمل الاستراتيجية والنص والصوت وفيديو رتب المعتمد أولاً. الصور اختيارية.' : 'Finish strategy, copy, voice, and an approved RATEB video first. Images are optional.' ?></p>
           <?php endif; ?>
         </aside>
       </div>
@@ -1102,6 +1102,6 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
   </form>
   <div id="demo-stage"></div>
 </dialog>
-<script src="/public/assets/js/app.js?v=flow4-9"></script>
+<script src="/public/assets/js/app.js?v=flow4-10"></script>
 </body>
 </html>

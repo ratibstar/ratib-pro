@@ -193,23 +193,25 @@ function rateb_video_production_preflight(bool $probe = false): array
 }
 
 /**
- * Product gate: campaign creation may open only with immediately usable
- * create-verified primary capacity AND an independent backup.
- * Health probes alone never qualify. Free promotional quota alone never qualifies.
+ * Product gate: campaign creation may open when at least one create-ready
+ * provider exists (covers free Agnes-only ops). Health probes alone never qualify.
+ * Dual-provider + funded USD remains a commercial readiness signal only.
  *
- * @return array{ok:bool,code:string,ready:list<string>,funded_usd:float}
+ * @return array{ok:bool,code:string,ready:list<string>,funded_usd:float,commercially_ready:bool}
  */
 function rateb_video_production_campaign_open_allowed(bool $probe = false): array
 {
     $pre = rateb_video_production_preflight($probe);
     $ready = array_values($pre['ready'] ?? []);
     $funded = (float) ($pre['snapshot']['funded_usd_estimate'] ?? 0);
-    $ok = count($ready) >= 2 && $funded >= 1.0;
+    $commercial = count($ready) >= 2 && $funded >= 1.0;
+    $ok = count($ready) >= 1;
     return [
         'ok' => $ok,
         'code' => $ok ? '' : 'video_capacity_gate',
         'ready' => $ready,
         'funded_usd' => $funded,
+        'commercially_ready' => $commercial,
     ];
 }
 

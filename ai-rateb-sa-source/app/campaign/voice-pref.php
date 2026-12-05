@@ -59,13 +59,15 @@ $brief = db()->prepare('SELECT id FROM campaign_briefs WHERE campaign_id = ? AND
 $brief->execute([$campaignId, $userId]);
 $row = $brief->fetch();
 if (!$row) {
-    http_response_code(404);
-    echo json_encode(['ok' => false, 'error' => 'brief'], JSON_UNESCAPED_UNICODE);
-    exit;
+    // Ensure prefs can save even if the brief row was never created yet.
+    db()->prepare('INSERT INTO campaign_briefs (campaign_id, user_id, product, description, audience, objective, campaign_language, resolved_language, voice_gender, voice_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        ->execute([$campaignId, $userId, '', '', '', '', 'ar', 'ar', $gender, $voiceId]);
+    $briefId = (int) db()->lastInsertId();
+} else {
+    $briefId = (int) $row['id'];
+    db()->prepare('UPDATE campaign_briefs SET voice_gender = ?, voice_id = ?, updated_at = NOW() WHERE id = ? AND user_id = ?')
+        ->execute([$gender, $voiceId, $briefId, $userId]);
 }
-
-db()->prepare('UPDATE campaign_briefs SET voice_gender = ?, voice_id = ?, updated_at = NOW() WHERE id = ? AND user_id = ?')
-    ->execute([$gender, $voiceId, (int) $row['id'], $userId]);
 
 echo json_encode([
     'ok' => true,

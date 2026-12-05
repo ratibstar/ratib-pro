@@ -19,8 +19,8 @@ function rateb_campaign_creation_deny_response(bool $json = false): void
 {
     $arabic = function_exists('ui_language') && ui_language() === 'ar';
     $msg = $arabic
-        ? 'لا يمكن فتح حملة جديدة الآن: سعة الفيديو الموثّقة (أساسي + احتياطي ممول) غير متوفرة.'
-        : 'New campaigns cannot open right now: verified video capacity (primary + funded backup) is unavailable.';
+        ? 'لا يمكن فتح حملة جديدة الآن: لا يوجد مزوّد فيديو جاهز للتوليد حالياً.'
+        : 'New campaigns cannot open right now: no video provider is ready to generate.';
     if ($json) {
         http_response_code(503);
         header('Content-Type: application/json; charset=utf-8');

@@ -399,6 +399,57 @@ function rateb_video_approved(PDO $pdo, int $campaignId, int $userId): ?array
 }
 
 /**
+ * When the customer skips stage 02, attach a free default plate so video can still run.
+ *
+ * @param list<array<string,mixed>> $images
+ * @return list<array<string,mixed>>
+ */
+function rateb_video_ensure_default_image(PDO $pdo, array $campaign, array $images = []): array
+{
+    if ($images !== []) {
+        return $images;
+    }
+    $existing = $pdo->prepare("SELECT * FROM campaign_media WHERE campaign_id = ? AND user_id = ? AND kind = 'image' ORDER BY id DESC LIMIT 1");
+    $existing->execute([(int) $campaign['id'], (int) $campaign['user_id']]);
+    $row = $existing->fetch(PDO::FETCH_ASSOC);
+    if (is_array($row)) {
+        return [$row];
+    }
+    if (!function_exists('media_store_bytes')) {
+        require_once __DIR__ . '/../media/library.php';
+    }
+    $roots = [
+        dirname(__DIR__, 2) . '/public/assets/image-seeds/branding-desk.jpg',
+        dirname(__DIR__, 2) . '/public/assets/image-seeds/marketing-flatlay-clean.jpg',
+        '/home/admin/domains/ai.rateb.sa/public/assets/image-seeds/branding-desk.jpg',
+        '/home/admin/domains/ai.rateb.sa/public/assets/image-seeds/marketing-flatlay-clean.jpg',
+    ];
+    $path = '';
+    foreach ($roots as $candidate) {
+        if (is_readable($candidate)) {
+            $path = $candidate;
+            break;
+        }
+    }
+    if ($path === '') {
+        return [];
+    }
+    $bytes = (string) file_get_contents($path);
+    if ($bytes === '') {
+        return [];
+    }
+    try {
+        $id = media_store_bytes($campaign, 'image', 'ai', 'default-campaign-plate.jpg', 'image/jpeg', $bytes);
+    } catch (Throwable) {
+        return [];
+    }
+    $stored = $pdo->prepare('SELECT * FROM campaign_media WHERE id = ? AND campaign_id = ? LIMIT 1');
+    $stored->execute([(int) $id, (int) $campaign['id']]);
+    $fresh = $stored->fetch(PDO::FETCH_ASSOC);
+    return is_array($fresh) ? [$fresh] : [];
+}
+
+/**
  * @return array{ok:bool,code:string,job_id:int,status?:string,dispatch_ms?:int}
  */
 function rateb_video_start(PDO $pdo, array $campaign, array $strategyRow, array $copyRows, array $images, int $seconds = 5): array
@@ -442,6 +493,9 @@ function rateb_video_start(PDO $pdo, array $campaign, array $strategyRow, array 
     }
     if (!$approvedCopy) {
         return ['ok' => false, 'code' => 'missing_copy', 'job_id' => 0, 'status' => 'failed'];
+    }
+    if ($images === []) {
+        $images = rateb_video_ensure_default_image($pdo, $campaign);
     }
     if ($images === []) {
         return ['ok' => false, 'code' => 'missing_image', 'job_id' => 0, 'status' => 'failed'];

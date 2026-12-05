@@ -1032,7 +1032,10 @@ function rateb_voice_reservation_max_age(): int
 
 function rateb_campaign_requirements_met(bool $idea, bool $strategy, bool $copy, bool $image, bool $audio, bool $video): bool
 {
-    return $idea && $strategy && $copy && $image && $audio && $video;
+    // Stage 02 images are optional in the customer UI. Video auto-seeds a default
+    // plate when none exists; ready must not fail solely for a missing image.
+    unset($image);
+    return $idea && $strategy && $copy && $audio && $video;
 }
 
 /**
@@ -3378,9 +3381,14 @@ function rateb_image_job_active(int $createdAt, int $now): bool
     return $createdAt > 0 && $now >= $createdAt && ($now - $createdAt) <= rateb_image_job_ttl();
 }
 
-function rateb_video_stage_complete(bool $approvedGenerated, bool $uploaded): bool
+/**
+ * Stage-04 / produce video completion.
+ * Only an approved RATEB-generated video counts. Arbitrary uploads never complete the stage.
+ */
+function rateb_video_stage_complete(bool $approvedGenerated, bool $uploaded = false): bool
 {
-    return $approvedGenerated || $uploaded;
+    unset($uploaded);
+    return $approvedGenerated;
 }
 
 function rateb_prompt_plain(mixed $value, string $prefer = 'ar'): string
