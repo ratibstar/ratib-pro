@@ -6,6 +6,21 @@ require __DIR__ . '/app/nav.php';
 $user = current_user($pdo);
 $campaigns = [];
 if ($user) {
+    if (!function_exists('rateb_welcome_recover')) {
+        require_once __DIR__ . '/app/welcome.php';
+    }
+    try {
+        rateb_welcome_recover($pdo, (int) $user['id'], (string) ($user['email'] ?? ''), !empty($user['email_verified_at']));
+        // Refresh balance after possible auto-release of stuck welcome review.
+        $fresh = $pdo->prepare('SELECT credits_balance, free_images_remaining FROM users WHERE id = ? LIMIT 1');
+        $fresh->execute([(int) $user['id']]);
+        $bal = $fresh->fetch(PDO::FETCH_ASSOC);
+        if (is_array($bal)) {
+            $user['credits_balance'] = (int) ($bal['credits_balance'] ?? 0);
+            $user['free_images_remaining'] = (int) ($bal['free_images_remaining'] ?? 0);
+        }
+    } catch (Throwable) {
+    }
     rateb_user_plan($pdo, (int) $user['id']);
 $stmt = $pdo->prepare('SELECT id, title, product_name, status, created_at FROM campaigns WHERE user_id = ? ORDER BY id DESC LIMIT 20');
 $stmt->execute([$user['id']]);
