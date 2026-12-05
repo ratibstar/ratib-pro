@@ -8,6 +8,7 @@ require_once __DIR__ . '/voice-env.php';
 require_once __DIR__ . '/sawtak.php';
 require_once __DIR__ . '/easyvoice.php';
 require_once __DIR__ . '/namaa.php';
+require_once __DIR__ . '/hamsa.php';
 require_once __DIR__ . '/tts-pronunciation.php';
 require_login();
 header('Content-Type: application/json; charset=utf-8');
@@ -37,9 +38,10 @@ if (!in_array($tone, ['enthusiastic', 'corporate', 'soft'], true)) {
     $tone = 'corporate';
 }
 $tempo = match ($tone) {
-    'enthusiastic' => 1.12,
+    // Punchy Saudi ad delivery — slow “sleepy” reads were reported on corporate/default.
+    'enthusiastic' => 1.28,
     'soft' => 0.96,
-    default => 1.0,
+    default => 1.08,
 };
 $spoken = trim(mb_substr($script, 0, 600));
 if (!rateb_voice_text_is_arabic($spoken)) {
@@ -53,25 +55,91 @@ $sawtakKey = trim((string) ($ai['sawtak_api_key'] ?? ''));
 if ($sawtakKey === '') {
     $sawtakKey = rateb_voice_env('SAWTAK_API_KEY');
 }
+$wantedGender = strtolower(trim((string) ($_POST['gender'] ?? '')));
+if ($wantedGender !== 'male' && $wantedGender !== 'female') {
+    $wantedGender = '';
+}
 $wanted = (string) ($_POST['voice'] ?? '');
 $autoRequested = ($wanted === '' || $wanted === 'auto');
-if ($autoRequested) {
-    // Prefer usable EasyVoice when NAMAA host is not configured — never pretend NAMAA works.
-    $wanted = rateb_voice_auto_default_id();
+$storedSelection = rateb_load_voice_selection((int) $campaign['id']);
+// Retries must keep the locked voice/gender — never silently switch.
+if (is_array($storedSelection) && ($wanted === '' || $wanted === 'auto' || $wanted === (string) ($storedSelection['id'] ?? ''))) {
+    $wanted = (string) ($storedSelection['id'] ?? $wanted);
+    if ($wantedGender === '' && isset($storedSelection['gender'])) {
+        $wantedGender = (string) $storedSelection['gender'];
+    }
 }
-$namaaVoice = rateb_namaa_find($wanted);
-$easyvoiceVoice = $namaaVoice === null ? rateb_easyvoice_find($wanted) : null;
-$useNamaa = $namaaVoice !== null;
-$useEasyvoice = !$useNamaa && $easyvoiceVoice !== null && rateb_easyvoice_configured();
-$selected = $useNamaa ? $namaaVoice : ($useEasyvoice ? $easyvoiceVoice : rateb_sawtak_find($wanted));
+if ($autoRequested && ($wanted === '' || $wanted === 'auto')) {
+    $wanted = rateb_voice_auto_default_id($wantedGender !== '' ? $wantedGender : null);
+}
+$hamsaVoice = rateb_hamsa_find($wanted);
+$namaaVoice = $hamsaVoice === null ? rateb_namaa_find($wanted) : null;
+$easyvoiceVoice = ($hamsaVoice === null && $namaaVoice === null) ? rateb_easyvoice_find($wanted) : null;
+$useHamsa = $hamsaVoice !== null;
+$useNamaa = !$useHamsa && $namaaVoice !== null;
+$useEasyvoice = !$useHamsa && !$useNamaa && $easyvoiceVoice !== null && rateb_easyvoice_configured();
+$selected = $useHamsa
+    ? $hamsaVoice
+    : ($useNamaa ? $namaaVoice : ($useEasyvoice ? $easyvoiceVoice : rateb_sawtak_find($wanted)));
 $voiceStatus = (string) ($selected['status'] ?? '');
 if ($selected === null) {
     http_response_code(422);
     echo json_encode(['error' => ui_language() === 'ar' ? 'اختر صوتاً جاهزاً من الكتالوج.' : 'Choose a ready voice from the catalog.', 'code' => 'invalid', 'state' => 'failed'], JSON_UNESCAPED_UNICODE);
     exit;
 }
-// NAMAA is the target provider: never silently fall back to EasyVoice/Sawtak.
-if ($useNamaa) {
+$selectedGender = strtolower((string) ($selected['gender'] ?? ''));
+if ($selectedGender === 'm') {
+    $selectedGender = 'male';
+} elseif ($selectedGender === 'f') {
+    $selectedGender = 'female';
+}
+if ($wantedGender !== '' && $selectedGender !== '' && $wantedGender !== $selectedGender) {
+    http_response_code(422);
+    echo json_encode([
+        'error' => ui_language() === 'ar'
+            ? 'الصوت المختار لا يطابق الجنس المطلوب. لن نبدّل إلى الجنس الآخر تلقائياً.'
+            : 'The selected voice does not match the requested gender. The opposite gender will not be used automatically.',
+        'code' => 'gender_mismatch',
+        'state' => 'failed',
+        'requested_gender' => $wantedGender,
+        'voice_gender' => $selectedGender,
+        'voice_id' => (string) ($selected['id'] ?? ''),
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+if (is_array($storedSelection)) {
+    $lockedId = (string) ($storedSelection['id'] ?? '');
+    $lockedGender = strtolower((string) ($storedSelection['gender'] ?? ''));
+    if ($lockedId !== '' && (string) ($selected['id'] ?? '') !== $lockedId) {
+        http_response_code(409);
+        echo json_encode([
+            'error' => ui_language() === 'ar'
+                ? 'هذه الحملة مقفلة على صوت محفوظ. أعد التوليد بنفس الصوت أو احذف التسجيل أولاً.'
+                : 'This campaign is locked to a saved voice. Retry with the same voice or delete the recording first.',
+            'code' => 'voice_locked_selection',
+            'state' => 'failed',
+            'locked_voice_id' => $lockedId,
+            'locked_gender' => $lockedGender,
+        ], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+}
+// Hamsa / NAMAA: never silently fall back to another provider or the opposite gender.
+if ($useHamsa) {
+    if (!rateb_hamsa_configured()) {
+        http_response_code(503);
+        echo json_encode([
+            'error' => ui_language() === 'ar'
+                ? 'صوت همسة المعتمد غير مفعّل على الخادم (مفتاح API). لن نستخدم صوتاً أو جنساً بديلاً تلقائياً.'
+                : 'The approved Hamsa voice is not configured on the server (API key). No alternate voice or gender will be used automatically.',
+            'code' => 'hamsa_not_configured',
+            'state' => 'unavailable',
+            'provider' => 'hamsa',
+            'voice_id' => (string) ($selected['id'] ?? ''),
+        ], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+} elseif ($useNamaa) {
     if (!rateb_namaa_configured()) {
         http_response_code(503);
         echo json_encode([
@@ -89,13 +157,121 @@ if ($useNamaa) {
     echo json_encode(['error' => ui_language() === 'ar' ? 'اختر صوتاً جاهزاً من الكتالوج.' : 'Choose a ready voice from the catalog.', 'code' => 'invalid', 'state' => 'failed'], JSON_UNESCAPED_UNICODE);
     exit;
 }
-if (!$useNamaa && !$useEasyvoice && $sawtakKey === '') {
+if (!$useHamsa && !$useNamaa && !$useEasyvoice && $sawtakKey === '') {
     http_response_code(503);
     echo json_encode(['error' => ui_language() === 'ar' ? 'توليد الكلام يحتاج مزود صوت مُعدّ على الخادم.' : 'Speech generation needs a configured voice provider on the server.', 'code' => 'not_configured', 'state' => 'unavailable'], JSON_UNESCAPED_UNICODE);
     exit;
 }
 $script = $spoken;
 $userId = (int) $_SESSION['user_id'];
+
+// Hamsa approved Saudi advertising voices — company API credits only; no customer point debit here.
+if ($useHamsa) {
+    $providerVoiceId = (string) ($selected['provider_voice_id'] ?? '');
+    $ttsInput = rateb_tts_normalize_pronunciation($script);
+    $speech = rateb_hamsa_speech($ttsInput, $providerVoiceId);
+    if (!$speech['ok'] || $speech['bytes'] === '') {
+        $err = (string) ($speech['error'] ?? 'provider');
+        $arabicUi = ui_language() === 'ar';
+        $map = [
+            'not_configured' => [
+                'ar' => 'مفتاح همسة غير مُعد. لن نبدّل إلى صوت أو جنس آخر.',
+                'en' => 'Hamsa API key is not configured. No alternate voice or gender will be used.',
+                'code' => 'hamsa_not_configured',
+                'http' => 503,
+            ],
+            'unauthorized' => [
+                'ar' => 'تعذر التحقق من همسة. لن نبدّل إلى صوت أو جنس آخر.',
+                'en' => 'Hamsa authentication failed. No alternate voice or gender will be used.',
+                'code' => 'hamsa_unauthorized',
+                'http' => 503,
+            ],
+            'quota' => [
+                'ar' => 'رصيد همسة غير كافٍ. لن نبدّل إلى صوت أو جنس آخر.',
+                'en' => 'Hamsa credit balance is insufficient. No alternate voice or gender will be used.',
+                'code' => 'hamsa_quota',
+                'http' => 503,
+            ],
+            'voice_mismatch' => [
+                'ar' => 'همسة أعادت صوتاً مختلفاً عن المطلوب. توقّفنا دون تبديل.',
+                'en' => 'Hamsa returned a different voice than requested. Stopped without switching.',
+                'code' => 'hamsa_voice_mismatch',
+                'http' => 502,
+            ],
+        ];
+        $chosen = $map[$err] ?? [
+            'ar' => 'تعذر توليد الصوت عبر همسة بالصوت المختار. لن نبدّل إلى الجنس الآخر.',
+            'en' => 'Hamsa speech failed for the selected voice. The opposite gender will not be used.',
+            'code' => 'hamsa_provider',
+            'http' => 502,
+        ];
+        http_response_code((int) $chosen['http']);
+        echo json_encode([
+            'error' => $arabicUi ? $chosen['ar'] : $chosen['en'],
+            'code' => $chosen['code'],
+            'state' => 'unavailable',
+            'provider' => 'hamsa',
+            'voice_id' => (string) ($selected['id'] ?? ''),
+            'provider_voice_id' => $providerVoiceId,
+            'gender' => $selectedGender,
+        ], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $audioBytes = (string) $speech['bytes'];
+    $audioMime = $speech['mime'] !== '' ? (string) $speech['mime'] : 'audio/wav';
+    // Hamsa returns natural pacing; apply the selected ad tempo so “حماسي” is actually faster.
+    if ($tempo > 1.0 && substr($audioBytes, 0, 4) === 'RIFF') {
+        try {
+            $faster = rateb_speed_wav($audioBytes, $tempo);
+            if ($faster === null) {
+                $faster = rateb_wav_faster($audioBytes, $tempo);
+            }
+            if ($faster !== null && $faster !== '') {
+                $audioBytes = $faster;
+                $audioMime = 'audio/wav';
+            }
+        } catch (Throwable $error) {
+            $audioBytes = rateb_wav_faster($audioBytes, $tempo) ?? $audioBytes;
+            $audioMime = 'audio/wav';
+        }
+    }
+    $ext = stripos($audioMime, 'mpeg') !== false || stripos($audioMime, 'mp3') !== false ? 'mp3' : 'wav';
+    try {
+        media_store_bytes(
+            $campaign,
+            'audio',
+            'ai',
+            $lang === 'ar' ? ('voiceover-ar.' . $ext) : ('voiceover-en.' . $ext),
+            $audioMime,
+            $audioBytes
+        );
+    } catch (Throwable $error) {
+        http_response_code(500);
+        echo json_encode(['error' => rateb_ui_error('voice_provider'), 'code' => 'voice_provider', 'state' => 'failed'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    rateb_store_voice_script((int) $campaign['id'], $spoken);
+    rateb_store_voice_selection((int) $campaign['id'], [
+        'id' => (string) ($selected['id'] ?? ''),
+        'provider' => 'hamsa',
+        'provider_voice_id' => $providerVoiceId,
+        'name' => (string) ($selected['name'] ?? ''),
+        'gender' => $selectedGender !== '' ? $selectedGender : $wantedGender,
+        'dialect' => (string) ($selected['dialect'] ?? 'saudi-najdi'),
+    ]);
+    echo json_encode([
+        'ok' => true,
+        'state' => 'ready',
+        'provider' => 'hamsa',
+        'voice_id' => (string) ($selected['id'] ?? ''),
+        'provider_voice_id' => $providerVoiceId,
+        'gender' => $selectedGender !== '' ? $selectedGender : $wantedGender,
+        'tone' => $tone,
+        'tempo' => $tempo,
+        'redirect' => '/campaign.php?id=' . (int) $campaign['id'] . '&play=1#voice',
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
 
 // NAMAA dedicated inference — no RATEB debit here; no demo Space; no EasyVoice fallback.
 if ($useNamaa) {
@@ -335,6 +511,43 @@ function rateb_store_voice_script(int $campaignId, string $script): void
     $pdo = db();
     $pdo->prepare("DELETE FROM campaign_outputs WHERE campaign_id = ? AND output_type = 'voice_script'")->execute([$campaignId]);
     $pdo->prepare("INSERT INTO campaign_outputs (campaign_id, output_type, content, approval_status) VALUES (?, 'voice_script', ?, 'draft')")->execute([$campaignId, $script]);
+}
+
+/** @param array<string,mixed> $selection */
+function rateb_store_voice_selection(int $campaignId, array $selection): void
+{
+    $pdo = db();
+    $payload = json_encode([
+        'id' => (string) ($selection['id'] ?? ''),
+        'provider' => (string) ($selection['provider'] ?? ''),
+        'provider_voice_id' => (string) ($selection['provider_voice_id'] ?? ''),
+        'name' => (string) ($selection['name'] ?? ''),
+        'gender' => (string) ($selection['gender'] ?? ''),
+        'dialect' => (string) ($selection['dialect'] ?? ''),
+        'saved_at' => gmdate('c'),
+    ], JSON_UNESCAPED_UNICODE);
+    if ($payload === false) {
+        return;
+    }
+    $pdo->prepare("DELETE FROM campaign_outputs WHERE campaign_id = ? AND output_type = 'voice_selection'")->execute([$campaignId]);
+    $pdo->prepare("INSERT INTO campaign_outputs (campaign_id, output_type, content, approval_status) VALUES (?, 'voice_selection', ?, 'draft')")->execute([$campaignId, $payload]);
+}
+
+/** @return array<string,mixed>|null */
+function rateb_load_voice_selection(int $campaignId): ?array
+{
+    $stmt = db()->prepare("SELECT content FROM campaign_outputs WHERE campaign_id = ? AND output_type = 'voice_selection' ORDER BY id DESC LIMIT 1");
+    $stmt->execute([$campaignId]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!is_array($row)) {
+        return null;
+    }
+    $decoded = json_decode((string) ($row['content'] ?? ''), true);
+    if (!is_array($decoded) || trim((string) ($decoded['id'] ?? '')) === '') {
+        return null;
+    }
+
+    return $decoded;
 }
 
 function rateb_speed_wav(string $audio, float $tempo): ?string

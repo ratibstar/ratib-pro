@@ -166,9 +166,9 @@ function rateb_easyvoice_ad_delivery_defaults(): array
 {
     // Punchy Arabic ad delivery on free ar_* voices (provider caps: speed 0.5–2.0, volume −6..6).
     return [
-        'speed' => 1.4,
+        'speed' => 1.55,
         'ev_tone' => 'bright',
-        'ev_volume_db' => 3.0,
+        'ev_volume_db' => 4.5,
     ];
 }
 

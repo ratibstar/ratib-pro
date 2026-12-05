@@ -47,9 +47,9 @@ check(
 
 $ad = rateb_easyvoice_ad_delivery_defaults();
 check(
-    abs((float) $ad['speed'] - 1.4) < 0.001
+    abs((float) $ad['speed'] - 1.55) < 0.001
         && ($ad['ev_tone'] ?? '') === 'bright'
-        && abs((float) ($ad['ev_volume_db'] ?? 0) - 3.0) < 0.001,
+        && abs((float) ($ad['ev_volume_db'] ?? 0) - 4.5) < 0.001,
     'ad delivery defaults use energetic speed/tone/volume'
 );
 
