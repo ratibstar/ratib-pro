@@ -38,10 +38,10 @@ if (!in_array($tone, ['enthusiastic', 'corporate', 'soft'], true)) {
     $tone = 'corporate';
 }
 $tempo = match ($tone) {
-    // Punchy Saudi ad delivery — slow “sleepy” reads were reported on corporate/default.
-    'enthusiastic' => 1.28,
+    // Used only by providers that honor native speed (not Hamsa post-stretch).
+    'enthusiastic' => 1.12,
     'soft' => 0.96,
-    default => 1.08,
+    default => 1.0,
 };
 $spoken = trim(mb_substr($script, 0, 600));
 if (!rateb_voice_text_is_arabic($spoken)) {
@@ -169,7 +169,23 @@ $userId = (int) $_SESSION['user_id'];
 if ($useHamsa) {
     $providerVoiceId = (string) ($selected['provider_voice_id'] ?? '');
     $ttsInput = rateb_tts_normalize_pronunciation($script);
-    $speech = rateb_hamsa_speech($ttsInput, $providerVoiceId);
+    // Native Hamsa emotion (excited/happy) — never fake energy with atempo.
+    $hamsaEmotion = rateb_hamsa_emotion_for_tone($tone);
+    $speech = rateb_hamsa_speech($ttsInput, $providerVoiceId, [
+        'emotion' => $hamsaEmotion,
+        'dialect' => (string) ($selected['dialect_code'] ?? 'ksa'),
+        'speaker' => (string) ($selected['speaker'] ?? $providerVoiceId),
+        'casual' => false,
+    ]);
+    // If speaker name 404s, retry once with the voice UUID.
+    if (!$speech['ok'] && (string) ($speech['error'] ?? '') === 'voice_not_found' && (string) ($selected['speaker'] ?? '') !== '') {
+        $speech = rateb_hamsa_speech($ttsInput, $providerVoiceId, [
+            'emotion' => $hamsaEmotion,
+            'dialect' => (string) ($selected['dialect_code'] ?? 'ksa'),
+            'speaker' => $providerVoiceId,
+            'casual' => false,
+        ]);
+    }
     if (!$speech['ok'] || $speech['bytes'] === '') {
         $err = (string) ($speech['error'] ?? 'provider');
         $arabicUi = ui_language() === 'ar';
@@ -217,33 +233,16 @@ if ($useHamsa) {
         ], JSON_UNESCAPED_UNICODE);
         exit;
     }
-    $audioBytes = (string) $speech['bytes'];
-    $audioMime = $speech['mime'] !== '' ? (string) $speech['mime'] : 'audio/wav';
-    // Hamsa returns natural pacing; apply the selected ad tempo so “حماسي” is actually faster.
-    if ($tempo > 1.0 && substr($audioBytes, 0, 4) === 'RIFF') {
-        try {
-            $faster = rateb_speed_wav($audioBytes, $tempo);
-            if ($faster === null) {
-                $faster = rateb_wav_faster($audioBytes, $tempo);
-            }
-            if ($faster !== null && $faster !== '') {
-                $audioBytes = $faster;
-                $audioMime = 'audio/wav';
-            }
-        } catch (Throwable $error) {
-            $audioBytes = rateb_wav_faster($audioBytes, $tempo) ?? $audioBytes;
-            $audioMime = 'audio/wav';
-        }
-    }
-    $ext = stripos($audioMime, 'mpeg') !== false || stripos($audioMime, 'mp3') !== false ? 'mp3' : 'wav';
+    // Keep Hamsa natural pacing — never time-stretch. “حماسي” is voice character + script, not atempo.
+    $ext = stripos($speech['mime'], 'mpeg') !== false || stripos($speech['mime'], 'mp3') !== false ? 'mp3' : 'wav';
     try {
         media_store_bytes(
             $campaign,
             'audio',
             'ai',
             $lang === 'ar' ? ('voiceover-ar.' . $ext) : ('voiceover-en.' . $ext),
-            $audioMime,
-            $audioBytes
+            $speech['mime'] !== '' ? $speech['mime'] : 'audio/wav',
+            $speech['bytes']
         );
     } catch (Throwable $error) {
         http_response_code(500);
@@ -266,8 +265,6 @@ if ($useHamsa) {
         'voice_id' => (string) ($selected['id'] ?? ''),
         'provider_voice_id' => $providerVoiceId,
         'gender' => $selectedGender !== '' ? $selectedGender : $wantedGender,
-        'tone' => $tone,
-        'tempo' => $tempo,
         'redirect' => '/campaign.php?id=' . (int) $campaign['id'] . '&play=1#voice',
     ], JSON_UNESCAPED_UNICODE);
     exit;
