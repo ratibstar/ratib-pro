@@ -103,25 +103,31 @@ function rateb_video_production_create_blocked(string $provider): bool
     $provider = strtolower(trim($provider));
     $state = rateb_video_production_capacity_load();
     $row = is_array($state['providers'][$provider] ?? null) ? $state['providers'][$provider] : [];
-    // Capacity create failures (429/503) stay blocked until a real create succeeds.
-    // Health "accepting" must never clear this gate.
-    $reason = (string) ($row['last_create_reason'] ?? '');
-    $lastOk = array_key_exists('last_create_ok', $row) ? (bool) $row['last_create_ok'] : null;
-    if ($lastOk === false && in_array($reason, ['http_429', 'provider_busy', '429', '503', 'http_503'], true)) {
-        return true;
-    }
+    // Temporary create failures (429/503) block only while create_blocked_until is in the future.
+    // A permanent hold until the next success deadlocks free-only sole providers (Agnes).
+    // Health "accepting" still never clears an active until timestamp.
     $until = (string) ($row['create_blocked_until'] ?? '');
-    if ($until === '') {
-        return false;
-    }
-    $ts = strtotime($until);
-    if ($ts === false || $ts <= time()) {
+    if ($until !== '') {
+        $ts = strtotime($until);
+        if ($ts !== false && $ts > time()) {
+            return true;
+        }
         $row['create_blocked_until'] = '';
         $state['providers'][$provider] = $row;
         rateb_video_production_capacity_save($state);
         return false;
     }
-    return true;
+    $reason = (string) ($row['last_create_reason'] ?? '');
+    $lastOk = array_key_exists('last_create_ok', $row) ? (bool) $row['last_create_ok'] : null;
+    if ($lastOk === false && in_array($reason, ['http_429', 'provider_busy', '429', '503', 'http_503'], true)) {
+        $lastAt = strtotime((string) ($row['last_create_at'] ?? ''));
+        // Legacy sticky rows without until: cool down 30 minutes, then allow another create.
+        if ($lastAt !== false && (time() - $lastAt) < 1800) {
+            return true;
+        }
+        return false;
+    }
+    return false;
 }
 
 /**
