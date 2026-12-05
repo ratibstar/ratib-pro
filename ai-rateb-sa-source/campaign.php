@@ -452,7 +452,7 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
         <?php elseif ($key === 'produce' && $copyGate && $featVoice): ?>
           <button class="<?= $campaignVoices !== [] ? 'quiet' : 'primary' ?> stage-go" type="submit" form="voiceForm"<?= $voiceEnglishBlocked ? ' disabled' : '' ?>><?= $arabic ? 'ولّد الصوت المختار' : 'Generate the selected voice' ?></button>
         <?php elseif ($key === 'produce' && $copyGate && $featVideo && !$approvedVideo): ?>
-          <button class="primary stage-go" type="submit" form="videoGenerate"<?= $videoConfigured ? '' : ' disabled' ?>><?= $videoRunning ? ($arabic ? 'جاري إنشاء الفيديو...' : 'Creating the video...') : ($arabic ? 'إنشاء فيديو رَتِّب' : 'Create the RATEB video') ?></button>
+          <button class="primary stage-go" type="submit" form="videoGenerate"<?= ($videoConfigured && !$videoRunning) ? '' : ' disabled' ?>><?= $videoRunning ? ($arabic ? 'جاري تجهيز الفيديو…' : 'Preparing your video…') : ($arabic ? 'إنشاء فيديو رَتِّب' : 'Create the RATEB video') ?></button>
         <?php elseif ($key === 'produce' && $produceDone): ?>
           <button type="button" class="primary stage-go" data-open="ready"><?= $arabic ? 'عرض إعلانك الجاهز' : 'View your ready ad' ?></button>
         <?php endif; ?>
@@ -942,11 +942,21 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
       <input type="hidden" name="seconds" id="video-seconds" value="5">
       <?php rateb_campaign_duration_select($videoDurations, $arabic); ?>
       <p class="muted"><?= $arabic ? '٥ و١٠ ثوانٍ مجاناً لفيديوين في الشهر. ١٥ و٢٠ و٣٠ ثانية في الباقات المدفوعة. التكلفة تُعرض قبل التأكيد من ملخص نقاط الحملة.' : '5 and 10 seconds are free for two videos a month. 15, 20, and 30 seconds are on paid plans. Estimated points appear in the campaign points summary before you confirm.' ?></p>
-      <button class="primary" type="submit"<?= $videoConfigured ? '' : ' disabled' ?>><?= $videoJob && (string) $videoJob['status'] === 'completed' ? ($arabic ? 'إعادة التوليد' : 'Regenerate') : ($arabic ? 'إنشاء الفيديو' : 'Create video') ?></button>
+      <button class="primary" type="submit"<?= ($videoConfigured && !$videoRunning) ? '' : ' disabled' ?>><?php
+        if ($videoRunning) {
+            echo e($arabic ? 'جاري تجهيز الفيديو…' : 'Preparing your video…');
+        } elseif ($videoJob && (string) $videoJob['status'] === 'completed') {
+            echo e($arabic ? 'إعادة التوليد' : 'Regenerate');
+        } else {
+            echo e($arabic ? 'إنشاء الفيديو' : 'Create video');
+        }
+      ?></button>
     </form>
     <p class="notice stage-status" id="video-gen-status"<?= $videoRunning ? '' : ' hidden' ?>><?php
       if ($videoRunning) {
-          echo e($arabic ? 'جارٍ إنشاء الفيديو عند المزوّد' : 'Provider is creating the video');
+          echo e($arabic
+              ? 'فيديوك قيد التجهيز الآن. عادةً دقيقة إلى ثلاث دقائق — الصفحة تتحدّث تلقائياً، ويمكنك العودة لاحقاً. لم يُخصم رصيد إضافي لهذا الانتظار.'
+              : 'Your video is being prepared now. Usually 1–3 minutes — this page updates automatically, and you can come back later. No extra credits are charged while you wait.');
       }
     ?></p>
     <?php if ($videoJob && (string) $videoJob['status'] === 'failed'): ?>
@@ -1041,7 +1051,7 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
               <?php foreach ($uploadedVideos as $item): ?>
                 <video controls playsinline preload="metadata" src="/app/media/file.php?id=<?= (int) $item['id'] ?>"></video>
                 <p class="ready-actions">
-                  <?php if ($featVideo): ?><button class="primary" type="submit" form="videoGenerate"<?= $videoConfigured ? '' : ' disabled' ?>><?= $videoRunning ? ($arabic ? 'جاري إنشاء الفيديو...' : 'Creating the video...') : ($arabic ? 'إنشاء فيديو رَتِّب' : 'Create the RATEB video') ?></button><?php endif; ?>
+                  <?php if ($featVideo): ?><button class="primary" type="submit" form="videoGenerate"<?= ($videoConfigured && !$videoRunning) ? '' : ' disabled' ?>><?= $videoRunning ? ($arabic ? 'جاري تجهيز الفيديو…' : 'Preparing your video…') : ($arabic ? 'إنشاء فيديو رَتِّب' : 'Create the RATEB video') ?></button><?php endif; ?>
                   <a class="quiet" href="/app/media/file.php?id=<?= (int) $item['id'] ?>" download><?= $arabic ? 'تنزيل الملف المرفوع' : 'Download the uploaded file' ?></a>
                 </p>
               <?php endforeach; ?>

@@ -2044,20 +2044,30 @@
         }
       });
     };
+    var setVideoBusy = function (busy, label) {
+      document.querySelectorAll('[form="videoGenerate"], #videoGenerate button').forEach(function (node) {
+        node.disabled = !!busy;
+        if (node.tagName === 'BUTTON' && label) node.textContent = label;
+      });
+    };
     var videoStatusText = function (payload) {
-      if (!payload) return language === 'ar' ? 'جاري إنشاء الفيديو...' : 'Creating the video...';
+      if (!payload) {
+        return language === 'ar'
+          ? 'فيديوك قيد التجهيز الآن. عادةً دقيقة إلى ثلاث دقائق — الصفحة تتحدّث تلقائياً.'
+          : 'Your video is being prepared now. Usually 1–3 minutes — this page updates automatically.';
+      }
       if (payload.error && (payload.status === 'failed' || payload.providers_busy)) return payload.error;
       if (payload.message) return payload.message;
       var label = payload.label || payload.status || '';
       if (payload.status === 'processing') {
         return language === 'ar'
-          ? ('جارٍ إنشاء الفيديو عند المزوّد' + (payload.job_id ? (' · #' + payload.job_id) : ''))
-          : ('Provider is creating the video' + (payload.job_id ? (' · #' + payload.job_id) : ''));
+          ? 'فيديوك قيد التجهيز الآن. عادةً دقيقة إلى ثلاث دقائق — يمكنك مغادرة الصفحة والعودة لاحقاً.'
+          : 'Your video is being prepared now. Usually 1–3 minutes — you can leave and come back later.';
       }
       if (payload.status === 'queued') {
-        return language === 'ar' ? 'جارٍ إرسال الطلب إلى المزوّد...' : 'Sending your request to the provider...';
+        return language === 'ar' ? 'جارٍ إرسال طلبك الآن… ثوانٍ معدودة ثم يبدأ التوليد.' : 'Sending your request now… generation starts in a few seconds.';
       }
-      return label || (language === 'ar' ? 'جاري إنشاء الفيديو...' : 'Creating the video...');
+      return label || (language === 'ar' ? 'جاري تجهيز الفيديو…' : 'Preparing your video…');
     };
     var watchVideo = function () {
       fetch('/app/ai/video-status.php?campaign_id=' + encodeURIComponent(videoGenerate.getAttribute('data-campaign') || ''), { credentials: 'same-origin' })
@@ -2065,9 +2075,7 @@
         .then(function (payload) {
           if (!payload || payload.status === 'queued' || payload.status === 'processing') {
             showVideoStatus(videoStatusText(payload), false);
-            document.querySelectorAll('[form="videoGenerate"], #videoGenerate button').forEach(function (node) {
-              node.disabled = false;
-            });
+            setVideoBusy(true, language === 'ar' ? 'جاري تجهيز الفيديو…' : 'Preparing your video…');
             window.setTimeout(watchVideo, 5000);
             return;
           }
@@ -2077,36 +2085,33 @@
     };
     videoGenerate.addEventListener('submit', function (event) {
       event.preventDefault();
-      showVideoStatus(language === 'ar' ? 'جارٍ الإرسال إلى مزوّد الفيديو المجاني...' : 'Dispatching to a free video provider...', false);
-      document.querySelectorAll('[form="videoGenerate"], #videoGenerate button').forEach(function (node) {
-        node.disabled = true;
-      });
+      showVideoStatus(language === 'ar' ? 'جارٍ بدء التوليد… لن يُخصم رصيد إن فشل الإرسال.' : 'Starting generation… no credits charged if dispatch fails.', false);
+      setVideoBusy(true, language === 'ar' ? 'جاري تجهيز الفيديو…' : 'Preparing your video…');
       fetch(videoGenerate.action, { method: 'POST', body: new FormData(videoGenerate), credentials: 'same-origin' })
         .then(function (response) { return response.json(); })
         .then(function (payload) {
           if (!payload || !payload.ok) {
             showVideoStatus((payload && payload.error) || (language === 'ar' ? 'تعذر إنشاء الفيديو.' : 'The video could not be generated.'), true);
-            document.querySelectorAll('[form="videoGenerate"], #videoGenerate button').forEach(function (node) {
-              node.disabled = false;
-            });
+            setVideoBusy(false, language === 'ar' ? 'إنشاء الفيديو' : 'Create video');
             return;
           }
           showVideoStatus(videoStatusText(payload), false);
-          document.querySelectorAll('[form="videoGenerate"], #videoGenerate button').forEach(function (node) {
-            node.disabled = false;
-          });
           if (payload.status === 'processing' || payload.status === 'queued') {
+            setVideoBusy(true, language === 'ar' ? 'جاري تجهيز الفيديو…' : 'Preparing your video…');
             watchVideo();
+            return;
           }
+          setVideoBusy(false, language === 'ar' ? 'إنشاء الفيديو' : 'Create video');
         })
         .catch(function () {
           showVideoStatus(language === 'ar' ? 'تعذر إنشاء الفيديو.' : 'The video could not be generated.', true);
-          document.querySelectorAll('[form="videoGenerate"], #videoGenerate button').forEach(function (node) {
-            node.disabled = false;
-          });
+          setVideoBusy(false, language === 'ar' ? 'إنشاء الفيديو' : 'Create video');
         });
     });
-    if (videoGenerate.getAttribute('data-running') === '1') watchVideo();
+    if (videoGenerate.getAttribute('data-running') === '1') {
+      setVideoBusy(true, language === 'ar' ? 'جاري تجهيز الفيديو…' : 'Preparing your video…');
+      watchVideo();
+    }
   }
 
   var variationForm = document.getElementById('variationForm');

@@ -50,13 +50,37 @@ if (rateb_video_job_is_active_generation($job) && $due) {
     $status = (string) ($job['status'] ?? $status);
 }
 
+$createdAt = strtotime((string) ($job['created_at'] ?? '')) ?: time();
+$elapsedSec = max(0, time() - $createdAt);
+$elapsedMin = (int) floor($elapsedSec / 60);
 $labels = [
     'queued' => $arabic ? 'جارٍ الإرسال' : 'Dispatching',
-    'processing' => $arabic ? 'جارٍ إنشاء الفيديو عند المزوّد' : 'Provider is creating the video',
+    'processing' => $arabic ? 'جاري تجهيز الفيديو' : 'Preparing your video',
     'completed' => $arabic ? 'مكتمل' : 'Completed',
     'failed' => $arabic ? 'فشل' : 'Failed',
 ];
 $errorCode = (string) ($job['error_code'] ?? '');
+
+$processingMessage = '';
+if ($status === 'processing') {
+    if ($arabic) {
+        $wait = $elapsedMin < 1
+            ? 'بدأنا التوليد الآن — عادةً دقيقة إلى ثلاث دقائق.'
+            : ('مرّت حوالي ' . $elapsedMin . ' د · غالباً يكتمل خلال دقائق قليلة.');
+        $processingMessage = 'فيديوك قيد التجهيز الآن. ' . $wait
+            . ' الصفحة تتحدّث تلقائياً، ويمكنك مغادرة الصفحة والعودة لاحقاً. لم يُخصم رصيد إضافي لهذا الانتظار.';
+    } else {
+        $wait = $elapsedMin < 1
+            ? 'Generation just started — usually 1–3 minutes.'
+            : ('About ' . $elapsedMin . ' min in · most clips finish within a few minutes.');
+        $processingMessage = 'Your video is being prepared now. ' . $wait
+            . ' This page updates automatically, and you can leave and come back later. No extra credits are charged while you wait.';
+    }
+} elseif ($status === 'queued') {
+    $processingMessage = $arabic
+        ? 'جارٍ إرسال طلبك الآن… ثوانٍ معدودة ثم يبدأ التوليد.'
+        : 'Sending your request now… generation starts in a few seconds.';
+}
 
 header('Content-Type: application/json; charset=utf-8');
 echo json_encode([
@@ -67,15 +91,12 @@ echo json_encode([
     'media_id' => (int) ($job['output_media_id'] ?? 0),
     'job_id' => (int) ($job['id'] ?? 0),
     'attempts' => (int) ($job['attempts'] ?? 0),
-    'can_leave' => $status === 'processing' || $status === 'completed',
+    'elapsed_seconds' => $elapsedSec,
+    'can_leave' => $status === 'processing' || $status === 'completed' || $status === 'queued',
     'providers_busy' => false,
     'format' => '9:16',
     'error' => ($status === 'failed' && $errorCode !== '' && $errorCode !== 'package')
         ? rateb_video_message($errorCode, $arabic)
         : '',
-    'message' => $status === 'processing'
-        ? ($arabic
-            ? 'المزوّد يعمل على الفيديو الآن. يمكنك متابعة الحالة هنا.'
-            : 'The provider is creating your video now. You can watch progress here.')
-        : '',
+    'message' => $processingMessage,
 ], JSON_UNESCAPED_UNICODE);
