@@ -27,6 +27,10 @@ check(
     'رتب → رَتِّب'
 );
 check(
+    rateb_tts_normalize_pronunciation('رتب إيه آي') === 'رَتِّب إيه آي',
+    'رتب إيه آي → رَتِّب إيه آي'
+);
+check(
     rateb_tts_normalize_pronunciation('ذكاء AI') === 'ذكاء إيه آي',
     'AI → إيه آي'
 );
@@ -43,10 +47,10 @@ check(
 
 $ad = rateb_easyvoice_ad_delivery_defaults();
 check(
-    abs((float) $ad['speed'] - 1.2) < 0.001
+    abs((float) $ad['speed'] - 1.4) < 0.001
         && ($ad['ev_tone'] ?? '') === 'bright'
-        && abs((float) ($ad['ev_volume_db'] ?? 0) - 1.5) < 0.001,
-    'ad delivery defaults use supported speed/tone/volume'
+        && abs((float) ($ad['ev_volume_db'] ?? 0) - 3.0) < 0.001,
+    'ad delivery defaults use energetic speed/tone/volume'
 );
 
 exit($failures === 0 ? 0 : 1);

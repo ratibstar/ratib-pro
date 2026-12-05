@@ -15,6 +15,8 @@ function rateb_tts_pronunciation_dictionary(): array
     $defaults = [
         ['match' => 'RATEB AI', 'replace' => 'رَتِّب إيه آي'],
         ['match' => 'RATEB', 'replace' => 'رَتِّب'],
+        ['match' => 'رتب إيه آي', 'replace' => 'رَتِّب إيه آي'],
+        ['match' => 'رتب اي اي', 'replace' => 'رَتِّب إيه آي'],
         ['match' => 'رتب', 'replace' => 'رَتِّب'],
         ['match' => 'AI', 'replace' => 'إيه آي'],
     ];
