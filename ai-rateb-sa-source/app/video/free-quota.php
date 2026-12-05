@@ -10,8 +10,8 @@ declare(strict_types=1);
 /** @return list<string> */
 function rateb_video_free_provider_order(): array
 {
-    // Primary free Agnes, then Magic Hour free-tier credits, then paid backups, then Replicate.
-    return ['agnes', 'magic_hour', 'fal', 'runware', 'replicate'];
+    // Free CogVideoX-Flash (Zhipu) first when entitled, then Agnes → Magic Hour → paid backups → Replicate.
+    return ['zhipu', 'agnes', 'magic_hour', 'fal', 'runware', 'replicate'];
 }
 
 /**
@@ -52,6 +52,7 @@ function rateb_video_free_only_mode(): bool
 function rateb_video_free_entitlement_flag(string $provider): bool
 {
     $map = [
+        'zhipu' => 'RATEB_ZHIPU_FREE_ENTITLEMENT',
         'agnes' => 'RATEB_AGNES_FREE_ENTITLEMENT',
         'magic_hour' => 'RATEB_MAGIC_HOUR_FREE_ENTITLEMENT',
         'replicate' => 'RATEB_REPLICATE_FREE_ENTITLEMENT',
@@ -126,7 +127,22 @@ function rateb_video_free_provider_status(string $provider, bool $probe = false)
         return $base;
     }
 
-    if ($provider === 'agnes') {
+    if ($provider === 'zhipu') {
+        $adapter = new ZhipuCogVideoXFlashProvider();
+        $base['configured'] = $adapter->configured();
+        $base['notes'] = 'Zhipu CogVideoX-Flash (cogvideox-flash) T2V. Official list price is free; FREE_AVAILABLE needs ZHIPU_API_KEY + RATEB_ZHIPU_FREE_ENTITLEMENT=1 after owner verification. Key presence alone is not create proof.';
+        if ($probe && $base['configured']) {
+            $probeResult = $adapter->probeAccount();
+            if (!$probeResult['ok']) {
+                $base['last_error'] = (string) ($probeResult['error'] ?? 'probe_failed');
+                $base['quota_status'] = 'UNKNOWN';
+                return $base;
+            }
+            $base['quota_status'] = $base['free_entitlement_flag'] ? 'VERIFIED_FREE' : 'UNKNOWN';
+        } elseif ($base['free_entitlement_flag'] && $base['configured']) {
+            $base['quota_status'] = 'VERIFIED_FREE';
+        }
+    } elseif ($provider === 'agnes') {
         $adapter = new AgnesVideoProvider();
         $base['configured'] = $adapter->configured();
         $base['notes'] = 'Model forced to agnes-video-2.5-flash (v2.0 retired). Angel $0 is published pricing only; FREE_AVAILABLE needs RATEB_AGNES_FREE_ENTITLEMENT=1 after console verification.';

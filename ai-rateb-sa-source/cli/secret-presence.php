@@ -32,8 +32,10 @@ if (is_file($secretFile)) {
     foreach ([
         'DEEPSEEK_API_KEY', 'RATEB_AI_API_KEY', 'HORDE_API_KEY', 'SAWTAK_API_KEY', 'EASYVOICE_API_KEY',
         'MOYASAR_SECRET_KEY', 'MOYASAR_WEBHOOK_SECRET', 'RUNWAY_API_KEY',
+        'ZHIPU_API_KEY', 'BIGMODEL_API_KEY', 'RATEB_ZHIPU_FREE_ENTITLEMENT',
         'deepseek_api_key', 'api_key', 'horde_api_key', 'sawtak_api_key', 'easyvoice_api_key',
         'moyasar_secret_key', 'moyasar_webhook_secret', 'runway_api_key',
+        'zhipu_api_key', 'zhipu_free_entitlement',
     ] as $needle) {
         echo 'secrets_mentions.' . $needle . '=' . (str_contains($raw, $needle) ? 'yes' : 'no') . PHP_EOL;
     }

@@ -1326,6 +1326,266 @@ final class MagicHourVideoProvider implements RatebVideoProvider
 }
 
 /**
+ * Zhipu BigModel CogVideoX-Flash (cogvideox-flash).
+ * Base: https://open.bigmodel.cn/api/paas/v4
+ * Create: POST /videos/generations — Poll: GET /async-result/{id}
+ * FREE_AVAILABLE requires ZHIPU_API_KEY + RATEB_ZHIPU_FREE_ENTITLEMENT=1 after owner verification.
+ * Generation methods must not run until that gate is intentionally opened.
+ */
+final class ZhipuCogVideoXFlashProvider implements RatebVideoProvider
+{
+    private const BASE = 'https://open.bigmodel.cn/api/paas/v4';
+
+    public function name(): string
+    {
+        return 'zhipu';
+    }
+
+    public function configured(): bool
+    {
+        return $this->apiKey() !== '';
+    }
+
+    public function modelId(): string
+    {
+        $model = trim((string) rateb_video_env('RATEB_ZHIPU_VIDEO_MODEL'));
+        return $model !== '' ? $model : 'cogvideox-flash';
+    }
+
+    /**
+     * Non-generation auth probe only (no videos/generations POST).
+     * GET async-result for a synthetic id: 401/403 = auth fail; other codes prove transport/auth path.
+     *
+     * @return array{ok:bool,error?:string,http?:int}
+     */
+    public function probeAccount(): array
+    {
+        $key = $this->apiKey();
+        if ($key === '') {
+            return ['ok' => false, 'error' => 'not_configured'];
+        }
+        $handle = curl_init(self::BASE . '/async-result/rateb-zhipu-probe-nonexistent');
+        curl_setopt_array($handle, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 20,
+            CURLOPT_HTTPHEADER => [
+                'Authorization: Bearer ' . $key,
+                'Accept: application/json',
+            ],
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+        ]);
+        $body = curl_exec($handle);
+        $code = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
+        curl_close($handle);
+        if ($code === 401 || $code === 403) {
+            return ['ok' => false, 'error' => 'auth', 'http' => $code];
+        }
+        if ($code === 402) {
+            return ['ok' => false, 'error' => 'rejected_credit', 'http' => $code];
+        }
+        if ($code === 429 || $code === 503) {
+            return ['ok' => false, 'error' => 'http_' . $code, 'http' => $code];
+        }
+        // 200/404/400/422 all indicate the key reached the API without creating a video task.
+        if (in_array($code, [200, 400, 404, 405, 422], true)) {
+            return ['ok' => true, 'http' => $code];
+        }
+        if (!is_string($body)) {
+            return ['ok' => false, 'error' => 'provider', 'http' => $code];
+        }
+        $ok = $code >= 200 && $code < 500 && $code !== 401 && $code !== 403;
+        return ['ok' => $ok, 'http' => $code, 'error' => $ok ? '' : 'provider'];
+    }
+
+    public function generateFromImage(string $imageDataUri, string $prompt, int $seconds, string $ratio): array
+    {
+        $image = trim($imageDataUri);
+        if ($image === '') {
+            throw new RuntimeException('rejected_image');
+        }
+        // Prefer public HTTPS; stage data URIs. BigModel also accepts data:image base64.
+        if (str_starts_with($image, 'data:image/')) {
+            $image = rateb_video_agnes_https_image($image);
+        } elseif (!str_starts_with($image, 'https://')) {
+            throw new RuntimeException('rejected_image');
+        }
+        return $this->create([
+            'model' => $this->modelId(),
+            'prompt' => mb_substr($prompt, 0, 512),
+            'image_url' => $image,
+            'size' => $this->size($ratio),
+            'fps' => 30,
+            'with_audio' => false,
+            'watermark_enabled' => true,
+        ]);
+    }
+
+    public function generateFromText(string $prompt, int $seconds, string $ratio): array
+    {
+        return $this->create([
+            'model' => $this->modelId(),
+            'prompt' => mb_substr($prompt, 0, 512),
+            'size' => $this->size($ratio),
+            'fps' => 30,
+            'with_audio' => false,
+            'watermark_enabled' => true,
+        ]);
+    }
+
+    public function generateFromVideo(string $videoUri, string $prompt, int $seconds, string $ratio): array
+    {
+        throw new RuntimeException('rejected_model');
+    }
+
+    /** @return array{status:string,url:string,error:string} */
+    public function getTaskStatus(string $taskId): array
+    {
+        if (preg_match('/^[A-Za-z0-9_.:-]{6,128}$/', $taskId) !== 1) {
+            return ['status' => 'failed', 'url' => '', 'error' => 'rejected'];
+        }
+        try {
+            $res = $this->request('GET', self::BASE . '/async-result/' . rawurlencode($taskId), null);
+        } catch (RuntimeException $e) {
+            $code = $e->getMessage();
+            return ['status' => 'failed', 'url' => '', 'error' => $code === 'http_429' ? 'http_429' : 'provider'];
+        }
+        $status = strtoupper(trim((string) ($res['task_status'] ?? '')));
+        if ($status === 'PROCESSING' || $status === 'PENDING' || $status === '') {
+            return ['status' => $status === 'PENDING' || $status === '' ? 'queued' : 'processing', 'url' => '', 'error' => ''];
+        }
+        if ($status === 'SUCCESS') {
+            $videos = $res['video_result'] ?? [];
+            $url = '';
+            if (is_array($videos) && isset($videos[0]) && is_array($videos[0])) {
+                $url = (string) ($videos[0]['url'] ?? '');
+            }
+            if ($url === '' || !str_starts_with($url, 'https://')) {
+                return ['status' => 'failed', 'url' => '', 'error' => 'provider'];
+            }
+            return ['status' => 'completed', 'url' => $url, 'error' => ''];
+        }
+        if ($status === 'FAIL' || $status === 'FAILED') {
+            return ['status' => 'failed', 'url' => '', 'error' => 'provider'];
+        }
+        return ['status' => 'processing', 'url' => '', 'error' => ''];
+    }
+
+    public function downloadResult(string $url): string
+    {
+        return rateb_video_free_download($url, [
+            'bigmodel.cn',
+            'zhipuai.cn',
+            'aliyuncs.com',
+            'volces.com',
+            'amazonaws.com',
+            'cloudfront.net',
+        ]);
+    }
+
+    /** @param array<string,mixed> $payload @return array{task_id:string} */
+    private function create(array $payload): array
+    {
+        if (!$this->configured()) {
+            throw new RuntimeException('not_configured');
+        }
+        // Hard gate: never create while free entitlement is unset (prevents accidental spend).
+        if (!function_exists('rateb_video_free_entitlement_flag') || !rateb_video_free_entitlement_flag('zhipu')) {
+            throw new RuntimeException('rejected_credit');
+        }
+        $res = $this->request('POST', self::BASE . '/videos/generations', $payload);
+        $id = (string) ($res['id'] ?? '');
+        if ($id === '') {
+            $http = (int) ($res['_http'] ?? 0);
+            if ($http === 429) {
+                throw new RuntimeException('http_429');
+            }
+            if ($http === 402) {
+                throw new RuntimeException('rejected_credit');
+            }
+            throw new RuntimeException('provider');
+        }
+        return ['task_id' => $id];
+    }
+
+    /** @param array<string,mixed>|null $payload @return array<string,mixed> */
+    private function request(string $method, string $url, ?array $payload): array
+    {
+        $key = $this->apiKey();
+        if ($key === '') {
+            throw new RuntimeException('not_configured');
+        }
+        $headers = [
+            'Authorization: Bearer ' . $key,
+            'Accept: application/json',
+        ];
+        $opts = [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CUSTOMREQUEST => $method,
+            CURLOPT_TIMEOUT => 60,
+            CURLOPT_HTTPHEADER => $headers,
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+        ];
+        if ($payload !== null) {
+            $headers[] = 'Content-Type: application/json';
+            $opts[CURLOPT_HTTPHEADER] = $headers;
+            $opts[CURLOPT_POSTFIELDS] = json_encode($payload, JSON_UNESCAPED_UNICODE);
+        }
+        $ch = curl_init($url);
+        curl_setopt_array($ch, $opts);
+        $body = curl_exec($ch);
+        $http = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        if ($http === 401 || $http === 403) {
+            throw new RuntimeException('auth');
+        }
+        if ($http === 429) {
+            throw new RuntimeException('http_429');
+        }
+        if ($http === 402) {
+            throw new RuntimeException('rejected_credit');
+        }
+        $decoded = is_string($body) ? json_decode($body, true) : null;
+        if (!is_array($decoded)) {
+            $decoded = [];
+        }
+        $decoded['_http'] = $http;
+        if ($http < 200 || $http >= 300) {
+            $blob = is_string($body) ? strtolower($body) : '';
+            if (rateb_video_free_error_is_quota('provider', $blob)) {
+                throw new RuntimeException('rejected_credit');
+            }
+            if ($method !== 'GET') {
+                throw new RuntimeException('provider');
+            }
+        }
+        return $decoded;
+    }
+
+    private function size(string $ratio): string
+    {
+        $ratio = trim($ratio);
+        return match ($ratio) {
+            '9:16', '720:1280', '1080:1920' => '1080x1920',
+            '1:1', '720:720', '1024:1024' => '1024x1024',
+            default => '1920x1080',
+        };
+    }
+
+    private function apiKey(): string
+    {
+        $key = trim((string) rateb_video_env('ZHIPU_API_KEY'));
+        if ($key === '') {
+            $key = trim((string) rateb_video_env('BIGMODEL_API_KEY'));
+        }
+        // Ignore unit-test placeholders so status()/preflight never curl in offline tests.
+        if ($key === '' || str_starts_with($key, '__') || str_contains($key, 'not_real') || str_contains($key, 'test_key')) {
+            return '';
+        }
+        return $key;
+    }
+}
+
+/**
  * @param list<string> $allowedSuffixes
  */
 function rateb_video_free_download(string $url, array $allowedSuffixes): string

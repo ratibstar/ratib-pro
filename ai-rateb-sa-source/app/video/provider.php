@@ -87,6 +87,10 @@ function rateb_video_env(string $name): string
         'RATEB_FAL_PAID_APPROVED' => 'fal_paid_approved',
         'RATEB_RUNWARE_PAID_APPROVED' => 'runware_paid_approved',
         'RATEB_VIDEO_PAID_APPROVED' => 'video_paid_approved',
+        'ZHIPU_API_KEY' => 'zhipu_api_key',
+        'BIGMODEL_API_KEY' => 'zhipu_api_key',
+        'RATEB_ZHIPU_VIDEO_MODEL' => 'zhipu_video_model',
+        'RATEB_ZHIPU_FREE_ENTITLEMENT' => 'zhipu_free_entitlement',
     ];
     $key = $map[$name] ?? '';
     return $key === '' ? '' : trim((string) ($local[$key] ?? ''));
@@ -102,7 +106,7 @@ function rateb_video_provider(): RatebVideoProvider
     if ($choice === 'private') {
         return new PrivateVideoProvider();
     }
-    // Free-only online chain (Agnes → Replicate → Runware). Runway stays disabled here.
+    // Free-only online chain (Zhipu → Agnes → MH → fal → Runware → Replicate). Runway stays disabled here.
     if ($choice === 'free' || $choice === 'free_chain' || rateb_video_free_only_mode()) {
         return new FreeOnlineVideoManager();
     }

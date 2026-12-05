@@ -49,6 +49,7 @@ function rateb_video_registry_save(array $registry): void
 function rateb_video_registry_cooldown_seconds(string $provider, int $streak = 1): int
 {
     $base = match (strtolower($provider)) {
+        'zhipu' => 300,
         'agnes' => 900,
         'magic_hour' => 300,
         'replicate' => 600,
@@ -189,9 +190,11 @@ function rateb_video_registry_has_configured_free(): bool
             continue;
         }
         $adapter = match ($name) {
+            'zhipu' => new ZhipuCogVideoXFlashProvider(),
             'agnes' => new AgnesVideoProvider(),
             'replicate' => new ReplicateVideoProvider(),
             'runware' => new RunwareVideoProvider(),
+            'magic_hour' => new MagicHourVideoProvider(),
             default => null,
         };
         if ($adapter instanceof RatebVideoProvider && $adapter->configured()) {

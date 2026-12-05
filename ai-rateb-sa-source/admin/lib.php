@@ -495,7 +495,8 @@ function admin_provider_rows(array $cfg): array
         ['id' => 'easyvoice', 'label' => 'EasyVoice Free TTS', 'configured' => admin_secret_present((string) ($cfg['easyvoice_present'] ?? '')), 'selected' => admin_secret_present((string) ($cfg['easyvoice_present'] ?? '')), 'note' => 'Free Arabic ar_m1/ar_f1. Uses EasyVoice daily character pool only — no RATEB debit.'],
         ['id' => 'runway', 'label' => 'Runway', 'configured' => admin_secret_present((string) ($cfg['runway_present'] ?? '')), 'selected' => !in_array((string) ($cfg['video_provider'] ?? ''), ['private', 'free', 'free_chain'], true) && (string) ($cfg['video_free_only'] ?? '') !== '1', 'note' => 'Paid default video adapter. Disabled while free-only chain is active.'],
         ['id' => 'wan', 'label' => 'Private Wan adapter', 'configured' => admin_secret_present((string) ($cfg['wan_url_present'] ?? '')) && admin_secret_present((string) ($cfg['wan_token_present'] ?? '')), 'selected' => (string) ($cfg['video_provider'] ?? '') === 'private', 'note' => 'Separate HTTP process. This panel does not probe it.'],
-        ['id' => 'free_chain', 'label' => 'Free online chain (Agnes→Replicate→Runware)', 'configured' => admin_secret_present((string) ($cfg['agnes_present'] ?? '')) || admin_secret_present((string) ($cfg['replicate_present'] ?? '')) || admin_secret_present((string) ($cfg['runware_video_present'] ?? '')), 'selected' => in_array((string) ($cfg['video_provider'] ?? ''), ['free', 'free_chain'], true) || (string) ($cfg['video_free_only'] ?? '') === '1', 'note' => 'FREE_AVAILABLE requires key + verified free entitlement flag. Key presence alone is not free quota.'],
+        ['id' => 'zhipu', 'label' => 'Zhipu CogVideoX-Flash', 'configured' => admin_secret_present((string) ($cfg['zhipu_present'] ?? '')), 'selected' => false, 'note' => 'Owner review: set ZHIPU_API_KEY in server secrets. FREE_AVAILABLE also needs RATEB_ZHIPU_FREE_ENTITLEMENT=1 after create-verified $0 proof. Key presence alone is not free quota and does not open customer create.'],
+        ['id' => 'free_chain', 'label' => 'Free online chain (Zhipu→Agnes→MH→fal→Runware→Replicate)', 'configured' => admin_secret_present((string) ($cfg['zhipu_present'] ?? '')) || admin_secret_present((string) ($cfg['agnes_present'] ?? '')) || admin_secret_present((string) ($cfg['replicate_present'] ?? '')) || admin_secret_present((string) ($cfg['runware_video_present'] ?? '')), 'selected' => in_array((string) ($cfg['video_provider'] ?? ''), ['free', 'free_chain'], true) || (string) ($cfg['video_free_only'] ?? '') === '1', 'note' => 'FREE_AVAILABLE requires key + verified free entitlement flag. Key presence alone is not free quota.'],
     ];
     return $rows;
 }
@@ -519,6 +520,7 @@ function admin_provider_snapshot(): array
         'runway_present' => $flag((string) rateb_video_env('RUNWAY_API_KEY')),
         'wan_url_present' => $flag((string) rateb_video_env('RATEB_PRIVATE_VIDEO_URL')),
         'wan_token_present' => $flag((string) rateb_video_env('RATEB_PRIVATE_VIDEO_TOKEN')),
+        'zhipu_present' => $flag((string) (rateb_video_env('ZHIPU_API_KEY') ?: rateb_video_env('BIGMODEL_API_KEY'))),
         'agnes_present' => $flag((string) rateb_video_env('AGNES_API_KEY')),
         'replicate_present' => $flag((string) (rateb_video_env('REPLICATE_API_TOKEN') ?: rateb_video_env('REPLICATE_API_KEY'))),
         'runware_video_present' => $flag((string) rateb_video_env('RUNWARE_API_KEY')),

@@ -40,7 +40,7 @@ echo '<p class="note"><span class="pill ' . ($commercial ? 'ok' : 'bad') . '">'
 admin_panel_open(admin_t('Video providers', 'مزوّدو الفيديو'));
 admin_table_open();
 echo '<tr><th>' . admin_h(admin_t('Provider', 'المزوّد')) . '</th><th>' . admin_h(admin_t('Role', 'الدور')) . '</th><th>' . admin_h(admin_t('Eligible', 'مؤهل')) . '</th><th>' . admin_h(admin_t('Create blocked', 'إنشاء محظور')) . '</th><th>' . admin_h(admin_t('Quota', 'الحصة')) . '</th><th>' . admin_h(admin_t('Notes', 'ملاحظات')) . '</th></tr>';
-$roles = ['agnes' => 'primary', 'magic_hour' => 'free_backup', 'fal' => 'paid_backup', 'runware' => 'paid_backup', 'replicate' => 'backup'];
+$roles = ['zhipu' => 'primary_candidate', 'agnes' => 'primary', 'magic_hour' => 'free_backup', 'fal' => 'paid_backup', 'runware' => 'paid_backup', 'replicate' => 'backup'];
 foreach (($dash['video']['snapshot']['providers'] ?? []) as $row) {
     $name = (string) ($row['provider'] ?? '');
     echo '<tr><td>' . admin_h($name) . '</td><td>' . admin_h($roles[$name] ?? '') . '</td>';
