@@ -1368,6 +1368,10 @@
         }
         if (!payload.ok) throw new Error(payload.error || dict[language].image_failed);
         if (loader) loader.hidden = true;
+        if (status) {
+          status.className = 'notice stage-status';
+          status.textContent = '';
+        }
         showGeneratedImage(imageForm, payload.media_id, payload.provider || imageProvider, payload.model || '');
         imageForm.removeAttribute('data-running');
         if (button) {

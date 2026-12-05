@@ -24,7 +24,8 @@ if ($expected === '' || !hash_equals($expected, $csrf)) {
     exit;
 }
 
-set_time_limit(60);
+// Cloudflare/Flux + Horde caption can exceed 60s end-to-end.
+set_time_limit(120);
 $campaign = media_owned_campaign((int) ($_POST['campaign_id'] ?? 0));
 $now = time();
 $userId = (int) $_SESSION['user_id'];
