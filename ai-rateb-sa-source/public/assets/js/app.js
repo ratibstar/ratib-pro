@@ -1702,21 +1702,100 @@
           var voices = payload.voices || [];
           library._voices = voices;
           library._approvedVoices = payload.approved_voices || {};
-          var defaultVoiceId = payload.default_voice || 'hamsa_ksa_seraj';
+          var campaignId = String(library.getAttribute('data-campaign-id') || (library.querySelector('[name="campaign_id"]') || {}).value || '');
+          var prefKey = campaignId ? ('rateb-voice-pref:' + campaignId) : '';
           var normalizeGender = function (value) {
             var g = String(value || '').toLowerCase();
             if (g === 'm' || g === 'male') return 'male';
             if (g === 'f' || g === 'female') return 'female';
             return '';
           };
-          var selectedGender = function () {
-            var checked = library.querySelector('[data-voice-gender]:checked');
-            return normalizeGender(checked ? checked.value : 'male') || 'male';
-          };
           var approvedIdForGender = function (gender) {
             var row = (library._approvedVoices || {})[gender];
-            return row && row.id ? String(row.id) : (gender === 'female' ? 'hamsa_ksa_nouf' : 'hamsa_ksa_seraj');
+            return row && row.id ? String(row.id) : (gender === 'female' ? 'hamsa_ksa_hiba' : 'hamsa_ksa_fahd');
           };
+          var readStoredPref = function () {
+            var gender = normalizeGender(library.getAttribute('data-saved-gender') || '');
+            var voiceId = String(library.getAttribute('data-saved-voice') || '').trim();
+            if (prefKey) {
+              try {
+                var raw = localStorage.getItem(prefKey);
+                if (raw) {
+                  var parsed = JSON.parse(raw);
+                  if (parsed && typeof parsed === 'object') {
+                    var localGender = normalizeGender(parsed.gender || '');
+                    var localVoice = String(parsed.voice_id || parsed.voiceId || '').trim();
+                    if (localGender) gender = localGender;
+                    if (localVoice) voiceId = localVoice;
+                  }
+                }
+              } catch (err) {}
+            }
+            if (!gender && voiceId) {
+              if (/nouf|hiba/i.test(voiceId)) gender = 'female';
+              else if (/seraj|fahd/i.test(voiceId)) gender = 'male';
+            }
+            if (gender === 'female' && (!voiceId || /seraj|fahd/i.test(voiceId))) voiceId = approvedIdForGender('female');
+            if (gender === 'male' && (!voiceId || /nouf|hiba/i.test(voiceId))) voiceId = approvedIdForGender('male');
+            return { gender: gender, voice_id: voiceId };
+          };
+          var applyGenderRadios = function (gender) {
+            var g = normalizeGender(gender);
+            if (!g) return;
+            genderInputs.forEach(function (input) {
+              input.checked = normalizeGender(input.value) === g;
+            });
+          };
+          var persistVoicePref = function (gender, voiceId) {
+            var g = normalizeGender(gender) || selectedGender();
+            var id = String(voiceId || '').trim();
+            if (!id) id = approvedIdForGender(g);
+            if (g === 'female' && /seraj|fahd/i.test(id)) id = approvedIdForGender('female');
+            if (g === 'male' && /nouf|hiba/i.test(id)) id = approvedIdForGender('male');
+            library.setAttribute('data-saved-gender', g);
+            library.setAttribute('data-saved-voice', id);
+            if (prefKey) {
+              try {
+                localStorage.setItem(prefKey, JSON.stringify({ gender: g, voice_id: id }));
+              } catch (err) {}
+            }
+            if (!campaignId) return;
+            var csrf = library.getAttribute('data-csrf') || ((library.querySelector('[name="csrf"]') || {}).value || '');
+            if (!csrf) return;
+            var body = new FormData();
+            body.append('csrf', csrf);
+            body.append('campaign_id', campaignId);
+            body.append('gender', g);
+            body.append('voice_id', id);
+            fetch('/app/campaign/voice-pref.php', { method: 'POST', body: body, credentials: 'same-origin' }).catch(function () {});
+          };
+          var selectedGender = function () {
+            var checked = library.querySelector('[data-voice-gender]:checked');
+            var fromRadio = normalizeGender(checked ? checked.value : '');
+            if (fromRadio) return fromRadio;
+            var stored = readStoredPref();
+            if (stored.gender) return stored.gender;
+            return 'male';
+          };
+          var preferredVoiceForGender = function (gender) {
+            var g = normalizeGender(gender) || 'male';
+            var approved = approvedIdForGender(g);
+            var stored = readStoredPref();
+            if (stored.gender === g && stored.voice_id) {
+              var match = voices.find(function (voice) {
+                return voice.id === stored.voice_id && normalizeGender(voice.gender) === g;
+              });
+              if (match) return stored.voice_id;
+              if (stored.voice_id === approved) return approved;
+            }
+            return approved;
+          };
+          var defaultVoiceId = preferredVoiceForGender(selectedGender());
+          var initialPref = readStoredPref();
+          if (initialPref.gender) {
+            applyGenderRadios(initialPref.gender);
+            defaultVoiceId = preferredVoiceForGender(initialPref.gender);
+          }
           var countryNames = { SD: 'السودان', JO: 'الأردن', PS: 'فلسطين', TN: 'تونس', IQ: 'العراق', OM: 'عُمان', SA: 'السعودية', EG: 'مصر', YE: 'اليمن', SY: 'سوريا', KW: 'الكويت', BH: 'البحرين', QA: 'قطر', AE: 'الإمارات', LB: 'لبنان', LY: 'ليبيا', MA: 'المغرب', DZ: 'الجزائر', MSA: 'العربية الفصحى' };
           var dialectNames = { Darfur: 'دارفور', Mafraq: 'المفرق', Tunisian: 'تونسية', Tunis: 'تونس', Hebron: 'الخليل', Mosul: 'الموصل', Muscat: 'مسقط', Yemeni: 'يمنية', Gaza: 'غزة', Najdi: 'نجدية', Cairo: 'القاهرة', Maan: 'معان', Hijazi: 'حجازية', Kuwaiti: 'كويتية', 'Modern Standard Arabic': 'فصحى', Saudi: 'سعودية', Tihami: 'تهامية', Idlib: 'إدلب', Bahraini: 'بحرينية', Karak: 'الكرك', Irbid: 'إربد', Galilee: 'الجليل', Sudanese: 'سودانية', Qatari: 'قطرية', Emirati: 'إماراتية', Khartoum: 'الخرطوم', Syrian: 'سورية', Sanaa: 'صنعاء', 'Central Sudan': 'وسط السودان', Taiz: 'تعز', Aleppo: 'حلب', 'Port Said': 'بورسعيد', Amman: 'عمّان', Palestinian: 'فلسطينية', 'Northern Syria': 'شمال سوريا', Jordanian: 'أردنية', 'Southern Tunisia': 'جنوب تونس', 'Southern Lebanon': 'جنوب لبنان', Nablus: 'نابلس', Quneitra: 'القنيطرة', Moroccan: 'مغربية', Iraqi: 'عراقية', Zarqa: 'الزرقاء', 'Northern Jordan': 'شمال الأردن', Omani: 'عُمانية', 'Eastern Saudi Arabia': 'الشرقية', 'Northern Yemen': 'شمال اليمن', Suwayda: 'السويداء', Homs: 'حمص', Hauran: 'حوران', Tripoli: 'طرابلس', Jazira: 'الجزيرة', Balqa: 'البلقاء', Aden: 'عدن', Asiri: 'عسيرية', Baghdad: 'بغداد', Ajloun: 'عجلون', 'Inland Oman': 'داخلية عُمان', Libyan: 'ليبية', Beheira: 'البحيرة', Qassim: 'القصيم', Misrata: 'مصراتة', Fayoum: 'الفيوم', Beirut: 'بيروت', Egyptian: 'مصرية', Najran: 'نجران', Hail: 'حائل', Ghor: 'الغور', 'Abu Dhabi': 'أبوظبي', Sharjah: 'الشارقة', 'Southern Saudi Arabia': 'جنوب السعودية', Jawf: 'الجوف', 'Al Ain': 'العين', Yafai: 'يافع', Barqa: 'برقة', Socotra: 'سقطرى', 'Northern Palestine': 'شمال فلسطين', 'West Bank': 'الضفة', Casablanca: 'الدار البيضاء', Kairouan: 'القيروان', Sfax: 'صفاقس', 'Coastal Tunisia': 'الساحل التونسي', Oran: 'وهران', 'Saharan Algeria': 'صحراء الجزائر', Algerian: 'جزائرية', Algiers: 'الجزائر العاصمة', 'Inland Tunisia': 'داخلية تونس', 'Northern Morocco': 'شمال المغرب', 'Southern Palestine': 'جنوب فلسطين', Rabat: 'الرباط', Dubai: 'دبي', 'Central Palestine': 'وسط فلسطين', Alexandria: 'الإسكندرية', Manama: 'المنامة' };
           var codeCountry = { sa: 'SA', saudi: 'SA', eg: 'EG', ae: 'AE', lb: 'LB', bh: 'BH', jo: 'JO', pal: 'PS', ps: 'PS', iq: 'IQ', sy: 'SY', tn: 'TN', ye: 'YE', dz: 'DZ', kw: 'KW', ly: 'LY', ma: 'MA', om: 'OM', sd: 'SD', qa: 'QA', msa: 'MSA' };
@@ -1771,26 +1850,42 @@
           var draw = function () {
             var q = (searchInput.value || '').trim().toLowerCase();
             var gender = selectedGender();
-            var preferredId = approvedIdForGender(gender);
+            var preferredId = preferredVoiceForGender(gender);
+            defaultVoiceId = preferredId;
             picks.textContent = '';
             if (!countrySelect.value || !dialectSelect.value) {
               if (note) note.textContent = language === 'ar' ? 'اختر الجنس، ثم الدولة واللهجة.' : 'Choose gender, then country and dialect.';
               return;
             }
-            if (note) note.textContent = '';
+            // Strict gender match: unknown/empty gender never appears for the opposite sex.
             var matched = voices.filter(function (voice) {
               if (voice._country !== countrySelect.value || voice._dialect !== dialectSelect.value) return false;
-              var vg = normalizeGender(voice.gender);
-              if (vg && vg !== gender) return false;
+              if (normalizeGender(voice.gender) !== gender) return false;
               if (q && String(voice.name || '').toLowerCase().indexOf(q) === -1) return false;
               return true;
             });
-            // Prefer approved Hamsa advertising voice for the selected gender at the top.
+            // Always surface the approved Hamsa voice for this gender when browsing Saudi dialects.
+            var preferredVoice = voices.find(function (voice) { return voice.id === preferredId; });
+            if (!preferredVoice) {
+              preferredVoice = voices.find(function (voice) { return voice.id === approvedIdForGender(gender); });
+              if (preferredVoice) preferredId = preferredVoice.id;
+            }
+            if (preferredVoice && !matched.some(function (voice) { return voice.id === preferredId; })) {
+              if (!q || String(preferredVoice.name || '').toLowerCase().indexOf(q) !== -1) {
+                matched.unshift(preferredVoice);
+              }
+            }
+            // Prefer saved/approved Hamsa advertising voice for the selected gender at the top.
             matched.sort(function (a, b) {
               var aScore = a.id === preferredId ? 0 : (String(a.provider || '') === 'hamsa' ? 1 : 2);
               var bScore = b.id === preferredId ? 0 : (String(b.provider || '') === 'hamsa' ? 1 : 2);
               return aScore - bScore;
             });
+            if (note) {
+              note.textContent = language === 'ar'
+                ? ('المعتمد لهذا الجنس: ' + (preferredVoice && preferredVoice.name ? preferredVoice.name : preferredId))
+                : ('Approved for this gender: ' + (preferredVoice && preferredVoice.name ? preferredVoice.name : preferredId));
+            }
             if (!matched.length) {
               if (note) note.textContent = language === 'ar'
                 ? 'لا يوجد صوت بهذا الجنس في هذه اللهجة. لن نبدّل إلى الجنس الآخر تلقائياً.'
@@ -1815,13 +1910,21 @@
               label.appendChild(input);
               label.appendChild(name);
               picks.appendChild(label);
+              if (library.getAttribute('data-voice-choose') === '1') {
+                input.addEventListener('change', function () {
+                  if (!input.checked) return;
+                  if (normalizeGender(voice.gender) !== selectedGender()) return;
+                  persistVoicePref(selectedGender(), voice.id);
+                });
+              }
             });
             var chosen = picks.querySelector('input:checked');
             var preferred = picks.querySelector('input[value="' + preferredId + '"]');
             var firstVoice = picks.querySelector('input[name="voice"]');
             if (!chosen && preferred) preferred.checked = true;
             else if (!chosen && firstVoice) firstVoice.checked = true;
-            var selected = matched.find(function (v) { return v.id === ((picks.querySelector('input:checked') || {}).value); });
+            var selectedInput = picks.querySelector('input:checked');
+            var selected = matched.find(function (v) { return v.id === ((selectedInput || {}).value); });
             if (selected && selected.status === 'setup' && note) {
               note.textContent = language === 'ar'
                 ? (String(selected.provider || '') === 'hamsa'
@@ -1836,10 +1939,17 @@
           dialectSelect.addEventListener('change', draw);
           searchInput.addEventListener('input', draw);
           genderInputs.forEach(function (input) {
-            input.addEventListener('change', function () {
-              defaultVoiceId = approvedIdForGender(selectedGender());
-              draw();
-            });
+            var refreshGender = function () {
+              // Defer so the radio's checked state is committed before we read it.
+              setTimeout(function () {
+                var g = selectedGender();
+                defaultVoiceId = preferredVoiceForGender(g);
+                persistVoicePref(g, defaultVoiceId);
+                draw();
+              }, 0);
+            };
+            input.addEventListener('change', refreshGender);
+            input.addEventListener('click', refreshGender);
           });
           if (countries.SA) {
             countrySelect.value = 'SA';
@@ -1852,8 +1962,28 @@
               dialectSelect.selectedIndex = 1;
             }
           }
-          defaultVoiceId = approvedIdForGender(selectedGender());
+          var bootPref = readStoredPref();
+          if (bootPref.gender) applyGenderRadios(bootPref.gender);
+          defaultVoiceId = preferredVoiceForGender(selectedGender());
           draw();
+          // Prefer saved campaign preference over browser form restore / HTML male default.
+          // Only force-restore from storage on boot/pageshow — never fight an in-progress user click.
+          var bootSynced = false;
+          var syncGenderDraw = function (force) {
+            var stored = readStoredPref();
+            if (force || !bootSynced) {
+              if (stored.gender) applyGenderRadios(stored.gender);
+              bootSynced = true;
+            }
+            defaultVoiceId = preferredVoiceForGender(selectedGender());
+            draw();
+          };
+          setTimeout(function () { syncGenderDraw(true); }, 0);
+          setTimeout(function () { syncGenderDraw(true); }, 120);
+          window.addEventListener('pageshow', function () {
+            bootSynced = false;
+            syncGenderDraw(true);
+          });
         });
       }).catch(function () {
         libraries.forEach(function (library) {

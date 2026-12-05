@@ -50,24 +50,47 @@ function rateb_voice_env(string $name): string
         'SAWTAK_API_KEY' => 'sawtak_api_key',
         'NAMAA_INFERENCE_URL' => 'namaa_inference_url',
         'NAMAA_INFERENCE_SECRET' => 'namaa_inference_secret',
+        'HAMSA_API_KEY' => 'hamsa_api_key',
     ];
     $localKey = $map[$name] ?? '';
     if ($localKey !== '' && isset($local[$localKey])) {
         return trim((string) $local[$localKey]);
     }
+    // FPM/web: secrets may only be loaded via auto_prepend; try once if still empty.
+    if ($value === '' && PHP_SAPI !== 'cli') {
+        $secrets = '/home/admin/.secrets/rateb-ai-env.php';
+        if (is_readable($secrets)) {
+            require_once $secrets;
+            $value = trim((string) getenv($name));
+            if ($value !== '') {
+                return $value;
+            }
+        }
+    }
     return '';
 }
 
-/** Default auto voice when NAMAA target host is unavailable. */
-function rateb_voice_auto_default_id(): string
+/** Default auto voice: approved Hamsa gender pair when configured. */
+function rateb_voice_auto_default_id(?string $gender = null): string
 {
+    $gender = $gender !== null ? strtolower(trim($gender)) : '';
+    if (function_exists('rateb_hamsa_configured') && rateb_hamsa_configured()) {
+        if ($gender === 'female') {
+            return 'hamsa_ksa_hiba';
+        }
+        // Male or unspecified → approved male advertising voice.
+        return 'hamsa_ksa_fahd';
+    }
+    if ($gender === 'female' && function_exists('rateb_easyvoice_configured') && rateb_easyvoice_configured()) {
+        return 'ar_f1';
+    }
     if (function_exists('rateb_namaa_configured') && rateb_namaa_configured()) {
         return 'namaa_saudi_m1';
     }
     if (function_exists('rateb_easyvoice_configured') && rateb_easyvoice_configured()) {
         return 'ar_m1';
     }
-    return 'namaa_saudi_m1';
+    return 'hamsa_ksa_fahd';
 }
 
 /** Canonical Saudi Najdi Sawtak voice for explicit auto-failover (never silent). */

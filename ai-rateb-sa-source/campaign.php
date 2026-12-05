@@ -806,17 +806,17 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
       }
       $savedVoiceId = preg_replace('/[^a-zA-Z0-9_\-.]/', '', (string) ($brief['voice_id'] ?? '')) ?? '';
       if ($savedVoiceGender === '' && $savedVoiceId !== '') {
-          if (stripos($savedVoiceId, 'nouf') !== false) {
+          if (stripos($savedVoiceId, 'nouf') !== false || stripos($savedVoiceId, 'hiba') !== false) {
               $savedVoiceGender = 'female';
-          } elseif (stripos($savedVoiceId, 'seraj') !== false) {
+          } elseif (stripos($savedVoiceId, 'seraj') !== false || stripos($savedVoiceId, 'fahd') !== false) {
               $savedVoiceGender = 'male';
           }
       }
-      if ($savedVoiceGender === 'female' && ($savedVoiceId === '' || stripos($savedVoiceId, 'seraj') !== false)) {
-          $savedVoiceId = 'hamsa_ksa_nouf';
+      if ($savedVoiceGender === 'female' && ($savedVoiceId === '' || stripos($savedVoiceId, 'seraj') !== false || stripos($savedVoiceId, 'fahd') !== false)) {
+          $savedVoiceId = 'hamsa_ksa_hiba';
       }
-      if ($savedVoiceGender === 'male' && ($savedVoiceId === '' || stripos($savedVoiceId, 'nouf') !== false)) {
-          $savedVoiceId = 'hamsa_ksa_seraj';
+      if ($savedVoiceGender === 'male' && ($savedVoiceId === '' || stripos($savedVoiceId, 'nouf') !== false || stripos($savedVoiceId, 'hiba') !== false)) {
+          $savedVoiceId = 'hamsa_ksa_fahd';
       }
       $femaleVoiceChecked = $savedVoiceGender === 'female';
       $maleVoiceChecked = $savedVoiceGender !== 'female';
@@ -838,7 +838,7 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
           <select data-voice-country><option value=""><?= $arabic ? 'اختر الدولة' : 'Choose a country' ?></option></select>
           <select data-voice-dialect disabled><option value=""><?= $arabic ? 'اختر اللهجة' : 'Choose a dialect' ?></option></select>
         </div>
-        <p class="muted" data-voice-note><?= $arabic ? 'اختر الجنس أولاً، ثم الصوت المعتمد (نوف / سراج).' : 'Choose gender first, then the approved voice (Nouf / Seraj).' ?></p>
+        <p class="muted" data-voice-note><?= $arabic ? 'اختر الجنس أولاً، ثم الصوت المعتمد (هبة / فهد).' : 'Choose gender first, then the approved voice (Hiba / Fahd).' ?></p>
         <div class="voice-picks" data-voice-picks></div>
         <label class="goal-pick">
           <span><?= $arabic ? 'نبرة الصوت' : 'Voice tone' ?></span>
@@ -848,7 +848,7 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
             <option value="soft"><?= $arabic ? 'هادئ ولطيف' : 'Soft' ?></option>
           </select>
         </label>
-        <p class="muted"><?= $arabic ? '١) اختر ذكر أو أنثى. ٢) الصوت المعتمد للإعلان السعودي: نوف (أنثى) أو سراج (ذكر) عبر همسة. لن يُستبدل بجنس آخر تلقائياً.' : '1) Choose Male or Female. 2) Approved Saudi ad voices: Nouf (female) or Seraj (male) via Hamsa. The opposite gender is never substituted automatically.' ?></p>
+        <p class="muted"><?= $arabic ? '١) اختر ذكر أو أنثى. ٢) الصوت المعتمد للإعلان السعودي: هبة (أنثى) أو فهد (ذكر) عبر همسة. لن يُستبدل بجنس آخر تلقائياً.' : '1) Choose Male or Female. 2) Approved Saudi ad voices: Hiba (female) or Fahd (male) via Hamsa. The opposite gender is never substituted automatically.' ?></p>
         <?php if ($voiceEnglishBlocked): ?>
           <p class="notice is-error"><?= e(rateb_ui_error('voice_english')) ?></p>
         <?php endif; ?>
@@ -1102,6 +1102,6 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
   </form>
   <div id="demo-stage"></div>
 </dialog>
-<script src="/public/assets/js/app.js?v=flow4-8"></script>
+<script src="/public/assets/js/app.js?v=flow4-9"></script>
 </body>
 </html>
