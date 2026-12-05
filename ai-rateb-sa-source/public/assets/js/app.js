@@ -2088,10 +2088,24 @@
       showVideoStatus(language === 'ar' ? 'جارٍ بدء التوليد… لن يُخصم رصيد إن فشل الإرسال.' : 'Starting generation… no credits charged if dispatch fails.', false);
       setVideoBusy(true, language === 'ar' ? 'جاري تجهيز الفيديو…' : 'Preparing your video…');
       fetch(videoGenerate.action, { method: 'POST', body: new FormData(videoGenerate), credentials: 'same-origin' })
-        .then(function (response) { return response.json(); })
-        .then(function (payload) {
-          if (!payload || !payload.ok) {
-            showVideoStatus((payload && payload.error) || (language === 'ar' ? 'تعذر إنشاء الفيديو.' : 'The video could not be generated.'), true);
+        .then(function (response) {
+          return response.text().then(function (text) {
+            var payload = null;
+            try { payload = text ? JSON.parse(text) : null; } catch (e) { payload = null; }
+            return { http: response.status, okHttp: response.ok, payload: payload, text: text };
+          });
+        })
+        .then(function (pack) {
+          var payload = pack.payload;
+          if (!payload) {
+            showVideoStatus(language === 'ar' ? 'تعذر إنشاء الفيديو. حدّث الصفحة ثم حاول مرة أخرى.' : 'Could not create the video. Refresh and try again.', true);
+            setVideoBusy(false, language === 'ar' ? 'إنشاء الفيديو' : 'Create video');
+            // A long local render may have finished server-side even if the browser cut the response.
+            window.setTimeout(function () { location.reload(); }, 1200);
+            return;
+          }
+          if (!payload.ok) {
+            showVideoStatus(payload.error || (language === 'ar' ? 'تعذر إنشاء الفيديو.' : 'The video could not be generated.'), true);
             setVideoBusy(false, language === 'ar' ? 'إنشاء الفيديو' : 'Create video');
             return;
           }
@@ -2108,8 +2122,9 @@
           setVideoBusy(false, language === 'ar' ? 'إنشاء الفيديو' : 'Create video');
         })
         .catch(function () {
-          showVideoStatus(language === 'ar' ? 'تعذر إنشاء الفيديو.' : 'The video could not be generated.', true);
+          showVideoStatus(language === 'ar' ? 'تعذر إنشاء الفيديو. حدّث الصفحة — قد يكون الفيديو اكتمل.' : 'Could not create the video. Refresh — it may already be ready.', true);
           setVideoBusy(false, language === 'ar' ? 'إنشاء الفيديو' : 'Create video');
+          window.setTimeout(function () { location.reload(); }, 1200);
         });
     });
     if (videoGenerate.getAttribute('data-running') === '1') {

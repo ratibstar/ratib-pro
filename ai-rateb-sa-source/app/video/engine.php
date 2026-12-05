@@ -505,6 +505,22 @@ function rateb_video_start(PDO $pdo, array $campaign, array $strategyRow, array 
         return ['ok' => false, 'code' => 'missing_image', 'job_id' => 0, 'status' => 'failed'];
     }
     $active = rateb_video_latest_job($pdo, (int) $campaign['id'], (int) $campaign['user_id']);
+    // Resume a stuck local free render left as queued after a short web timeout.
+    if ($active
+        && (string) ($active['provider'] ?? '') === 'local'
+        && (string) ($active['status'] ?? '') === 'queued'
+        && rateb_video_free_only_mode()) {
+        $started = hrtime(true);
+        $active = rateb_video_advance($pdo, $active, $campaign);
+        $status = (string) ($active['status'] ?? 'failed');
+        return [
+            'ok' => $status === 'completed',
+            'code' => $status === 'completed' ? '' : (string) ($active['error_code'] ?? 'provider'),
+            'job_id' => (int) ($active['id'] ?? 0),
+            'status' => $status === '' ? 'failed' : $status,
+            'dispatch_ms' => (int) ((hrtime(true) - $started) / 1_000_000),
+        ];
+    }
     // Duplicate guard: only block when a provider task is already running.
     // Legacy soft-queue rows (queued/provider_busy, no task) do not block a new click.
     if ($active && rateb_video_job_is_active_generation($active)) {
@@ -586,10 +602,12 @@ function rateb_video_start(PDO $pdo, array $campaign, array $strategyRow, array 
         ];
     }
 
-    $insert = $pdo->prepare('INSERT INTO video_jobs (campaign_id, user_id, status, provider, storyboard, usage_id, watermark, approval_status) VALUES (?, ?, \'queued\', ?, ?, ?, ?, \'draft\')');
+    $initialStatus = ($providerName === 'local' && rateb_video_free_only_mode()) ? 'processing' : 'queued';
+    $insert = $pdo->prepare('INSERT INTO video_jobs (campaign_id, user_id, status, provider, storyboard, usage_id, watermark, approval_status) VALUES (?, ?, ?, ?, ?, ?, ?, \'draft\')');
     $insert->execute([
         (int) $campaign['id'],
         (int) $campaign['user_id'],
+        $initialStatus,
         $providerName,
         json_encode($scenes, JSON_UNESCAPED_UNICODE),
         (int) $gate['id'],
@@ -598,6 +616,7 @@ function rateb_video_start(PDO $pdo, array $campaign, array $strategyRow, array 
     $jobId = (int) $pdo->lastInsertId();
     // Instant local path: finish in this request so the customer never waits on a queue.
     if ($providerName === 'local' && rateb_video_free_only_mode()) {
+        @set_time_limit(180);
         $job = $pdo->prepare('SELECT * FROM video_jobs WHERE id = ? AND user_id = ?');
         $job->execute([$jobId, (int) $campaign['user_id']]);
         $row = $job->fetch(PDO::FETCH_ASSOC);
@@ -614,7 +633,7 @@ function rateb_video_start(PDO $pdo, array $campaign, array $strategyRow, array 
             ];
         }
     }
-    return ['ok' => true, 'code' => '', 'job_id' => $jobId, 'status' => 'queued'];
+    return ['ok' => true, 'code' => '', 'job_id' => $jobId, 'status' => $initialStatus];
 }
 
 /**

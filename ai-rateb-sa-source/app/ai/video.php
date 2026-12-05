@@ -14,6 +14,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 }
 check_csrf();
 session_write_close();
+@set_time_limit(180);
 
 $campaign = media_owned_campaign((int) ($_POST['campaign_id'] ?? 0));
 $arabic = ui_language() === 'ar';

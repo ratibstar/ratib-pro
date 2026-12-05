@@ -44,8 +44,15 @@ $status = (string) ($job['status'] ?? '');
 $lockedUntil = (string) ($job['locked_until'] ?? '');
 $due = $lockedUntil === '' || (strtotime($lockedUntil) !== false && strtotime($lockedUntil) <= time());
 
-// Poll active provider tasks only (task already accepted). Never soft-queue new creates here.
-if (rateb_video_job_is_active_generation($job) && $due) {
+// Poll active provider tasks, and resume stuck free local renders left as queued.
+$shouldAdvance = (rateb_video_job_is_active_generation($job) && $due)
+    || (
+        (string) ($job['provider'] ?? '') === 'local'
+        && in_array((string) ($job['status'] ?? ''), ['queued', 'processing'], true)
+        && (int) ($job['output_media_id'] ?? 0) < 1
+    );
+if ($shouldAdvance) {
+    @set_time_limit(180);
     $job = rateb_video_advance($pdo, $job, $campaign);
     $status = (string) ($job['status'] ?? $status);
 }
@@ -64,17 +71,25 @@ $errorCode = (string) ($job['error_code'] ?? '');
 $processingMessage = '';
 if ($status === 'processing') {
     if ($arabic) {
-        $wait = $elapsedMin < 1
-            ? 'بدأنا التوليد الآن — عادةً دقيقة إلى ثلاث دقائق.'
-            : ('مرّت حوالي ' . $elapsedMin . ' د · غالباً يكتمل خلال دقائق قليلة.');
-        $processingMessage = 'فيديوك قيد التجهيز الآن. ' . $wait
-            . ' الصفحة تتحدّث تلقائياً، ويمكنك مغادرة الصفحة والعودة لاحقاً. لم يُخصم رصيد إضافي لهذا الانتظار.';
+        if ($elapsedMin < 1) {
+            $wait = 'بدأ التوليد عند المزوّد المجاني الآن.';
+        } elseif ($elapsedMin < 4) {
+            $wait = 'مرّت حوالي ' . $elapsedMin . ' د — المزوّد ما زال يرسم المقطع (فيديو ١٠ ثوانٍ قد يحتاج ٥–١٠ دقائق).';
+        } else {
+            $wait = 'مرّت حوالي ' . $elapsedMin . ' د والمزوّد ما زال يعمل على ملفّك فعلياً (مو عالق عندنا). الفيديو المجاني أحياناً يتأخر حتى ١٠ دقائق.';
+        }
+        $processingMessage = $wait
+            . ' الصفحة تتحدّث وحدها عند الجاهزية، وتقدر تترك الصفحة وترجع. ما فيه خصم إضافي أثناء الانتظار.';
     } else {
-        $wait = $elapsedMin < 1
-            ? 'Generation just started — usually 1–3 minutes.'
-            : ('About ' . $elapsedMin . ' min in · most clips finish within a few minutes.');
-        $processingMessage = 'Your video is being prepared now. ' . $wait
-            . ' This page updates automatically, and you can leave and come back later. No extra credits are charged while you wait.';
+        if ($elapsedMin < 1) {
+            $wait = 'The free provider just started rendering.';
+        } elseif ($elapsedMin < 4) {
+            $wait = 'About ' . $elapsedMin . ' min in — the provider is still rendering (a 10s clip can take 5–10 minutes).';
+        } else {
+            $wait = 'About ' . $elapsedMin . ' min in and the provider is still actively rendering your file (not stuck on our side). Free video can take up to ~10 minutes.';
+        }
+        $processingMessage = $wait
+            . ' This page refreshes when it is ready, and you can leave and come back. No extra credits are charged while you wait.';
     }
 } elseif ($status === 'queued') {
     $processingMessage = $arabic
