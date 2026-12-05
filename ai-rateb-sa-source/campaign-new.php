@@ -183,6 +183,7 @@ if ($userId > 0 && $_SERVER['REQUEST_METHOD'] === 'POST') {
             header('Location: /campaign.php?id=' . $campaignId);
             exit;
         } catch (Throwable $error) {
+            error_log('rateb_idea_commit failed user=' . $userId . ' code=' . $error->getMessage());
             $draft['error'] = 'save_failed';
             $_SESSION['campaign_draft'] = $draft;
             header('Location: /campaign-new.php?view=confirm');
@@ -197,6 +198,26 @@ $view = (string) ($_GET['view'] ?? 'idea');
 $answered = is_array($draft['answered'] ?? null) ? $draft['answered'] : [];
 $extractPreview = is_array($draft['extract'] ?? null) ? $draft['extract'] : [];
 $gap = rateb_next_gap($extractPreview, $answered);
+// After a prior save_failed (e.g. temporary video capacity gate), retry commit on
+// confirm GET so a refresh recovers without forcing another button click.
+if (
+    $userId > 0
+    && $view === 'confirm'
+    && $gap === null
+    && !empty($draft['ready'])
+    && (string) ($draft['error'] ?? '') === 'save_failed'
+    && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET'
+) {
+    try {
+        $campaignId = rateb_idea_commit($userId, $draft);
+        header('Location: /campaign.php?id=' . $campaignId);
+        exit;
+    } catch (Throwable $error) {
+        error_log('rateb_idea_commit retry failed user=' . $userId . ' code=' . $error->getMessage());
+        $draft['error'] = 'save_failed';
+        $_SESSION['campaign_draft'] = $draft;
+    }
+}
 if ($view === 'confirm' && $gap !== null) {
     $draft['question'] = $gap;
     $view = 'ask';

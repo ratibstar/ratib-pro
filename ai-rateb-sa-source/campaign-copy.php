@@ -11,10 +11,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 }
 check_csrf();
 
-$cap = rateb_campaign_creation_capacity_gate();
-if (empty($cap['ok'])) {
-    rateb_campaign_creation_deny_response(false);
-}
+rateb_campaign_creation_capacity_gate();
 
 $id = (int) ($_POST['campaign_id'] ?? 0);
 $userId = (int) $_SESSION['user_id'];

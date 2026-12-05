@@ -14,6 +14,9 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/registry.php';
 require_once __DIR__ . '/free-quota.php';
+if (!function_exists('rateb_video_env')) {
+    require_once __DIR__ . '/provider.php';
+}
 
 function rateb_video_production_capacity_path(): string
 {

@@ -349,13 +349,11 @@ function rateb_idea_commit(int $userId, array $draft): int
     if ($idea === '' || $product === '') {
         throw new RuntimeException('incomplete');
     }
+    // Video capacity is enforced at produce time, not at campaign create.
     if (!function_exists('rateb_campaign_creation_capacity_gate')) {
         require_once __DIR__ . '/video/campaign-capacity-gate.php';
     }
-    $cap = rateb_campaign_creation_capacity_gate();
-    if (empty($cap['ok'])) {
-        throw new RuntimeException('video_capacity_gate');
-    }
+    rateb_campaign_creation_capacity_gate();
     $files = is_array($draft['files'] ?? null) ? $draft['files'] : [];
     $pdo = db();
     $title = mb_substr($product !== '' ? $product : $idea, 0, 120);
