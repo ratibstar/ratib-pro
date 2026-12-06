@@ -11,6 +11,8 @@ require dirname(__DIR__) . '/app/bootstrap.php';
 require_once dirname(__DIR__) . '/app/plans.php';
 require_once dirname(__DIR__) . '/app/media/library.php';
 require_once dirname(__DIR__) . '/app/video/engine.php';
+require_once dirname(__DIR__) . '/app/campaign/approval-billing.php';
+require_once dirname(__DIR__) . '/app/watermark.php';
 
 $pdo = db();
 $renderLock = fopen(dirname(__DIR__) . '/storage/video-render.lock', 'c');
@@ -71,5 +73,14 @@ foreach ($jobs as $job) {
         . PHP_EOL;
 }
 echo "render_videos={$count}\n";
+
+try {
+    $previews = rateb_prebuild_av_previews($pdo);
+    if ($previews['built'] > 0 || $previews['failed'] > 0) {
+        echo "previews_built={$previews['built']} previews_failed={$previews['failed']}\n";
+    }
+} catch (Throwable $e) {
+    echo 'previews_error=' . get_class($e) . "\n";
+}
 flock($renderLock, LOCK_UN);
 fclose($renderLock);

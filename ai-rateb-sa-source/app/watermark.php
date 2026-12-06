@@ -109,22 +109,40 @@ function rateb_find_ffmpeg_binary(): string
  *
  * @return array{path:string,mime:string}
  */
+function rateb_preview_av_target(string $sourcePath, string $kind, int $campaignId, int $mediaId): string
+{
+    $extension = $kind === 'video' ? 'mp4' : 'mp3';
+    return dirname($sourcePath) . '/preview-wm/preview-' . $campaignId . '-' . $mediaId . '.' . $extension;
+}
+
+function rateb_preview_av_is_fresh(string $sourcePath, string $kind, int $campaignId, int $mediaId): bool
+{
+    $target = rateb_preview_av_target($sourcePath, $kind, $campaignId, $mediaId);
+    return is_file($target)
+        && filesize($target) > ($kind === 'video' ? 1000 : 256)
+        && filemtime($target) >= filemtime($sourcePath);
+}
+
 function rateb_preview_watermarked_av_file(string $sourcePath, string $kind, int $campaignId, int $mediaId): array
 {
-    if (!is_file($sourcePath) || !function_exists('proc_open')) {
+    if (!is_file($sourcePath) || !in_array($kind, ['video', 'audio'], true)) {
         throw new RuntimeException('preview_unavailable');
     }
-    $cacheDir = dirname($sourcePath) . '/preview-wm';
+    $target = rateb_preview_av_target($sourcePath, $kind, $campaignId, $mediaId);
+    if (rateb_preview_av_is_fresh($sourcePath, $kind, $campaignId, $mediaId)) {
+        return ['path' => $target, 'mime' => $kind === 'video' ? 'video/mp4' : 'audio/mpeg'];
+    }
+    // PHP-FPM disables proc_open on production; previews are pre-rendered by cli/render-videos.php.
+    if (!function_exists('proc_open')) {
+        throw new RuntimeException('preview_unavailable');
+    }
+    $cacheDir = dirname($target);
     if (!is_dir($cacheDir) && !@mkdir($cacheDir, 0700, true) && !is_dir($cacheDir)) {
         throw new RuntimeException('preview_unavailable');
     }
     $ffmpeg = rateb_find_ffmpeg_binary();
 
     if ($kind === 'video') {
-        $target = $cacheDir . '/preview-' . $campaignId . '-' . $mediaId . '.mp4';
-        if (is_file($target) && filesize($target) > 1000 && filemtime($target) >= filemtime($sourcePath)) {
-            return ['path' => $target, 'mime' => 'video/mp4'];
-        }
         // Try burned-in RATEB AI PREVIEW text + preview band at 480p low-bitrate; fall back to visible preview grid bars if drawtext font is absent.
         $vfText = "scale=-2:480,drawbox=x=0:y=(ih*0.42):w=iw:h=52:color=black@0.55:t=fill,drawtext=text='RATEB AI PREVIEW':x=(w-text_w)/2:y=(h*0.42)+14:fontsize=24:fontcolor=white@0.85";
         $vfBars = "scale=-2:480,drawbox=x=0:y=(ih*0.25):w=iw:h=28:color=black@0.50:t=fill,drawbox=x=0:y=(ih*0.50):w=iw:h=36:color=white@0.38:t=fill,drawbox=x=0:y=(ih*0.75):w=iw:h=28:color=black@0.50:t=fill";
@@ -151,10 +169,6 @@ function rateb_preview_watermarked_av_file(string $sourcePath, string $kind, int
     }
 
     if ($kind === 'audio') {
-        $target = $cacheDir . '/preview-' . $campaignId . '-' . $mediaId . '.mp3';
-        if (is_file($target) && filesize($target) > 256 && filemtime($target) >= filemtime($sourcePath)) {
-            return ['path' => $target, 'mime' => 'audio/mpeg'];
-        }
         $tmp = $target . '.tmp.mp3';
         @unlink($tmp);
         // Low-bitrate mono preview mixed with a soft periodic watermark chime every 5 seconds.
@@ -178,4 +192,66 @@ function rateb_preview_watermarked_av_file(string $sourcePath, string $kind, int
     }
 
     throw new RuntimeException('preview_unavailable');
+}
+
+/**
+ * Render missing watermarked AI video/audio previews for campaigns without deliverable access.
+ * CLI only: web requests cannot spawn ffmpeg. A source that fails once is skipped until it changes.
+ *
+ * @return array{built:int,failed:int}
+ */
+function rateb_prebuild_av_previews(PDO $pdo, int $maxAttempts = 10): array
+{
+    $result = ['built' => 0, 'failed' => 0];
+    if (!function_exists('proc_open') || !defined('MEDIA_ROOT')) {
+        return $result;
+    }
+    $root = realpath(MEDIA_ROOT);
+    if ($root === false) {
+        return $result;
+    }
+    $rows = $pdo->query(
+        "SELECT m.id, m.campaign_id, m.kind, m.stored_name, c.status, c.approval_status, c.financial_status
+         FROM campaign_media m
+         JOIN campaigns c ON c.id = m.campaign_id
+         WHERE m.source = 'ai' AND m.kind IN ('video', 'audio')
+         ORDER BY m.id DESC
+         LIMIT 500"
+    )->fetchAll(PDO::FETCH_ASSOC);
+
+    foreach ($rows as $row) {
+        if ($result['built'] + $result['failed'] >= $maxAttempts) {
+            break;
+        }
+        if (rateb_campaign_has_deliverable_access($row)) {
+            continue;
+        }
+        $name = (string) $row['stored_name'];
+        if (preg_match('/^[a-f0-9]{32}\.(mp4|webm|mp3|wav|ogg|m4a)$/', $name) !== 1) {
+            continue;
+        }
+        $source = realpath($root . '/' . (int) $row['campaign_id'] . '/' . $name);
+        if ($source === false || !str_starts_with($source, $root . DIRECTORY_SEPARATOR)) {
+            continue;
+        }
+        $kind = (string) $row['kind'];
+        $campaignId = (int) $row['campaign_id'];
+        $mediaId = (int) $row['id'];
+        if (rateb_preview_av_is_fresh($source, $kind, $campaignId, $mediaId)) {
+            continue;
+        }
+        $failedMarker = rateb_preview_av_target($source, $kind, $campaignId, $mediaId) . '.failed';
+        if (is_file($failedMarker) && filemtime($failedMarker) >= filemtime($source)) {
+            continue;
+        }
+        try {
+            rateb_preview_watermarked_av_file($source, $kind, $campaignId, $mediaId);
+            @unlink($failedMarker);
+            $result['built']++;
+        } catch (Throwable) {
+            @touch($failedMarker);
+            $result['failed']++;
+        }
+    }
+    return $result;
 }
