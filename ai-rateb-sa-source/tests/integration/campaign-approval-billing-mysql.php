@@ -723,6 +723,25 @@ t(rateb_campaign_expire_due_batch($pdo, 72, 500)['expired'] === 0, 'A6.6 running
 t(rateb_campaign_approve_settle($pdo, $old, 1601)['code'] === 'campaign_expired', 'A6.7 an expired campaign can no longer be approved');
 t(ab_campaign_row($pdo, $busy)['status'] !== 'expired' && ab_count($pdo, "SELECT COUNT(*) FROM video_jobs WHERE campaign_id = ? AND status = 'processing'", [$busy]) === 1, 'A6.8 the active video job campaign is untouched');
 
+ab_user($pdo, 1651, 500);
+$legacyPaid = ab_campaign($pdo, 1651);
+$dryCandidate = ab_campaign($pdo, 1651);
+$lateActivity = ab_campaign($pdo, 1651);
+$pdo->exec("UPDATE campaigns SET last_activity_at = NOW() - INTERVAL 100 HOUR WHERE id IN ($legacyPaid, $dryCandidate)");
+$pdo->prepare("INSERT INTO usage_events (user_id, campaign_id, operation, units, status, credits_deducted) VALUES (1651, ?, 'ai_image', 1, 'completed', 10)")->execute([$legacyPaid]);
+$ledgerBefore = ab_total_ledger_rows($pdo);
+$dry = rateb_campaign_expire_due_batch($pdo, 72, 500, true);
+t(($dry['dry_run'] ?? false) === true && in_array($dryCandidate, $dry['would_expire'], true) && $dry['expired'] === 0
+    && ab_campaign_row($pdo, $dryCandidate)['financial_status'] === 'unsettled' && ab_total_ledger_rows($pdo) === $ledgerBefore, 'A6.9 dry run lists the stale campaign and writes nothing');
+t(in_array($legacyPaid, $dry['skipped_legacy_paid'], true) && !in_array($legacyPaid, $dry['would_expire'], true), 'A6.10 a campaign already paid under the legacy model is reported as skipped');
+$batch = rateb_campaign_expire_due_batch($pdo, 72, 500);
+t(in_array($dryCandidate, $batch['campaign_ids'], true) && !in_array($legacyPaid, $batch['campaign_ids'], true)
+    && ab_campaign_row($pdo, $legacyPaid)['financial_status'] === 'unsettled' && ab_balance($pdo, 1651) === 500, 'A6.11 the real batch expires the stale campaign but never the legacy-paid one');
+t(rateb_campaign_cancel_or_expire($pdo, $legacyPaid, 1651, 'expired')['code'] === 'legacy_paid', 'A6.12 the expire path itself refuses a legacy-paid campaign');
+t(rateb_campaign_cancel_or_expire($pdo, $lateActivity, 1651, 'expired', null, 72)['code'] === 'recent_activity'
+    && ab_campaign_row($pdo, $lateActivity)['financial_status'] === 'unsettled', 'A6.13 inactivity is re-checked under the row lock: a recently active campaign is not expired');
+t(rateb_campaign_cancel_or_expire($pdo, $legacyPaid, 1651, 'cancelled')['code'] === 'cancelled', 'A6.14 the customer can still cancel a legacy-paid campaign');
+
 // ------------------------------------------------------------ 7. same attempt ID never doubles an expense
 ab_user($pdo, 1701, 500);
 $cid = ab_campaign($pdo, 1701);

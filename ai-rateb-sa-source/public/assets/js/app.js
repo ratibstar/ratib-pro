@@ -2620,39 +2620,22 @@
     });
   }
 
+  // The header shows the server-side approval quote; only the pre-run video estimate is computed here.
   function ratebRecalcCampaignPoints() {
     var box = document.querySelector('[data-campaign-points-total]');
     if (!box) return;
-    var strategy = Number(box.getAttribute('data-price-strategy') || 5);
-    var image = Number(box.getAttribute('data-price-image') || 10);
     var storyboard = Number(box.getAttribute('data-price-storyboard') || 20);
-    var voiceMin = Number(box.getAttribute('data-price-voice-min') || 5);
     var video5 = Number(box.getAttribute('data-price-video-5s') || 30);
-    var images = Math.max(0, Number(box.getAttribute('data-images') || 1));
     var videoSeconds = Math.max(0, Number(box.getAttribute('data-video-seconds') || 30));
-    var durationSelect = document.querySelector('#videoGenerate [data-video-seconds], [data-video-seconds]');
+    var durationSelect = document.querySelector('#videoGenerate select[data-video-seconds]')
+      || document.querySelector('select[data-video-seconds]');
     if (durationSelect && durationSelect.value) {
       videoSeconds = Math.max(0, Number(durationSelect.value) || videoSeconds);
       box.setAttribute('data-video-seconds', String(videoSeconds));
     }
-    var voiceSeconds = videoSeconds;
-    var voicePts = voiceMin * Math.max(1, Math.ceil(voiceSeconds / 60));
     var videoPts = video5 * Math.max(1, Math.ceil(videoSeconds / 5));
-    var producePts = voicePts + storyboard + videoPts;
-    var total = strategy
-      + (images * image)
-      + storyboard
-      + voicePts
-      + videoPts;
-    var value = box.querySelector('[data-points-total-value]');
-    if (value) value.textContent = String(total);
-    else {
-      box.innerHTML = (document.documentElement.lang === 'ar' || language === 'ar')
-        ? ('إجمالي تقديري للنقاط: <strong data-points-total-value>' + total + '</strong> نقطة — المعاينة مجانية وتُخصم النقاط عند اعتماد الحملة فقط')
-        : ('Estimated points total: <strong data-points-total-value>' + total + '</strong> pts — preview is free; points are deducted only when you approve the campaign');
-    }
     var produceValue = document.querySelector('[data-produce-total-value]');
-    if (produceValue) produceValue.textContent = String(producePts);
+    if (produceValue) produceValue.textContent = String(storyboard + videoPts);
   }
   window.ratebRecalcCampaignPoints = ratebRecalcCampaignPoints;
   document.querySelectorAll('[data-video-seconds]').forEach(function (node) {

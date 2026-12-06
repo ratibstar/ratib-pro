@@ -384,6 +384,10 @@ final class ApprovalBillingMemoryStmt extends PDOStatement
                     continue;
                 }
                 $st = (string) $exp['stage'];
+                if (str_contains($this->sql, "NOT (stage = 'voice' AND provider = 'hamsa')")
+                    && $st === 'voice' && (string) ($exp['provider'] ?? '') === 'hamsa') {
+                    continue;
+                }
                 if (!isset($byStage[$st])) {
                     $byStage[$st] = ['stage' => $st, 'total_units' => 0, 'total_seconds' => 0];
                 }
@@ -776,7 +780,7 @@ rateb_record_preview_expense($p2, ['user_id' => 10, 'campaign_id' => 50, 'stage'
 for ($i = 1; $i <= 3; $i++) {
     rateb_record_preview_expense($p2, ['user_id' => 10, 'campaign_id' => 50, 'stage' => 'image', 'provider' => 'pollinations', 'units' => 1, 'attempt_status' => 'succeeded', 'idempotency_key' => rateb_new_provider_attempt_id('img_ok', 50)]);
 }
-rateb_record_preview_expense($p2, ['user_id' => 10, 'campaign_id' => 50, 'stage' => 'voice', 'provider' => 'hamsa', 'units' => 1, 'seconds' => 10, 'attempt_status' => 'succeeded', 'idempotency_key' => rateb_new_provider_attempt_id('voice', 50)]);
+rateb_record_preview_expense($p2, ['user_id' => 10, 'campaign_id' => 50, 'stage' => 'voice', 'provider' => 'sawtak', 'units' => 1, 'seconds' => 10, 'attempt_status' => 'succeeded', 'idempotency_key' => rateb_new_provider_attempt_id('voice', 50)]);
 rateb_record_preview_expense($p2, ['user_id' => 10, 'campaign_id' => 50, 'stage' => 'video', 'provider' => 'zhipu', 'units' => 1, 'seconds' => 10, 'attempt_status' => 'succeeded', 'idempotency_key' => rateb_new_provider_attempt_id('video', 50)]);
 
 $quoteBeforeDelete = rateb_campaign_agreed_quote($p2, 50, 10);
@@ -785,6 +789,18 @@ $p2->campaignMedia = [];
 $quoteAfterDelete = rateb_campaign_agreed_quote($p2, 50, 10);
 // Expected points: strategy(5) + 3 images(30) + storyboard(20) + voice(5) + 10s video(60) = 120 pts.
 expect_true($quoteBeforeDelete['agreed_points'] === 120 && $quoteAfterDelete['agreed_points'] === 120, 'P2.3 Deleting campaign_media rows NEVER lowers agreed_points (immutable 120 pts)');
+
+// Approved Hamsa voices are shown to customers as free: same campaign with a Hamsa voice instead of Sawtak.
+$p2h = seed_world(500);
+rateb_record_preview_expense($p2h, ['user_id' => 10, 'campaign_id' => 50, 'stage' => 'strategy', 'provider' => 'deepseek', 'units' => 1, 'idempotency_key' => rateb_new_provider_attempt_id('strategy', 50)]);
+for ($i = 1; $i <= 3; $i++) {
+    rateb_record_preview_expense($p2h, ['user_id' => 10, 'campaign_id' => 50, 'stage' => 'image', 'provider' => 'pollinations', 'units' => 1, 'attempt_status' => 'succeeded', 'idempotency_key' => rateb_new_provider_attempt_id('img_ok', 50)]);
+}
+rateb_record_preview_expense($p2h, ['user_id' => 10, 'campaign_id' => 50, 'stage' => 'voice', 'provider' => 'hamsa', 'units' => 1, 'seconds' => 10, 'attempt_status' => 'succeeded', 'cost_sar' => 0.05, 'idempotency_key' => rateb_new_provider_attempt_id('voice', 50)]);
+rateb_record_preview_expense($p2h, ['user_id' => 10, 'campaign_id' => 50, 'stage' => 'video', 'provider' => 'zhipu', 'units' => 1, 'seconds' => 10, 'attempt_status' => 'succeeded', 'idempotency_key' => rateb_new_provider_attempt_id('video', 50)]);
+$hamsaQuote = rateb_campaign_agreed_quote($p2h, 50, 10);
+// strategy(5) + 3 images(30) + storyboard(20) + Hamsa voice(0) + 10s video(60) = 115 pts; the Hamsa provider cost stays a company expense.
+expect_true($hamsaQuote['agreed_points'] === 115 && $hamsaQuote['provider_cost_sar'] > 0, 'P2.4 Approved Hamsa voice adds 0 customer points but keeps its provider cost');
 
 // =========================================================================
 // Priority 3 & 4 — Provider Expense Idempotency, Tenant Check & Cost Basis Truth

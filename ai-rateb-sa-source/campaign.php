@@ -343,6 +343,7 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
           'include_video' => $featVideo,
       ]);
       $pp = $pointsEstimate['pricing'];
+      $approvalPoints = (int) ($settlementQuote['agreed_points'] ?? 0);
     ?>
     <p class="campaign-points-total" data-campaign-points-total
        data-price-strategy="<?= (int) $pp['strategy_copy'] ?>"
@@ -354,8 +355,17 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
        data-images="<?= $campaignImages !== [] ? max(1, count($campaignImages)) : 1 ?>"
        data-video-seconds="<?= (int) $videoSecondsSelected ?>"
        data-default-flow="<?= e($defaultFlowStage) ?>">
-      <?= $arabic ? ('إجمالي تقديري للنقاط: <strong data-points-total-value>' . (int) $pointsEstimate['total'] . '</strong> نقطة — المعاينة مجانية وتُخصم النقاط عند اعتماد الحملة فقط')
-                  : ('Estimated points total: <strong data-points-total-value>' . (int) $pointsEstimate['total'] . '</strong> pts — preview is free; points are deducted only when you approve the campaign') ?>
+      <?php if ($isCancelledOrExpired): ?>
+        <?= $arabic ? 'لم تُخصم أي نقاط لهذه الحملة.' : 'No points were deducted for this campaign.' ?>
+      <?php elseif ((string) ($campaign['financial_status'] ?? '') === 'historically_settled'): ?>
+        <?= $arabic ? 'حملة مسوّاة سابقاً — لا تُخصم نقاط إضافية.' : 'Previously settled campaign — no additional points.' ?>
+      <?php elseif ($isSettled): ?>
+        <?= $arabic ? ('تمت تسوية الحملة: <strong data-points-final>' . (int) ($campaign['agreed_points'] ?? $approvalPoints) . '</strong> نقطة.')
+                    : ('Campaign settled: <strong data-points-final>' . (int) ($campaign['agreed_points'] ?? $approvalPoints) . '</strong> pts.') ?>
+      <?php else: ?>
+        <?= $arabic ? ('المستحق عند الاعتماد حتى الآن: <strong data-points-final>' . $approvalPoints . '</strong> نقطة — المعاينة مجانية وتُخصم النقاط مرة واحدة عند اعتماد الحملة فقط.')
+                    : ('Due on approval so far: <strong data-points-final>' . $approvalPoints . '</strong> pts — preview is free; points are deducted once, only when you approve the campaign.') ?>
+      <?php endif; ?>
     </p>
   </section>
   <ol class="build-stages flow-stages" data-flow-stages="4">
@@ -881,11 +891,13 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
       <p class="muted stage-credit-line" data-stage-credit="video" data-cost="<?= (int) $pp['video_per_5s'] ?>"><?= $arabic
         ? ('تكلفة الفيديو: ' . (int) $pp['storyboard'] . ' نقطة للستوري بورد + ' . (int) $pp['video_per_5s'] . ' نقطة لكل 5 ثوانٍ.')
         : ('Video cost: ' . (int) $pp['storyboard'] . ' pts storyboard + ' . (int) $pp['video_per_5s'] . ' pts per 5 seconds.') ?></p>
+      <?php if (!$previewCompletedVideo && !$isSettled && !$isCancelledOrExpired): ?>
       <p class="campaign-produce-total" data-produce-total-line>
         <?= $arabic
-          ? ('التقدير قبل التنفيذ: صوت + ستوري بورد + فيديو ≈ <strong data-produce-total-value>—</strong> نقطة')
-          : ('Estimate before run: voice + storyboard + video ≈ <strong data-produce-total-value>—</strong> pts') ?>
+          ? ('تقدير قبل التنفيذ: ستوري بورد + فيديو ≈ <strong data-produce-total-value>—</strong> نقطة (صوت همسة بدون نقاط) — يُضاف إلى المستحق عند الاعتماد بعد إنتاج الفيديو.')
+          : ('Estimate before run: storyboard + video ≈ <strong data-produce-total-value>—</strong> pts (Hamsa voice is free) — added to the amount due on approval once the video is produced.') ?>
       </p>
+      <?php endif; ?>
     </div>
     <?php if ($featVideo): ?>
     <?php if ($approvedVideo): ?>
@@ -1145,6 +1157,6 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
   </form>
   <div id="demo-stage"></div>
 </dialog>
-<script src="/public/assets/js/app.js?v=flow4-10"></script>
+<script src="/public/assets/js/app.js?v=flow4-11"></script>
 </body>
 </html>

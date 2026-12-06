@@ -589,10 +589,12 @@ function rateb_campaign_agreed_quote(PDO $pdo, int $campaignId, int $userId): ar
     $expHasVoice = false;
     $expVideoSeconds = 0;
     try {
+        // Approved Hamsa voices are advertised to customers as free, so they never add voice points.
         $expCounts = $pdo->prepare(
             "SELECT stage, COALESCE(SUM(units), 0) AS total_units, COALESCE(SUM(COALESCE(seconds, 0)), 0) AS total_seconds
              FROM campaign_preview_expenses
              WHERE campaign_id = ? AND user_id = ? AND attempt_status = 'succeeded' AND expense_category = 'preview_marketing_expense'
+               AND NOT (stage = 'voice' AND provider = 'hamsa')
              GROUP BY stage"
         );
         $expCounts->execute([$campaignId, $userId]);
@@ -1119,12 +1121,14 @@ function rateb_campaign_approve_settle_once(PDO $pdo, int $campaignId, int $user
  * - Deducts 0 customer points and posts 0 operational charges.
  * - Terminalizes pending video_jobs on cancel so workers never dispatch further scenes.
  * - Refuses expiration if a generation job is actively running.
+ * - Refuses expiration of campaigns whose customer already paid points under the legacy per-item model.
+ * - With $expireIdleHours, re-checks inactivity under the row lock so late customer activity wins.
  *
  * @param 'cancelled'|'expired' $mode
  * @param array<string,mixed>|null $extraPreviewExpense
  * @return array{ok:bool,code:string,duplicate?:bool,status?:string,preview_expense_sar?:float}
  */
-function rateb_campaign_cancel_or_expire(PDO $pdo, int $campaignId, int $userId, string $mode = 'cancelled', ?array $extraPreviewExpense = null): array
+function rateb_campaign_cancel_or_expire(PDO $pdo, int $campaignId, int $userId, string $mode = 'cancelled', ?array $extraPreviewExpense = null, ?int $expireIdleHours = null): array
 {
     if ($campaignId < 1 || $userId < 1 || !in_array($mode, ['cancelled', 'expired'], true)) {
         return ['ok' => false, 'code' => 'invalid'];
@@ -1174,6 +1178,18 @@ function rateb_campaign_cancel_or_expire(PDO $pdo, int $campaignId, int $userId,
         if ($mode === 'expired' && rateb_campaign_has_active_generation($pdo, $campaignId, $userId, $lock)) {
             $pdo->rollBack();
             return ['ok' => false, 'code' => 'generation_in_progress'];
+        }
+        if ($mode === 'expired' && rateb_campaign_legacy_net_points_paid($pdo, $campaignId, $userId) > 0) {
+            $pdo->rollBack();
+            return ['ok' => false, 'code' => 'legacy_paid'];
+        }
+        if ($mode === 'expired' && $expireIdleHours !== null) {
+            $idle = $pdo->prepare('SELECT 1 FROM campaigns WHERE id = ? AND COALESCE(last_activity_at, updated_at, created_at) < DATE_SUB(NOW(), INTERVAL ? HOUR)');
+            $idle->execute([$campaignId, max(1, $expireIdleHours)]);
+            if ($idle->fetchColumn() === false) {
+                $pdo->rollBack();
+                return ['ok' => false, 'code' => 'recent_activity'];
+            }
         }
 
         // Terminalize pending/running video jobs so background workers never dispatch subsequent scenes.
@@ -1234,9 +1250,11 @@ function rateb_campaign_cancel_or_expire(PDO $pdo, int $campaignId, int $userId,
  * Expire stale unapproved preview campaigns using reliable activity timestamps
  * and excluding any campaign with active video or open reservation jobs.
  *
- * @return array{expired:int,campaign_ids:list<int>}
+ * $dryRun lists what would expire without writing anything. One failing campaign never stops the batch.
+ *
+ * @return array{expired:int,campaign_ids:list<int>,skipped_legacy_paid:list<int>,skipped_recent_activity:list<int>,failed_ids:list<int>,dry_run?:bool,would_expire?:list<int>}
  */
-function rateb_campaign_expire_due_batch(PDO $pdo, int $ttlHours = 72, int $limit = 100): array
+function rateb_campaign_expire_due_batch(PDO $pdo, int $ttlHours = 72, int $limit = 100, bool $dryRun = false): array
 {
     $ttlHours = max(1, $ttlHours);
     $limit = max(1, min(500, $limit));
@@ -1262,12 +1280,46 @@ function rateb_campaign_expire_due_batch(PDO $pdo, int $ttlHours = 72, int $limi
     );
     $stmt->execute([$ttlHours]);
     $expiredIds = [];
+    $wouldExpire = [];
+    $skippedLegacy = [];
+    $skippedRecent = [];
+    $failedIds = [];
     foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-        $res = rateb_campaign_cancel_or_expire($pdo, (int) $row['id'], (int) $row['user_id'], 'expired');
+        $campaignId = (int) $row['id'];
+        $userId = (int) $row['user_id'];
+        if (rateb_campaign_legacy_net_points_paid($pdo, $campaignId, $userId) > 0) {
+            $skippedLegacy[] = $campaignId;
+            continue;
+        }
+        if ($dryRun) {
+            $wouldExpire[] = $campaignId;
+            continue;
+        }
+        try {
+            $res = rateb_campaign_cancel_or_expire($pdo, $campaignId, $userId, 'expired', null, $ttlHours);
+        } catch (Throwable) {
+            $failedIds[] = $campaignId;
+            continue;
+        }
         if (!empty($res['ok']) && empty($res['duplicate'])) {
-            $expiredIds[] = (int) $row['id'];
+            $expiredIds[] = $campaignId;
+        } elseif (($res['code'] ?? '') === 'legacy_paid') {
+            $skippedLegacy[] = $campaignId;
+        } elseif (($res['code'] ?? '') === 'recent_activity') {
+            $skippedRecent[] = $campaignId;
         }
     }
 
-    return ['expired' => count($expiredIds), 'campaign_ids' => $expiredIds];
+    $result = [
+        'expired' => count($expiredIds),
+        'campaign_ids' => $expiredIds,
+        'skipped_legacy_paid' => $skippedLegacy,
+        'skipped_recent_activity' => $skippedRecent,
+        'failed_ids' => $failedIds,
+    ];
+    if ($dryRun) {
+        $result['dry_run'] = true;
+        $result['would_expire'] = $wouldExpire;
+    }
+    return $result;
 }

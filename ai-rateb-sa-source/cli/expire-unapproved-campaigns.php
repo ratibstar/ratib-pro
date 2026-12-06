@@ -23,10 +23,14 @@ if ($lockHandle === false || !flock($lockHandle, LOCK_EX | LOCK_NB)) {
 }
 
 try {
-    $ttlHours = isset($argv[1]) && is_numeric($argv[1]) ? max(1, (int) $argv[1]) : 72;
-    $limit = isset($argv[2]) && is_numeric($argv[2]) ? max(1, (int) $argv[2]) : 100;
+    // Usage: php cli/expire-unapproved-campaigns.php [ttl_hours=72] [limit=100] [--dry-run]
+    $args = array_slice($argv, 1);
+    $dryRun = in_array('--dry-run', $args, true);
+    $positional = array_values(array_filter($args, static fn (string $arg): bool => $arg !== '--dry-run'));
+    $ttlHours = isset($positional[0]) && is_numeric($positional[0]) ? max(1, (int) $positional[0]) : 72;
+    $limit = isset($positional[1]) && is_numeric($positional[1]) ? max(1, (int) $positional[1]) : 100;
 
-    $result = rateb_campaign_expire_due_batch(db(), $ttlHours, $limit);
+    $result = rateb_campaign_expire_due_batch(db(), $ttlHours, $limit, $dryRun);
     echo json_encode($result, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT) . PHP_EOL;
 } finally {
     flock($lockHandle, LOCK_UN);
