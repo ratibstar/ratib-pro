@@ -399,7 +399,7 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
               <span><?= (int) $pp['storyboard'] ?> <?= $arabic ? 'ستوري' : 'board' ?> + <?= (int) $pp['video_per_5s'] ?>/5s</span>
             </em>
           <?php elseif ($key === 'ready'): ?>
-            <em class="stage-credit" data-stage-credit="ready"><strong><?= $arabic ? 'معاينة وتنزيل' : 'Preview & download' ?></strong></em>
+            <em class="stage-credit" data-stage-credit="ready" data-settled="<?= $isSettled ? '1' : '0' ?>"><strong><?= $isSettled ? ($arabic ? 'معاينة وتنزيل' : 'Preview & download') : ($arabic ? 'معاينة — التنزيل بعد الاعتماد' : 'Preview — download after approval') ?></strong></em>
           <?php endif; ?>
         </button>
         <?php if ($key === 'content' && $featStrategy && $ideaDone && $strategyDoc === null): ?>
@@ -1157,6 +1157,6 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
   </form>
   <div id="demo-stage"></div>
 </dialog>
-<script src="/public/assets/js/app.js?v=flow4-11"></script>
+<script src="/public/assets/js/app.js?v=flow4-12"></script>
 </body>
 </html>

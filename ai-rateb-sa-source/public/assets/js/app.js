@@ -1055,7 +1055,10 @@
           node.innerHTML = '<strong>' + cost + (language === 'ar' ? ' نقطة / دقيقة' : ' pts / min') + '</strong>';
         }
       } else if (kind === 'ready') {
-        node.innerHTML = '<strong>' + (language === 'ar' ? 'معاينة وتنزيل' : 'Preview & download') + '</strong>';
+        var readyLabel = node.getAttribute('data-settled') === '0'
+          ? (language === 'ar' ? 'معاينة — التنزيل بعد الاعتماد' : 'Preview — download after approval')
+          : (language === 'ar' ? 'معاينة وتنزيل' : 'Preview & download');
+        node.innerHTML = '<strong>' + readyLabel + '</strong>';
       }
     });
     if (typeof window.ratebRecalcCampaignPoints === 'function') {

@@ -181,6 +181,11 @@ try {
 }
 check($prepareFailed, 'preparing a missing file fails before any bytes are sent');
 
+$endpoint = (string) file_get_contents(__DIR__ . '/../app/campaign/package.php');
+$gate = strpos($endpoint, 'if (!rateb_campaign_has_deliverable_access($campaign))');
+$build = strpos($endpoint, 'rateb_package_build(');
+check($gate !== false && $build !== false && $gate < $build, 'the package endpoint refuses unsettled campaigns before building the archive');
+
 foreach ([$campaignDir, $otherDir] as $dir) {
     foreach (glob($dir . DIRECTORY_SEPARATOR . '*') ?: [] as $file) {
         unlink($file);
