@@ -2,38 +2,31 @@
 declare(strict_types=1);
 
 /**
- * Direct Campaign-to-Video: block campaign creation unless primary + 2 backups
- * are create-verified and commercially ready. No charge before this gate.
+ * Direct Campaign-to-Video: block campaign creation unless primary + 2 independent backups
+ * are create-verified and funded. No charge before this gate.
+ *
+ * Customer requests decide from the signed local snapshot only (campaign-capacity-snapshot.php):
+ * no provider code, HTTP, or account checks run here. Provider verification belongs to
+ * campaign-capacity-monitor.php and never runs on a customer request.
  */
+
+require_once __DIR__ . '/campaign-capacity-snapshot.php';
 
 function rateb_campaign_creation_capacity_gate(): array
 {
-    $signal = [
-        'ok' => false,
-        'code' => 'video_capacity_gate',
-        'ready' => [],
-        'funded_usd' => 0.0,
-        'commercially_ready' => false,
-    ];
     try {
-        if (!function_exists('rateb_video_production_campaign_open_allowed')) {
-            require_once __DIR__ . '/provider.php';
-            require_once __DIR__ . '/free-adapters.php';
-            require_once __DIR__ . '/production-capacity.php';
-        }
-        $signal = rateb_video_production_campaign_open_allowed(false);
+        $decision = rateb_campaign_capacity_snapshot_decide();
     } catch (Throwable) {
-        $signal['ok'] = false;
-        $signal['code'] = 'video_capacity_gate';
+        $decision = ['ok' => false, 'code' => 'snapshot_error', 'ready' => [], 'funded_usd' => 0.0];
     }
-    $ready = array_values($signal['ready'] ?? []);
-    $ok = !empty($signal['ok']) && !empty($signal['commercially_ready']) && count($ready) >= 3;
+    $ok = ($decision['ok'] ?? false) === true;
     return [
         'ok' => $ok,
-        'code' => $ok ? '' : (string) ($signal['code'] ?? 'video_capacity_gate'),
-        'ready' => $ready,
-        'funded_usd' => (float) ($signal['funded_usd'] ?? 0),
-        'commercially_ready' => !empty($signal['commercially_ready']),
+        'code' => $ok ? '' : 'video_capacity_gate',
+        'reason' => $ok ? '' : (string) ($decision['code'] ?? 'snapshot_error'),
+        'ready' => $ok ? array_values($decision['ready'] ?? []) : [],
+        'funded_usd' => (float) ($decision['funded_usd'] ?? 0),
+        'commercially_ready' => $ok,
         'video_ready' => $ok,
     ];
 }
@@ -54,4 +47,23 @@ function rateb_campaign_creation_deny_response(bool $json = false): void
     header('Content-Type: text/plain; charset=utf-8');
     echo $msg;
     exit;
+}
+
+function rateb_campaign_creation_wants_json(): bool
+{
+    return ((string) ($_POST['format'] ?? '') === 'json')
+        || str_contains(strtolower((string) ($_SERVER['HTTP_ACCEPT'] ?? '')), 'application/json')
+        || strtolower((string) ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest';
+}
+
+/**
+ * Server-side creation guard for campaign-creating endpoints. Must run after auth/CSRF and
+ * before any campaign, reservation, billing, or provider write; exits with 503 on denial.
+ */
+function rateb_campaign_creation_require_capacity(): void
+{
+    $capacity = rateb_campaign_creation_capacity_gate();
+    if (empty($capacity['ok'])) {
+        rateb_campaign_creation_deny_response(rateb_campaign_creation_wants_json());
+    }
 }

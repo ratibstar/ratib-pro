@@ -4,6 +4,7 @@ require_once __DIR__ . '/app/plans.php';
 require_once __DIR__ . '/app/media/library.php';
 require_once __DIR__ . '/app/vision.php';
 require_once __DIR__ . '/app/idea.php';
+require_once __DIR__ . '/app/video/campaign-capacity-gate.php';
 require_once __DIR__ . '/app/nav.php';
 require_once __DIR__ . '/app/auth/account-state.php';
 rateb_block_disabled_session(db());
@@ -57,6 +58,19 @@ if ($userId > 0 && $_SERVER['REQUEST_METHOD'] === 'POST') {
     check_csrf();
     $step = (string) ($_POST['step'] ?? '');
     if ($step === 'understand') {
+        // Local snapshot gate before upload processing, Vision analysis, or any provider work.
+        $capacity = rateb_campaign_creation_capacity_gate();
+        if (empty($capacity['ok'])) {
+            if (rateb_campaign_creation_wants_json()) {
+                rateb_campaign_creation_deny_response(true);
+            }
+            $draft['idea'] = mb_substr(trim((string) ($_POST['idea'] ?? '')), 0, 2000);
+            $draft['ready'] = false;
+            $draft['error'] = 'video_capacity_gate';
+            $_SESSION['campaign_draft'] = $draft;
+            header('Location: /campaign-new.php');
+            exit;
+        }
         $idea = trim((string) ($_POST['idea'] ?? ''));
         $draft['language'] = rateb_valid_language((string) ($_POST['campaign_language'] ?? 'auto'));
         $draft['error'] = '';

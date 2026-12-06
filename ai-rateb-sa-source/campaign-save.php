@@ -5,7 +5,7 @@ require_once __DIR__.'/app/video/campaign-capacity-gate.php';
 require_login();
 if($_SERVER['REQUEST_METHOD']!=='POST') exit('Method not allowed');
 check_csrf();
-rateb_campaign_creation_capacity_gate();
+rateb_campaign_creation_require_capacity();
 $price = campaign_money_or_null((string) ($_POST['price'] ?? ''));
 $budget = campaign_money_or_null((string) ($_POST['budget'] ?? ''));
 // New campaigns always open as unbilled preview drafts; ready/settled status requires atomic approval.
