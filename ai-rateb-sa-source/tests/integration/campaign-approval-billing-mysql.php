@@ -1216,6 +1216,71 @@ $j5 = json_decode($r5['body'], true) ?: [];
 t($r4['status'] === 200 && ($j4['code'] ?? '') === 'settled' && empty($j4['duplicate']), 'H4 HTTP: resending after 503 settles normally (200 settled)', $r4['status'] . ' ' . substr($r4['body'], 0, 300));
 t($r5['status'] === 200 && ($j5['code'] ?? '') === 'already_settled' && !empty($j5['duplicate']) && ab_balance($hp, 3001) === 400 && ab_footprint($hp, $hcid) === [1, 1, 1] && ab_count($hp, 'SELECT COUNT(*) FROM campaign_financial_settlements') === 1 && ab_count($hp, 'SELECT COUNT(*) FROM operational_accounting_entries') === 1, 'H4.b a further resend is already_settled: exactly one debit (balance 400), one settlement, one accounting entry', $r5['status'] . ' bal=' . ab_balance($hp, 3001));
 
+// ------------------------------------------------------------ 14. REAL HTTP campaign package download (app/campaign/package.php)
+// Synthetic campaigns only: no media file exists on disk, so every archive holds just the generated manifest.
+$hp->exec('ALTER TABLE campaign_media ADD COLUMN IF NOT EXISTS original_name VARCHAR(255) NULL, ADD COLUMN IF NOT EXISTS stored_name VARCHAR(255) NULL, ADD COLUMN IF NOT EXISTS bytes BIGINT UNSIGNED NULL, ADD COLUMN IF NOT EXISTS mime VARCHAR(100) NULL');
+$hp->exec('ALTER TABLE campaigns ADD COLUMN IF NOT EXISTS target_customer VARCHAR(255) NULL, ADD COLUMN IF NOT EXISTS objective VARCHAR(500) NULL');
+ab_user($hp, 3002, 500);
+$hp->exec('UPDATE users SET credits_balance = 0 WHERE id = 3001');
+$pkg = static fn (int $campaignId): array => ab_http('GET', $base . '/app/campaign/package.php?id=' . $campaignId, [], $cookie, '*/*');
+$isZip = static fn (array $r): bool => $r['status'] === 200 && str_contains(ab_header($r, 'Content-Type'), 'application/zip') && str_starts_with($r['body'], "PK\x03\x04");
+$p1 = $pkg($hcid);
+t($isZip($p1) && ab_balance($hp, 3001) === 0, 'P1 a campaign approved and settled downloads its original package at a 0-point balance', $p1['status'] . ' ' . ab_header($p1, 'Content-Type') . ' ' . substr($p1['body'], 0, 200));
+$unsettledCid = ab_campaign($hp, 3001);
+$p2 = $pkg($unsettledCid);
+t($p2['status'] === 302 && ab_header($p2, 'Location') === '/campaign.php?id=' . $unsettledCid . '#ready' && !str_contains($p2['body'], 'PK'), 'P2 an unapproved campaign never streams the original package (redirects to the watermarked preview page)', $p2['status'] . ' ' . ab_header($p2, 'Location'));
+$hp->exec('UPDATE users SET credits_balance = 500 WHERE id = 3001');
+$p2b = $pkg($unsettledCid);
+t($p2b['status'] === 302 && !str_contains($p2b['body'], 'PK'), 'P2.b a high wallet balance does not unlock an unapproved campaign', (string) $p2b['status']);
+$hp->exec('UPDATE users SET credits_balance = 0 WHERE id = 3001');
+$foreignCid = ab_campaign($hp, 3002);
+$hp->exec("UPDATE campaigns SET status = 'completed', financial_status = 'historically_settled' WHERE id = " . $foreignCid);
+$p3 = $pkg($foreignCid);
+t($p3['status'] === 404 && !str_contains($p3['body'], 'PK'), "P3 another customer's paid campaign returns 404: ownership cannot be bypassed", (string) $p3['status']);
+$histCid = ab_campaign($hp, 3001);
+$hp->exec("UPDATE campaigns SET status = 'completed', financial_status = 'historically_settled' WHERE id = " . $histCid);
+$p4 = $pkg($histCid);
+t($isZip($p4), 'P4 a historically paid campaign keeps its download right at 0 points', $p4['status'] . ' ' . substr($p4['body'], 0, 200));
+$hp->prepare("INSERT INTO usage_events (user_id, campaign_id, operation, units, status, event_type, credits_deducted) VALUES (3001, ?, 'ai_image', 1, 'completed', 'ai_image', 10), (3001, ?, 'text_campaign', 1, 'completed', 'text_campaign', 5)")->execute([$histCid, $histCid]);
+$p4b = $pkg($histCid);
+t($isZip($p4b) && ab_balance($hp, 3001) === 0, 'P4.b a campaign paid under the legacy per-item model still downloads at 0 points (the old balance >= 1 gate is gone)', $p4b['status'] . ' ' . ab_header($p4b, 'Location'));
+$cancelledCid = ab_campaign($hp, 3001);
+t(rateb_campaign_cancel_or_expire($hp, $cancelledCid, 3001, 'cancelled')['code'] === 'cancelled', 'P5.a seed: a cancelled campaign');
+$p5 = $pkg($cancelledCid);
+t($p5['status'] === 302 && !str_contains($p5['body'], 'PK'), 'P5 a cancelled campaign never streams the original package', (string) $p5['status']);
+t(ab_balance($hp, 3001) === 0 && ab_balance($hp, 3002) === 500 && ab_footprint($hp, $hcid) === [1, 1, 1], 'P6 downloading never charged or settled anything');
+
+// ------------------------------------------------------------ 15. REAL HTTP retired legacy approval endpoints
+$hp->exec('UPDATE users SET credits_balance = 500 WHERE id = 3001');
+$legacyCid = ab_campaign($hp, 3001);
+$hp->prepare("INSERT INTO campaign_outputs (campaign_id, output_type, content, approval_status) VALUES (?, 'strategy', ?, 'draft')")->execute([$legacyCid, json_encode(['summary' => 'S'])]);
+$heldIds = [];
+foreach ([$legacyCid, $hcid] as $cidForHold) {
+    $hp->prepare("INSERT INTO campaign_media (user_id, campaign_id, kind, source, original_name, stored_name) VALUES (3001, ?, 'image', 'ai', 'hold-legacy.png', 'legacy.png')")->execute([$cidForHold]);
+    $heldIds[$cidForHold] = (int) $hp->lastInsertId();
+}
+$hp->prepare("INSERT INTO campaign_media (user_id, campaign_id, kind, source, original_name, stored_name) VALUES (3002, ?, 'image', 'ai', 'hold-foreign.png', 'foreign.png')")->execute([$foreignCid]);
+$foreignMediaId = (int) $hp->lastInsertId();
+$usageBefore = ab_count($hp, 'SELECT COUNT(*) FROM usage_events');
+$videoApprovedBefore = ab_count($hp, "SELECT COUNT(*) FROM video_jobs WHERE approval_status = 'approved'");
+$ledgerBefore = ab_total_ledger_rows($hp);
+$l1 = ab_http('POST', $base . '/app/campaign/approve-pending.php', ['csrf_token' => $csrf, 'campaign_id' => $legacyCid], $cookie, 'text/html');
+$l2 = ab_http('POST', $base . '/app/media/approve-image.php', ['csrf_token' => $csrf, 'id' => $heldIds[$legacyCid]], $cookie, 'text/html');
+t($l1['status'] === 302 && ab_header($l1, 'Location') === '/campaign.php?id=' . $legacyCid . '#ready' && $l2['status'] === 302, 'L1 both retired endpoints only redirect to the campaign approval page', $l1['status'] . ' ' . ab_header($l1, 'Location') . ' / ' . $l2['status']);
+t(ab_balance($hp, 3001) === 500 && ab_count($hp, 'SELECT COUNT(*) FROM usage_events') === $usageBefore && ab_total_ledger_rows($hp) === $ledgerBefore, 'L2 the retired endpoints debit nothing and write no usage or ledger row on an unapproved campaign');
+t(ab_count($hp, "SELECT COUNT(*) FROM campaign_media WHERE original_name LIKE 'hold-%'") === 3 && ab_count($hp, "SELECT COUNT(*) FROM campaign_outputs WHERE campaign_id = ? AND approval_status = 'approved'", [$legacyCid]) === 0
+    && ab_count($hp, "SELECT COUNT(*) FROM video_jobs WHERE approval_status = 'approved'") === $videoApprovedBefore && ab_campaign_row($hp, $legacyCid)['financial_status'] === 'unsettled', 'L3 nothing is approved or unlocked without settlement: held media, outputs, and video jobs are untouched');
+$l3 = ab_http('POST', $base . '/app/campaign/approve-pending.php', ['csrf_token' => $csrf, 'campaign_id' => $hcid], $cookie, 'text/html');
+$l4 = ab_http('POST', $base . '/app/media/approve-image.php', ['csrf_token' => $csrf, 'id' => $heldIds[$hcid]], $cookie, 'text/html');
+t($l3['status'] === 302 && $l4['status'] === 302 && ab_balance($hp, 3001) === 500 && ab_footprint($hp, $hcid) === [1, 1, 1]
+    && ab_count($hp, "SELECT COUNT(*) FROM usage_events WHERE campaign_id = ? AND operation IN ('text_campaign','ai_image','saudi_voice','video_storyboard')", [$hcid]) === 0, 'L4 no double debit: the retired endpoints charge nothing on an already settled campaign');
+$l5 = ab_http('POST', $base . '/app/media/approve-image.php', ['csrf_token' => $csrf, 'id' => $foreignMediaId], $cookie, 'text/html');
+$l6 = ab_http('POST', $base . '/app/campaign/approve-pending.php', ['campaign_id' => $legacyCid], $cookie, 'text/html');
+t($l5['status'] === 404 && $l6['status'] !== 302 && ab_balance($hp, 3002) === 500 && ab_balance($hp, 3001) === 500, "L5 another customer's media returns 404 and a post without CSRF is refused; nothing charged", $l5['status'] . ' / ' . $l6['status']);
+$hp->prepare('UPDATE users SET credits_balance = 500 WHERE id = 3001')->execute();
+$a1 = rateb_campaign_approve_settle($hp, $legacyCid, 3001);
+t($a1['code'] === 'settled' && ab_balance($hp, 3001) === 500 - POINTS_FULL && ab_footprint($hp, $legacyCid) === [1, 1, 1], 'L6 after the retired endpoints, the new approval still charges exactly once at the full quote', json_encode($a1));
+
 proc_terminate($server);
 proc_close($server);
 $hp = null;

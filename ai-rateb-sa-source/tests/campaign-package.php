@@ -182,9 +182,10 @@ try {
 check($prepareFailed, 'preparing a missing file fails before any bytes are sent');
 
 $endpoint = (string) file_get_contents(__DIR__ . '/../app/campaign/package.php');
-$gate = strpos($endpoint, 'if (!rateb_campaign_has_deliverable_access($campaign))');
+$gate = strpos($endpoint, 'rateb_campaign_package_access(db()');
 $build = strpos($endpoint, 'rateb_package_build(');
-check($gate !== false && $build !== false && $gate < $build, 'the package endpoint refuses unsettled campaigns before building the archive');
+check($gate !== false && $build !== false && $gate < $build, 'the package endpoint decides access (ownership + settlement) before building the archive');
+check(!str_contains($endpoint, 'credits_balance') && !str_contains($endpoint, 'rateb_campaign_credit_bill'), 'the package endpoint never gates on the current wallet balance');
 
 foreach ([$campaignDir, $otherDir] as $dir) {
     foreach (glob($dir . DIRECTORY_SEPARATOR . '*') ?: [] as $file) {

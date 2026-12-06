@@ -39,6 +39,29 @@ function rateb_campaign_has_deliverable_access(array $campaign): bool
 }
 
 /**
+ * Download decision for the original-quality campaign package. It depends only on ownership and
+ * settlement, never on the current wallet balance: a paid campaign stays downloadable at 0 points.
+ *
+ * @return array{code:'ok'|'not_found'|'not_settled',campaign?:array<string,mixed>}
+ */
+function rateb_campaign_package_access(PDO $pdo, int $campaignId, int $viewerId): array
+{
+    if ($campaignId < 1 || $viewerId < 1) {
+        return ['code' => 'not_found'];
+    }
+    $stmt = $pdo->prepare('SELECT * FROM campaigns WHERE id = ? AND user_id = ?');
+    $stmt->execute([$campaignId, $viewerId]);
+    $campaign = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!is_array($campaign)) {
+        return ['code' => 'not_found'];
+    }
+    if (!rateb_campaign_has_deliverable_access($campaign)) {
+        return ['code' => 'not_settled', 'campaign' => $campaign];
+    }
+    return ['code' => 'ok', 'campaign' => $campaign];
+}
+
+/**
  * True when a campaign is settled, historically paid, approved, cancelled, or expired
  * and must NEVER accept new unbilled preview generations or mutations.
  *

@@ -15,17 +15,15 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
 }
 
 $viewerId = (int) $_SESSION['user_id'];
-$campaign = media_owned_campaign((int) ($_GET['id'] ?? 0));
+$access = rateb_campaign_package_access(db(), (int) ($_GET['id'] ?? 0), $viewerId);
+if ($access['code'] === 'not_found') {
+    http_response_code(404);
+    exit(ui_language() === 'ar' ? 'الحملة غير موجودة.' : 'Campaign not found.');
+}
+$campaign = $access['campaign'];
 $campaignId = (int) $campaign['id'];
 // Original-quality files ship only after the campaign is approved and settled.
-if (!rateb_campaign_has_deliverable_access($campaign)) {
-    header('Location: /campaign.php?id=' . $campaignId . '#ready');
-    exit;
-}
-$balance = db()->prepare('SELECT credits_balance FROM users WHERE id = ?');
-$balance->execute([$viewerId]);
-$bill = rateb_campaign_credit_bill(db(), (int) $campaign['user_id'], $campaignId);
-if ((int) $balance->fetchColumn() < 1 && $bill['credits'] > 0) {
+if ($access['code'] !== 'ok') {
     header('Location: /campaign.php?id=' . $campaignId . '#ready');
     exit;
 }

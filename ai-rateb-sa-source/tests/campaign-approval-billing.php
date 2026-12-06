@@ -957,6 +957,19 @@ $histQuote = rateb_campaign_agreed_quote($pdoHist, 50, 10);
 $histApprove = rateb_campaign_approve_settle($pdoHist, 50, 10, 'reapprove_hist');
 expect_true($histQuote['ok'] === true && $histQuote['agreed_points'] === 0 && $histApprove['ok'] === true && !empty($histApprove['duplicate']) && $pdoHist->users[10]['credits_balance'] === 75, 'P6.3 Historically settled campaigns owe 0 extra points, preserve wallet balance (75), and retain deliverable access');
 
+// =========================================================================
+// Priority 7 — Retired legacy per-item approval endpoints
+// =========================================================================
+foreach (['app/campaign/approve-pending.php', 'app/media/approve-image.php'] as $legacyEndpoint) {
+    $legacySource = (string) file_get_contents(__DIR__ . '/../' . $legacyEndpoint);
+    expect_true(
+        $legacySource !== ''
+        && !preg_match('/rateb_credit_charge|rateb_check_and_deduct_credits|credits_balance|\b(UPDATE|INSERT|DELETE)\b/i', $legacySource)
+        && str_contains($legacySource, 'check_csrf()'),
+        'P7 ' . $legacyEndpoint . ' never debits or writes (legacy charging retired; approval only via rateb_campaign_approve_settle)'
+    );
+}
+
 if ($failures > 0) {
     fwrite(STDERR, "{$failures} test(s) failed.\n");
     exit(1);
