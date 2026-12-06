@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/../plans.php';
+require_once __DIR__ . '/../campaign/approval-billing.php';
 require_login();
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -19,6 +20,10 @@ $campaign = $owned->fetch();
 if (!$campaign) {
     http_response_code(404);
     exit('Campaign not found.');
+}
+if (rateb_campaign_is_closed_for_preview($campaign)) {
+    header('Location: /campaign.php?id=' . $campaignId . '#ready');
+    exit;
 }
 $decision = rateb_output_language(db(), $campaign);
 $speech = $decision['speech'] === 'en' ? 'en' : 'ar';
@@ -89,9 +94,10 @@ function rateb_save_edited_output(array $current, int $outputId, int $campaignId
     db()->prepare('UPDATE campaign_outputs SET content = ?, approval_status = ? WHERE id = ? AND campaign_id = ?')
         ->execute([$content, $state['status'], $outputId, $campaignId]);
     if ($state['invalidate_ready']) {
-        db()->prepare("UPDATE campaigns SET status = 'in_progress', updated_at = NOW() WHERE id = ? AND user_id = ? AND status IN ('ready', 'completed')")
+        db()->prepare("UPDATE campaigns SET status = 'in_progress', updated_at = NOW() WHERE id = ? AND user_id = ? AND status IN ('ready', 'completed') AND financial_status = 'unsettled'")
             ->execute([$campaignId, $userId]);
     }
+    rateb_campaign_touch_activity(db(), $campaignId, $userId);
 }
 
 function rateb_replace_speech_text(string $content, string $text, string $speech): string

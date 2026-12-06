@@ -229,6 +229,19 @@ function ensure_campaign_schema(PDO $pdo): void
         UNIQUE KEY campaign_id (campaign_id),
         KEY user_id (user_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    try {
+        $briefColumns = [];
+        foreach ($pdo->query('SHOW COLUMNS FROM campaign_briefs') as $row) {
+            $briefColumns[(string) $row['Field']] = true;
+        }
+        if (!isset($briefColumns['voice_gender'])) {
+            $pdo->exec("ALTER TABLE campaign_briefs ADD COLUMN voice_gender VARCHAR(16) NOT NULL DEFAULT ''");
+        }
+        if (!isset($briefColumns['voice_id'])) {
+            $pdo->exec("ALTER TABLE campaign_briefs ADD COLUMN voice_id VARCHAR(96) NOT NULL DEFAULT ''");
+        }
+    } catch (Throwable) {
+    }
 
     $pdo->exec("CREATE TABLE IF NOT EXISTS campaign_outputs (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -359,7 +372,7 @@ function ensure_campaign_schema(PDO $pdo): void
 
 function campaign_status_values(): array
 {
-    return ['draft', 'in_progress', 'ready', 'completed'];
+    return ['draft', 'in_progress', 'ready', 'completed', 'cancelled', 'expired'];
 }
 
 function planner_status_values(): array

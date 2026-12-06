@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/../plans.php';
 require_once __DIR__ . '/../idea.php';
+require_once __DIR__ . '/../campaign/approval-billing.php';
 
 if (defined('RATEB_GENERATE_LIB_ONLY') && RATEB_GENERATE_LIB_ONLY) {
     return;
@@ -48,14 +49,21 @@ if ($expected === '' || !hash_equals($expected, $csrf)) {
 
 $id = (int) ($_POST['campaign_id'] ?? 0);
 $userId = (int) $_SESSION['user_id'];
-$stmt = db()->prepare('SELECT * FROM campaigns WHERE id = ? AND user_id = ?');
-$stmt->execute([$id, $userId]);
-$campaign = $stmt->fetch();
-if (!$campaign) {
-    http_response_code(404);
-    echo json_encode(['error' => ui_language() === 'ar' ? 'الحملة غير موجودة.' : 'Campaign not found.', 'code' => 'missing'], JSON_UNESCAPED_UNICODE);
+$lockCheck = rateb_campaign_lock_for_generation(db(), $id, $userId);
+if (!$lockCheck['ok']) {
+    if ($lockCheck['code'] === 'not_found') {
+        http_response_code(404);
+        echo json_encode(['error' => ui_language() === 'ar' ? 'الحملة غير موجودة.' : 'Campaign not found.', 'code' => 'missing'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    http_response_code(409);
+    echo json_encode([
+        'error' => ui_language() === 'ar' ? 'الحملة معتمدة أو مغلقة ولا يمكن تعديل معاينتها.' : 'This campaign is approved or closed and cannot generate new preview outputs.',
+        'code' => 'campaign_closed',
+    ], JSON_UNESCAPED_UNICODE);
     exit;
 }
+$campaign = $lockCheck['campaign'];
 $briefStmt = db()->prepare('SELECT * FROM campaign_briefs WHERE campaign_id = ? AND user_id = ? LIMIT 1');
 $briefStmt->execute([$id, $userId]);
 $brief = $briefStmt->fetch() ?: [];
@@ -84,8 +92,17 @@ if ($stage === 'edit') {
     if (!$gate['ok']) {
         rateb_deny((string) $gate['code']);
     }
+    $editHost = strtolower((string) parse_url((string) ($cfg['base_url'] ?? ''), PHP_URL_HOST));
+    $GLOBALS['rateb_llm_context'] = [
+        'user_id' => $userId,
+        'campaign_id' => $id,
+        'usage_id' => (int) $gate['id'],
+        'stage' => 'edit',
+        'provider' => str_contains($editHost, 'groq') ? 'groq' : (str_contains($editHost, 'openai') ? 'openai' : 'deepseek'),
+    ];
     $prompt = "The user wants to change a campaign brief. Return JSON with English keys title, product, objective, audience, location, channels, brand_tone, description, campaign_language. Use null for every field the user did not explicitly change. Never invent a value. Keep the user's wording. Current facts:\n" . rateb_workspace_facts(db(), $campaign, $brief) . "\nUser request: " . $note;
     $result = rateb_model_json($cfg, 'You are RATEB. Return one JSON object only. Do not invent facts.', $prompt);
+    unset($GLOBALS['rateb_llm_context']);
     $allowed = ['title', 'product', 'objective', 'audience', 'location', 'channels', 'brand_tone', 'description', 'campaign_language'];
     $clean = [];
     if (is_array($result)) {
@@ -173,17 +190,16 @@ if (!$gate['ok']) {
     rateb_job_mark('fail');
     rateb_deny((string) $gate['code']);
 }
-$fullText = ($stage === 'strategy' || ($stage === 'copy' && trim((string) ($_POST['output_type'] ?? '')) === ''))
-    && !rateb_campaign_feature_paid($userId, 'text_campaign', $id);
-$charged = false;
-if ($fullText && !rateb_check_and_deduct_credits($userId, 'text_campaign', $id)) {
-    rateb_text_release($lockKey);
-    rateb_job_mark('fail');
-    rateb_credit_stop();
-}
-if ($fullText) {
-    $charged = true;
-}
+// Campaign generation & preview never deducts customer points; every provider HTTP attempt is recorded as a preview expense.
+$llmHost = strtolower((string) parse_url((string) ($cfg['base_url'] ?? ''), PHP_URL_HOST));
+$llmProvider = str_contains($llmHost, 'groq') ? 'groq' : (str_contains($llmHost, 'openai') ? 'openai' : 'deepseek');
+$GLOBALS['rateb_llm_context'] = [
+    'user_id' => $userId,
+    'campaign_id' => $id,
+    'usage_id' => (int) $gate['id'],
+    'stage' => $stage,
+    'provider' => $llmProvider,
+];
 $decision = rateb_output_language(db(), $campaign);
 $resolved = (string) $decision['resolved'];
 $facts = rateb_workspace_facts(db(), $campaign, $brief);
@@ -218,9 +234,6 @@ if ($stage === 'strategy') {
                 }
             }
         }
-        if ($charged) {
-            rateb_refund_credits($userId, 'text_campaign', $id);
-        }
         rateb_fail(is_array($result) ? 422 : 502, is_array($result) ? 'invalid_output' : 'ai_failed', ['fields' => $bad]);
     }
     $clean = [];
@@ -231,9 +244,6 @@ if ($stage === 'strategy') {
         rateb_replace_outputs($id, ['strategy' => json_encode($clean, JSON_UNESCAPED_UNICODE)]);
     } catch (Throwable $error) {
         rateb_usage_finish(db(), (int) $gate['id'], 'failed');
-        if ($charged) {
-            rateb_refund_credits($userId, 'text_campaign', $id);
-        }
         rateb_fail(502, 'ai_failed');
     }
     rateb_usage_finish(db(), (int) $gate['id'], 'completed');
@@ -250,9 +260,6 @@ $keys = $platformOnly !== '' ? [] : ($only !== '' ? [$only] : rateb_copy_types()
 if ($keys === [] && $platformOnly === '') {
     rateb_text_release($lockKey);
     rateb_usage_finish(db(), (int) $gate['id'], 'failed');
-    if ($charged) {
-        rateb_refund_credits($userId, 'text_campaign', $id);
-    }
     rateb_fail(400, 'invalid_output');
 }
 $wantSocial = $platformOnly !== '' || in_array('social_posts', $keys, true);
@@ -309,16 +316,10 @@ if ($stringKeys !== [] && (!is_array($result) || !rateb_output_ready($result, $r
             }
         }
     }
-    if ($charged) {
-        rateb_refund_credits($userId, 'text_campaign', $id);
-    }
     rateb_fail(is_array($result) ? 422 : 502, is_array($result) ? 'invalid_output' : 'ai_failed', ['fields' => $bad]);
 }
 if ($wantSocial && !is_array($result)) {
     rateb_usage_finish(db(), (int) $gate['id'], 'failed');
-    if ($charged) {
-        rateb_refund_credits($userId, 'text_campaign', $id);
-    }
     rateb_fail(502, 'ai_failed');
 }
 $rows = [];
@@ -332,9 +333,6 @@ if ($wantSocial) {
     }
     if ($fresh === []) {
         rateb_usage_finish(db(), (int) $gate['id'], 'failed');
-        if ($charged) {
-            rateb_refund_credits($userId, 'text_campaign', $id);
-        }
         rateb_fail(422, 'invalid_output', ['fields' => ['social_posts']]);
     }
     $existing = [];
@@ -351,9 +349,6 @@ try {
     rateb_replace_outputs($id, $rows);
 } catch (Throwable $error) {
     rateb_usage_finish(db(), (int) $gate['id'], 'failed');
-    if ($charged) {
-        rateb_refund_credits($userId, 'text_campaign', $id);
-    }
     rateb_fail(502, 'ai_failed');
 }
 rateb_usage_finish(db(), (int) $gate['id'], 'completed');
@@ -584,6 +579,7 @@ function rateb_model_json(array $cfg, string $system, string $prompt, ?array $sc
 
 function rateb_model_json_once(array $cfg, string $system, string $prompt, ?array $schema): array
 {
+    $attemptId = function_exists('rateb_new_provider_attempt_id') ? rateb_new_provider_attempt_id('llm') : ('llm_' . bin2hex(random_bytes(8)));
     $body = [
         'model' => $cfg['model'],
         'messages' => [
@@ -610,7 +606,26 @@ function rateb_model_json_once(array $cfg, string $system, string $prompt, ?arra
     $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
     $err = curl_error($ch);
     curl_close($ch);
-    if ($err || $code < 200 || $code >= 300) {
+    $httpOk = !$err && $code >= 200 && $code < 300;
+    $llmCtx = $GLOBALS['rateb_llm_context'] ?? null;
+    if (is_array($llmCtx) && !empty($llmCtx['campaign_id']) && !empty($llmCtx['user_id']) && function_exists('rateb_record_preview_expense')) {
+        $host = strtolower((string) parse_url((string) ($cfg['base_url'] ?? ''), PHP_URL_HOST));
+        $provider = (string) ($llmCtx['provider'] ?? (str_contains($host, 'groq') ? 'groq' : (str_contains($host, 'openai') ? 'openai' : 'deepseek')));
+        rateb_record_preview_expense(db(), [
+            'user_id' => (int) $llmCtx['user_id'],
+            'campaign_id' => (int) $llmCtx['campaign_id'],
+            'usage_id' => isset($llmCtx['usage_id']) ? (int) $llmCtx['usage_id'] : null,
+            'stage' => (string) ($llmCtx['stage'] ?? 'campaign_text'),
+            'provider' => $provider,
+            'model' => (string) ($cfg['model'] ?? ''),
+            'units' => 1,
+            'attempt_status' => $httpOk ? 'succeeded' : 'failed',
+            'cost_basis' => 'estimated',
+            'idempotency_key' => 'preview_llm:' . (int) $llmCtx['campaign_id'] . ':' . $attemptId,
+            'metadata' => ['http_status' => $code],
+        ]);
+    }
+    if (!$httpOk) {
         return ['status' => $code, 'json' => null];
     }
     $data = json_decode((string) $raw, true);
@@ -630,13 +645,19 @@ function rateb_replace_outputs(int $campaignId, array $rows): void
     $pdo = db();
     $pdo->beginTransaction();
     try {
+        $campStmt = $pdo->prepare('SELECT * FROM campaigns WHERE id = ? FOR UPDATE');
+        $campStmt->execute([$campaignId]);
+        $liveCamp = $campStmt->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($liveCamp) || rateb_campaign_is_closed_for_preview($liveCamp)) {
+            throw new RuntimeException('campaign_closed');
+        }
         $delete = $pdo->prepare('DELETE FROM campaign_outputs WHERE campaign_id = ? AND output_type = ?');
         $insert = $pdo->prepare("INSERT INTO campaign_outputs (campaign_id, output_type, content, approval_status) VALUES (?, ?, ?, 'draft')");
         foreach ($rows as $type => $content) {
             $delete->execute([$campaignId, $type]);
             $insert->execute([$campaignId, mb_substr((string) $type, 0, 64), $content]);
         }
-        $pdo->prepare("UPDATE campaigns SET status = IF(status = 'draft', 'in_progress', status), updated_at = NOW() WHERE id = ?")->execute([$campaignId]);
+        $pdo->prepare("UPDATE campaigns SET status = IF(status = 'draft', 'in_progress', status), last_activity_at = NOW(), updated_at = NOW() WHERE id = ?")->execute([$campaignId]);
         $pdo->commit();
     } catch (Throwable $error) {
         if ($pdo->inTransaction()) {

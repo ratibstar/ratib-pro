@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/../plans.php';
+require_once __DIR__ . '/approval-billing.php';
 require_login();
 
 header('Content-Type: application/json; charset=utf-8');
@@ -23,11 +24,17 @@ if ($expected === '' || !hash_equals($expected, $csrf)) {
 
 $campaignId = (int) ($_POST['campaign_id'] ?? 0);
 $userId = (int) $_SESSION['user_id'];
-$owned = db()->prepare('SELECT id FROM campaigns WHERE id = ? AND user_id = ?');
+$owned = db()->prepare('SELECT * FROM campaigns WHERE id = ? AND user_id = ?');
 $owned->execute([$campaignId, $userId]);
-if (!$owned->fetch()) {
+$campaign = $owned->fetch();
+if (!$campaign) {
     http_response_code(404);
     echo json_encode(['ok' => false, 'error' => 'missing'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+if (rateb_campaign_is_closed_for_preview($campaign)) {
+    http_response_code(409);
+    echo json_encode(['ok' => false, 'error' => 'campaign_closed'], JSON_UNESCAPED_UNICODE);
     exit;
 }
 
@@ -68,6 +75,7 @@ if (!$row) {
     db()->prepare('UPDATE campaign_briefs SET voice_gender = ?, voice_id = ?, updated_at = NOW() WHERE id = ? AND user_id = ?')
         ->execute([$gender, $voiceId, $briefId, $userId]);
 }
+rateb_campaign_touch_activity(db(), $campaignId, $userId);
 
 echo json_encode([
     'ok' => true,

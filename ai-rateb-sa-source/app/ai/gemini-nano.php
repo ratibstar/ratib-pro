@@ -153,6 +153,8 @@ function rateb_gemini_nano_generate(string $prompt, string $ratio = '1:1'): arra
     if ($ch === false) {
         return ['ok' => false, 'error' => 'curl', 'provider' => 'nanobanana21', 'model' => $model];
     }
+    require_once dirname(__DIR__) . '/campaign/approval-billing.php';
+    $attemptId = rateb_new_provider_attempt_id('nanobanana21');
     curl_setopt_array($ch, [
         CURLOPT_POST => true,
         CURLOPT_HTTPHEADER => [
@@ -171,6 +173,7 @@ function rateb_gemini_nano_generate(string $prompt, string $ratio = '1:1'): arra
     $safeDetail = is_string($body) ? rateb_gemini_nano_sanitize($body, $key) : '';
     rateb_gemini_nano_log([
         'event' => 'generate',
+        'attempt_id' => $attemptId,
         'model' => $model,
         'http' => $http,
         'ok_http' => $http >= 200 && $http < 300,
@@ -187,6 +190,8 @@ function rateb_gemini_nano_generate(string $prompt, string $ratio = '1:1'): arra
         }
         return [
             'ok' => false,
+            'called_provider' => true,
+            'attempt_id' => $attemptId,
             'error' => $err,
             'http' => $http,
             'provider' => 'nanobanana21',
@@ -196,7 +201,7 @@ function rateb_gemini_nano_generate(string $prompt, string $ratio = '1:1'): arra
     }
     $json = json_decode($body, true);
     if (!is_array($json)) {
-        return ['ok' => false, 'error' => 'api', 'provider' => 'nanobanana21', 'model' => $model];
+        return ['ok' => false, 'called_provider' => true, 'attempt_id' => $attemptId, 'error' => 'api', 'provider' => 'nanobanana21', 'model' => $model];
     }
     $b64 = '';
     $mime = 'image/png';
@@ -227,6 +232,8 @@ function rateb_gemini_nano_generate(string $prompt, string $ratio = '1:1'): arra
     if ($b64 === '') {
         return [
             'ok' => false,
+            'called_provider' => true,
+            'attempt_id' => $attemptId,
             'error' => 'no_image',
             'provider' => 'nanobanana21',
             'model' => $model,
@@ -235,7 +242,7 @@ function rateb_gemini_nano_generate(string $prompt, string $ratio = '1:1'): arra
     }
     $bytes = base64_decode($b64, true);
     if ($bytes === false || $bytes === '' || strlen($bytes) < 32) {
-        return ['ok' => false, 'error' => 'decode', 'provider' => 'nanobanana21', 'model' => $model];
+        return ['ok' => false, 'called_provider' => true, 'attempt_id' => $attemptId, 'error' => 'decode', 'provider' => 'nanobanana21', 'model' => $model];
     }
     if (!in_array($mime, ['image/png', 'image/jpeg', 'image/webp'], true)) {
         $mime = 'image/png';
@@ -243,6 +250,8 @@ function rateb_gemini_nano_generate(string $prompt, string $ratio = '1:1'): arra
 
     return [
         'ok' => true,
+        'called_provider' => true,
+        'attempt_id' => $attemptId,
         'bytes' => $bytes,
         'mime' => $mime,
         'provider' => 'nanobanana21',
@@ -283,7 +292,22 @@ function rateb_gemini_nano_log(array $row): void
  */
 function rateb_gemini_nano_handle_campaign_image(array $campaign): void
 {
+    require_once dirname(__DIR__) . '/campaign/approval-billing.php';
     $arabic = function_exists('ui_language') && ui_language() === 'ar';
+    $campaignId = (int) ($campaign['id'] ?? 0);
+    $userId = (int) ($campaign['user_id'] ?? ($_SESSION['user_id'] ?? 0));
+    $lockCheck = rateb_campaign_lock_for_generation(db(), $campaignId, $userId);
+    if (!$lockCheck['ok']) {
+        http_response_code($lockCheck['code'] === 'not_found' ? 404 : 409);
+        echo json_encode([
+            'error' => $arabic ? 'الحملة معتمدة أو مغلقة ولا يمكن تعديل معاينتها.' : 'This campaign is approved or closed.',
+            'code' => $lockCheck['code'],
+            'state' => 'failed',
+            'provider' => 'nanobanana21',
+        ], JSON_UNESCAPED_UNICODE);
+        return;
+    }
+    $campaign = $lockCheck['campaign'];
     if (!rateb_gemini_nano_configured()) {
         http_response_code(503);
         echo json_encode([
@@ -322,6 +346,21 @@ function rateb_gemini_nano_handle_campaign_image(array $campaign): void
     }
     $prompt = rateb_gemini_nano_campaign_prompt($campaign, $ratio);
     $gen = rateb_gemini_nano_generate($prompt, $ratio);
+    if (!empty($gen['called_provider'])) {
+        $attemptId = (string) ($gen['attempt_id'] ?? rateb_new_provider_attempt_id('nanobanana21'));
+        rateb_record_preview_expense(db(), [
+            'user_id' => $userId,
+            'campaign_id' => $campaignId,
+            'stage' => 'image',
+            'provider' => 'gemini',
+            'model' => (string) ($gen['model'] ?? rateb_gemini_nano_model_id()),
+            'units' => 1,
+            'attempt_status' => !empty($gen['ok']) ? 'succeeded' : ((int) ($gen['http'] ?? 0) >= 200 && (int) ($gen['http'] ?? 0) < 300 ? 'rejected' : 'failed'),
+            'cost_basis' => 'estimated',
+            'idempotency_key' => 'preview_image:' . $campaignId . ':' . $attemptId,
+            'metadata' => ['ratio' => $ratio, 'error' => (string) ($gen['error'] ?? '')],
+        ]);
+    }
     if (empty($gen['ok'])) {
         http_response_code(502);
         echo json_encode([

@@ -17,6 +17,18 @@ session_write_close();
 @set_time_limit(180);
 
 $campaign = media_owned_campaign((int) ($_POST['campaign_id'] ?? 0));
+if (rateb_campaign_is_closed_for_preview($campaign)) {
+    http_response_code(409);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode([
+        'ok' => false,
+        'job_id' => 0,
+        'status' => 'failed',
+        'code' => 'campaign_closed',
+        'error' => ui_language() === 'ar' ? 'الحملة معتمدة أو مغلقة.' : 'Campaign is approved or closed.',
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
 $arabic = ui_language() === 'ar';
 $seconds = (int) ($_POST['seconds'] ?? 10);
 if ($seconds < 4) {

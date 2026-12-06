@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/campaign-capacity-gate.php';
 require_once __DIR__ . '/engine.php';
+require_once __DIR__ . '/../campaign/approval-billing.php';
 require_once __DIR__ . '/../ai/hamsa.php';
 require_once __DIR__ . '/../ai/tts-pronunciation.php';
 require_once __DIR__ . '/../media/library.php';
@@ -111,13 +112,29 @@ function rateb_direct_ensure_saudi_voice(PDO $pdo, array $campaign, string $scri
         return ['ok' => false, 'code' => 'invalid', 'media_id' => 0];
     }
     $ttsInput = rateb_tts_normalize_pronunciation($script);
+    $attemptId = rateb_new_provider_attempt_id('hamsa_direct');
     $speech = rateb_hamsa_speech($ttsInput, (string) ($voice['provider_voice_id'] ?? ''), [
         'emotion' => rateb_hamsa_emotion_for_tone('corporate'),
         'dialect' => (string) ($voice['dialect_code'] ?? 'ksa'),
         'speaker' => (string) ($voice['speaker'] ?? $voice['provider_voice_id'] ?? ''),
         'casual' => false,
     ]);
-    if (empty($speech['ok']) || (string) ($speech['bytes'] ?? '') === '') {
+    $speechOk = !empty($speech['ok']) && (string) ($speech['bytes'] ?? '') !== '';
+    if ((string) ($speech['error'] ?? '') !== 'not_configured') {
+        rateb_record_preview_expense($pdo, [
+            'user_id' => (int) $campaign['user_id'],
+            'campaign_id' => (int) $campaign['id'],
+            'stage' => 'voice',
+            'provider' => 'hamsa',
+            'model' => 'hamsa_ksa_fahd',
+            'units' => 1,
+            'seconds' => 10,
+            'attempt_status' => $speechOk ? 'succeeded' : 'failed',
+            'cost_basis' => 'estimated',
+            'idempotency_key' => 'preview_voice:direct:' . (int) $campaign['id'] . ':' . $attemptId,
+        ]);
+    }
+    if (!$speechOk) {
         return ['ok' => false, 'code' => (string) ($speech['error'] ?? 'provider'), 'media_id' => 0];
     }
     $mime = (string) ($speech['mime'] ?? 'audio/mpeg');
@@ -135,6 +152,11 @@ function rateb_direct_ensure_saudi_voice(PDO $pdo, array $campaign, string $scri
  */
 function rateb_direct_produce_start(PDO $pdo, array $campaign, array $images, int $seconds = 10): array
 {
+    $lockCheck = rateb_campaign_lock_for_generation($pdo, (int) ($campaign['id'] ?? 0), (int) ($campaign['user_id'] ?? 0));
+    if (!$lockCheck['ok']) {
+        return ['ok' => false, 'code' => $lockCheck['code'], 'job_id' => 0, 'status' => 'failed'];
+    }
+    $campaign = $lockCheck['campaign'];
     $capacity = rateb_campaign_creation_capacity_gate();
     if (empty($capacity['ok'])) {
         return ['ok' => false, 'code' => 'no_verified_video_capacity', 'job_id' => 0, 'status' => 'failed'];

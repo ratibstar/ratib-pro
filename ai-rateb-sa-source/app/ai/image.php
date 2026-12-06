@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/../media/library.php';
 require_once __DIR__ . '/../plans.php';
+require_once __DIR__ . '/../campaign/approval-billing.php';
 require_once __DIR__ . '/../watermark.php';
 require_once __DIR__ . '/image-providers.php';
 require_once __DIR__ . '/gemini-nano.php';
@@ -26,10 +27,21 @@ if ($expected === '' || !hash_equals($expected, $csrf)) {
 
 // Cloudflare/Flux + Horde caption can exceed 60s end-to-end.
 set_time_limit(120);
-$campaign = media_owned_campaign((int) ($_POST['campaign_id'] ?? 0));
-$now = time();
 $userId = (int) $_SESSION['user_id'];
+$lockCheck = rateb_campaign_lock_for_generation(db(), (int) ($_POST['campaign_id'] ?? 0), $userId);
+if (!$lockCheck['ok']) {
+    if ($lockCheck['code'] === 'not_found') {
+        http_response_code(404);
+        exit('Campaign not found.');
+    }
+    http_response_code(409);
+    echo json_encode(['error' => ui_language() === 'ar' ? 'الحملة معتمدة أو مغلقة.' : 'Campaign is approved or closed.', 'code' => 'campaign_closed', 'state' => 'failed'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+$campaign = $lockCheck['campaign'];
+$now = time();
 $campaignId = (int) $campaign['id'];
+$GLOBALS['rateb_image_llm_ctx'] = ['user_id' => $userId, 'campaign_id' => $campaignId, 'usage_id' => 0];
 $providerChoice = strtolower(trim((string) ($_POST['image_provider'] ?? '')));
 if (in_array($providerChoice, ['nanobanana21', 'gemini_nano', 'gemini-nano-banana-2.1'], true)) {
     // Dedicated Nano Banana 2.1 path: no RATEB credit debit; hard paid-entitlement gate inside adapter.
@@ -116,6 +128,7 @@ if ((string) ($decision['action'] ?? '') === 'denied') {
 }
 ai_image_dispatch($campaign, $decision, $postedJobId, $now);
 $usageId = (int) ($decision['usage_id'] ?? 0);
+$GLOBALS['rateb_image_llm_ctx']['usage_id'] = $usageId;
 $freeImageNoCredit = rateb_image_free_no_credit();
 if ((!$freeImageNoCredit && $usageId < 1) || !rateb_image_job_allows_new_reservation($decision)) {
     http_response_code(503);
@@ -136,6 +149,26 @@ if ($syncPrompt === '') {
 }
 $syncPromptFinal = $syncPrompt !== '' ? $syncPrompt : $prompt;
 $sync = rateb_image_generate_sync($syncPromptFinal, $ratioSize[0], $ratioSize[1]);
+foreach ((array) ($sync['attempts'] ?? []) as $syncAtt) {
+    if (!is_array($syncAtt) || empty($syncAtt['called_provider'])) {
+        continue;
+    }
+    $attProvider = (string) ($syncAtt['provider'] ?? 'sync');
+    $attId = (string) ($syncAtt['attempt_id'] ?? rateb_new_provider_attempt_id('sync_' . $attProvider));
+    rateb_record_preview_expense(db(), [
+        'user_id' => $userId,
+        'campaign_id' => $campaignId,
+        'usage_id' => $usageId > 0 ? $usageId : null,
+        'stage' => 'image',
+        'provider' => $attProvider,
+        'model' => (string) ($syncAtt['model'] ?? $attProvider),
+        'units' => 1,
+        'attempt_status' => !empty($syncAtt['ok']) ? 'succeeded' : 'failed',
+        'cost_basis' => 'estimated',
+        'idempotency_key' => 'preview_image:' . $campaignId . ':' . $attId,
+        'metadata' => ['http' => $syncAtt['http'] ?? null, 'error' => (string) ($syncAtt['error'] ?? '')],
+    ]);
+}
 rateb_image_prompt_log([
     'campaign_id' => $campaignId,
     'user_id' => $userId,
@@ -222,11 +255,28 @@ if ($sourceImage !== null) {
 }
 $payload = json_encode($payloadData, JSON_UNESCAPED_UNICODE);
 
+$hordeAttemptId = rateb_new_provider_attempt_id('horde');
 $submit = ai_horde_request('POST', 'https://aihorde.net/api/v2/generate/async', $payload);
 if (in_array($submit['http'], [401, 403], true)) {
     $payload = json_encode($payloadData, JSON_UNESCAPED_UNICODE);
     $submit = ai_horde_request('POST', 'https://aihorde.net/api/v2/generate/async', $payload, 20, true);
 }
+$submittedJob = json_decode($submit['body'], true);
+$submittedJobId = is_array($submittedJob) ? strtolower((string) ($submittedJob['id'] ?? '')) : '';
+$hordeAccepted = $submit['http'] === 202 && preg_match('/^[a-f0-9-]{36}$/', $submittedJobId) === 1;
+rateb_record_preview_expense(db(), [
+    'user_id' => $userId,
+    'campaign_id' => $campaignId,
+    'usage_id' => $usageId > 0 ? $usageId : null,
+    'stage' => 'image',
+    'provider' => 'horde',
+    'model' => $imageModel,
+    'units' => 1,
+    'attempt_status' => $hordeAccepted ? 'succeeded' : 'failed',
+    'cost_basis' => 'estimated',
+    'idempotency_key' => $hordeAccepted ? ('preview_image:horde:' . $submittedJobId) : ('preview_image:horde:' . $hordeAttemptId),
+    'metadata' => ['http' => (int) $submit['http']],
+]);
 if ($submit['http'] !== 202) {
     if (ai_image_try_openai_provider4($campaign, $userId, $usageId, $promptContext, $promptData, $prompt, $ratioSize, (array) ($sync['attempts'] ?? []), $now, 'submit_http_' . (int) $submit['http'])) {
         exit;
@@ -409,6 +459,22 @@ function ai_image_try_openai_provider4(
         return false;
     }
     $openai = rateb_image_openai_try($prompt, (int) $ratioSize[0], (int) $ratioSize[1], $userId, $pkg);
+    if (!empty($openai['called_provider'])) {
+        $oaAttemptId = (string) ($openai['attempt_id'] ?? rateb_new_provider_attempt_id('openai_img'));
+        rateb_record_preview_expense(db(), [
+            'user_id' => $userId,
+            'campaign_id' => (int) ($campaign['id'] ?? 0),
+            'usage_id' => $usageId > 0 ? $usageId : null,
+            'stage' => 'image',
+            'provider' => 'openai',
+            'model' => (string) ($openai['model'] ?? 'gpt-image-2.6-flare'),
+            'units' => 1,
+            'attempt_status' => !empty($openai['ok']) ? 'succeeded' : 'failed',
+            'cost_basis' => 'estimated',
+            'idempotency_key' => 'preview_image:' . (int) ($campaign['id'] ?? 0) . ':' . $oaAttemptId,
+            'metadata' => ['http' => $openai['http'] ?? null, 'error' => (string) ($openai['error'] ?? '')],
+        ]);
+    }
     rateb_image_prompt_log([
         'campaign_id' => (int) ($campaign['id'] ?? 0),
         'user_id' => $userId,
@@ -734,6 +800,16 @@ function ai_horde_finish_job(array $campaign, string $jobId): void
     if ($imageUrl === '') {
         ai_image_pending($jobId, 3);
     }
+    rateb_record_preview_expense(db(), [
+        'user_id' => $userId,
+        'campaign_id' => (int) $campaign['id'],
+        'usage_id' => $usageId > 0 ? $usageId : null,
+        'stage' => 'image',
+        'provider' => 'horde',
+        'model' => $modelName,
+        'units' => 1,
+        'idempotency_key' => 'preview_image:horde:' . $jobId,
+    ]);
     if (!ai_image_url_allowed($imageUrl)) {
         ai_image_release($userId, $jobId, $usageId, 'failed');
         http_response_code(502);
@@ -961,13 +1037,28 @@ function ai_image_retry_unrelated(array $campaign, array $bound, array $context,
     }
     // Marketing retries stay txt2img — seed img2img drifts off the campaign storyboard.
     $payload = json_encode($payloadData, JSON_UNESCAPED_UNICODE);
+    $retryAttemptId = rateb_new_provider_attempt_id('horde_retry');
     $submit = ai_horde_request('POST', 'https://aihorde.net/api/v2/generate/async', $payload);
     if (in_array($submit['http'], [401, 403], true)) {
         $submit = ai_horde_request('POST', 'https://aihorde.net/api/v2/generate/async', $payload, 20, true);
     }
     $job = json_decode($submit['body'], true);
     $newJobId = is_array($job) ? strtolower((string) ($job['id'] ?? '')) : '';
-    if ($submit['http'] !== 202 || preg_match('/^[a-f0-9-]{36}$/', $newJobId) !== 1) {
+    $retryAccepted = $submit['http'] === 202 && preg_match('/^[a-f0-9-]{36}$/', $newJobId) === 1;
+    rateb_record_preview_expense(db(), [
+        'user_id' => $userId,
+        'campaign_id' => (int) $campaign['id'],
+        'usage_id' => $usageId > 0 ? $usageId : null,
+        'stage' => 'image',
+        'provider' => 'horde',
+        'model' => $imageModels[0],
+        'units' => 1,
+        'attempt_status' => $retryAccepted ? 'succeeded' : 'failed',
+        'cost_basis' => 'estimated',
+        'idempotency_key' => $retryAccepted ? ('preview_image:horde:' . $newJobId) : ('preview_image:horde:' . $retryAttemptId),
+        'metadata' => ['retry_of' => $oldJobId, 'http' => (int) $submit['http']],
+    ]);
+    if (!$retryAccepted) {
         return '';
     }
     $created = (int) ($bound['created'] ?? time());
@@ -1087,6 +1178,7 @@ function ai_image_relevance_check(array $facts, string $caption): array
         'temperature' => 0,
         'max_tokens' => 300,
     ], JSON_UNESCAPED_UNICODE);
+    $llmAttemptId = rateb_new_provider_attempt_id('image_relevance');
     $ch = curl_init(rtrim((string) ($cfg['base_url'] ?? ''), '/') . '/chat/completions');
     curl_setopt_array($ch, [
         CURLOPT_POST => true,
@@ -1099,6 +1191,23 @@ function ai_image_relevance_check(array $facts, string $caption): array
     $raw = curl_exec($ch);
     $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
     curl_close($ch);
+    $imgCtx = $GLOBALS['rateb_image_llm_ctx'] ?? null;
+    if (is_array($imgCtx) && !empty($imgCtx['campaign_id']) && !empty($imgCtx['user_id'])) {
+        $host = strtolower((string) parse_url((string) ($cfg['base_url'] ?? ''), PHP_URL_HOST));
+        $llmProv = str_contains($host, 'groq') ? 'groq' : (str_contains($host, 'openai') ? 'openai' : 'deepseek');
+        rateb_record_preview_expense(db(), [
+            'user_id' => (int) $imgCtx['user_id'],
+            'campaign_id' => (int) $imgCtx['campaign_id'],
+            'usage_id' => !empty($imgCtx['usage_id']) ? (int) $imgCtx['usage_id'] : null,
+            'stage' => 'image_relevance',
+            'provider' => $llmProv,
+            'model' => (string) ($cfg['model'] ?? 'deepseek-chat'),
+            'units' => 1,
+            'attempt_status' => ($raw !== false && $code >= 200 && $code < 300) ? 'succeeded' : 'failed',
+            'cost_basis' => 'estimated',
+            'idempotency_key' => 'preview_img_rel:' . (int) $imgCtx['campaign_id'] . ':' . $llmAttemptId,
+        ]);
+    }
     if ($raw === false || $code < 200 || $code >= 300) {
         return ['status' => 'unavailable'];
     }
@@ -1282,6 +1391,7 @@ function ai_image_plan(array $facts): array
         'temperature' => 0.2,
         'max_tokens' => 1200,
     ], JSON_UNESCAPED_UNICODE);
+    $planAttemptId = rateb_new_provider_attempt_id('image_plan');
     $ch = curl_init(rtrim((string) ($cfg['base_url'] ?? ''), '/') . '/chat/completions');
     curl_setopt_array($ch, [
         CURLOPT_POST => true,
@@ -1294,6 +1404,23 @@ function ai_image_plan(array $facts): array
     $raw = curl_exec($ch);
     $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
     curl_close($ch);
+    $imgCtx = $GLOBALS['rateb_image_llm_ctx'] ?? null;
+    if (is_array($imgCtx) && !empty($imgCtx['campaign_id']) && !empty($imgCtx['user_id'])) {
+        $host = strtolower((string) parse_url((string) ($cfg['base_url'] ?? ''), PHP_URL_HOST));
+        $llmProv = str_contains($host, 'groq') ? 'groq' : (str_contains($host, 'openai') ? 'openai' : 'deepseek');
+        rateb_record_preview_expense(db(), [
+            'user_id' => (int) $imgCtx['user_id'],
+            'campaign_id' => (int) $imgCtx['campaign_id'],
+            'usage_id' => !empty($imgCtx['usage_id']) ? (int) $imgCtx['usage_id'] : null,
+            'stage' => 'image_plan',
+            'provider' => $llmProv,
+            'model' => (string) ($cfg['model'] ?? 'deepseek-chat'),
+            'units' => 1,
+            'attempt_status' => ($raw !== false && $code >= 200 && $code < 300) ? 'succeeded' : 'failed',
+            'cost_basis' => 'estimated',
+            'idempotency_key' => 'preview_img_plan:' . (int) $imgCtx['campaign_id'] . ':' . $planAttemptId,
+        ]);
+    }
     if ($raw === false || $code < 200 || $code >= 300) {
         return ['status' => 'unavailable'];
     }

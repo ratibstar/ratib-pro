@@ -259,6 +259,7 @@ function rateb_image_openai_generate(string $prompt, int $width, int $height): a
     if ($payload === false) {
         return ['ok' => false, 'error' => 'encode', 'duration_ms' => 0];
     }
+    $attemptId = 'openai_' . bin2hex(random_bytes(8));
     $ch = curl_init('https://api.openai.com/v1/images/generations');
     curl_setopt_array($ch, [
         CURLOPT_POST => true,
@@ -278,29 +279,29 @@ function rateb_image_openai_generate(string $prompt, int $width, int $height): a
     curl_close($ch);
     $durationMs = (int) max(0, round((microtime(true) - $started) * 1000));
     if ($errno === 28) {
-        return ['ok' => false, 'error' => 'timeout', 'http' => $http, 'duration_ms' => $durationMs];
+        return ['ok' => false, 'called_provider' => true, 'attempt_id' => $attemptId, 'model' => $cfg['model'], 'error' => 'timeout', 'http' => $http, 'duration_ms' => $durationMs];
     }
     if ($errno !== 0) {
-        return ['ok' => false, 'error' => 'http_0', 'detail' => 'curl_' . $errno, 'http' => $http, 'duration_ms' => $durationMs];
+        return ['ok' => false, 'called_provider' => true, 'attempt_id' => $attemptId, 'model' => $cfg['model'], 'error' => 'http_0', 'detail' => 'curl_' . $errno, 'http' => $http, 'duration_ms' => $durationMs];
     }
     if (!is_string($body) || $http < 200 || $http >= 300) {
         $snippet = is_string($body) ? rateb_image_provider_sanitize_detail($body) : '';
-        return ['ok' => false, 'error' => 'http_' . $http, 'detail' => $snippet, 'http' => $http, 'duration_ms' => $durationMs];
+        return ['ok' => false, 'called_provider' => true, 'attempt_id' => $attemptId, 'model' => $cfg['model'], 'error' => 'http_' . $http, 'detail' => $snippet, 'http' => $http, 'duration_ms' => $durationMs];
     }
     $decoded = json_decode($body, true);
     if (!is_array($decoded)) {
-        return ['ok' => false, 'error' => 'api', 'detail' => 'invalid_json', 'http' => $http, 'duration_ms' => $durationMs];
+        return ['ok' => false, 'called_provider' => true, 'attempt_id' => $attemptId, 'model' => $cfg['model'], 'error' => 'api', 'detail' => 'invalid_json', 'http' => $http, 'duration_ms' => $durationMs];
     }
     $b64 = '';
     if (is_array($decoded['data'][0] ?? null)) {
         $b64 = (string) ($decoded['data'][0]['b64_json'] ?? '');
     }
     if ($b64 === '') {
-        return ['ok' => false, 'error' => 'empty', 'http' => $http, 'duration_ms' => $durationMs];
+        return ['ok' => false, 'called_provider' => true, 'attempt_id' => $attemptId, 'model' => $cfg['model'], 'error' => 'empty', 'http' => $http, 'duration_ms' => $durationMs];
     }
     $bytes = base64_decode($b64, true);
     if ($bytes === false || strlen($bytes) < 32) {
-        return ['ok' => false, 'error' => 'empty', 'http' => $http, 'duration_ms' => $durationMs];
+        return ['ok' => false, 'called_provider' => true, 'attempt_id' => $attemptId, 'model' => $cfg['model'], 'error' => 'empty', 'http' => $http, 'duration_ms' => $durationMs];
     }
     $mime = rateb_image_provider_mime($bytes);
     if ($mime === null) {
@@ -317,6 +318,8 @@ function rateb_image_openai_generate(string $prompt, int $width, int $height): a
     }
     return [
         'ok' => true,
+        'called_provider' => true,
+        'attempt_id' => $attemptId,
         'bytes' => $bytes,
         'mime' => $mime,
         'model' => $cfg['model'],
@@ -1206,16 +1209,21 @@ function rateb_image_generate_sync(string $prompt, int $width, int $height, ?arr
 
     foreach ($providers as $provider) {
         $started = microtime(true);
+        $attemptId = 'sync_' . $provider . '_' . bin2hex(random_bytes(8));
+        $calledProvider = false;
         if (is_array($mocks) && array_key_exists($provider, $mocks)) {
             $handler = $mocks[$provider];
-            $r = is_callable($handler) ? (array) $handler($prompt, $width, $height) : ['ok' => false, 'error' => 'not_configured'];
+            $calledProvider = is_callable($handler);
+            $r = $calledProvider ? (array) $handler($prompt, $width, $height) : ['ok' => false, 'error' => 'not_configured'];
         } elseif ($provider === 'cloudflare') {
             if (!rateb_image_cf_configured()) {
                 $r = ['ok' => false, 'error' => 'not_configured'];
             } else {
+                $calledProvider = true;
                 $r = rateb_image_cf_generate($prompt, $width, $height);
             }
         } elseif ($provider === 'pollinations') {
+            $calledProvider = true;
             $r = rateb_image_pollinations_generate($prompt, $width, $height);
         } else {
             $r = ['ok' => false, 'error' => 'not_configured'];
@@ -1223,11 +1231,16 @@ function rateb_image_generate_sync(string $prompt, int $width, int $height, ?arr
 
         $durationMs = (int) max(0, round((microtime(true) - $started) * 1000));
         $error = (string) ($r['error'] ?? '');
+        if ($error === 'not_configured' || $error === 'encode') {
+            $calledProvider = false;
+        }
         $detail = rateb_image_provider_sanitize_detail((string) ($r['detail'] ?? ''));
         $http = isset($r['http']) ? (int) $r['http'] : null;
         $ok = !empty($r['ok']);
         $class = $ok ? 'ok' : rateb_image_provider_classify_failure($error, $detail);
         $attempt = [
+            'attempt_id' => $attemptId,
+            'called_provider' => $calledProvider,
             'provider' => $provider,
             'model' => (string) ($r['model'] ?? ''),
             'ok' => $ok,
@@ -1242,6 +1255,7 @@ function rateb_image_generate_sync(string $prompt, int $width, int $height, ?arr
         if ($ok) {
             return [
                 'ok' => true,
+                'attempt_id' => $attemptId,
                 'bytes' => (string) ($r['bytes'] ?? ''),
                 'mime' => (string) ($r['mime'] ?? 'image/jpeg'),
                 'model' => (string) ($r['model'] ?? ''),

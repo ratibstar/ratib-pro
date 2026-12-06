@@ -5,13 +5,12 @@ require_once __DIR__.'/app/video/campaign-capacity-gate.php';
 require_login();
 if($_SERVER['REQUEST_METHOD']!=='POST') exit('Method not allowed');
 check_csrf();
-$capacity = rateb_campaign_creation_capacity_gate();
-if (empty($capacity['ok'])) {
-    rateb_campaign_creation_deny_response(false);
-}
+rateb_campaign_creation_capacity_gate();
 $price = campaign_money_or_null((string) ($_POST['price'] ?? ''));
 $budget = campaign_money_or_null((string) ($_POST['budget'] ?? ''));
-$status = campaign_one_of((string) ($_POST['status'] ?? 'draft'), campaign_status_values(), 'draft');
+// New campaigns always open as unbilled preview drafts; ready/settled status requires atomic approval.
+require_once __DIR__ . '/app/campaign/approval-billing.php';
+$status = campaign_one_of((string) ($_POST['status'] ?? 'draft'), ['draft', 'in_progress'], 'draft');
 $s=db()->prepare("INSERT INTO campaigns (user_id,title,product_name,description,price,target_customer,status,objective,start_date,end_date,budget,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?, NOW(), NOW())");
 $s->execute([
     $_SESSION['user_id'],
@@ -27,6 +26,7 @@ $s->execute([
     $budget,
 ]);
 $campaignId = (int) db()->lastInsertId();
+rateb_campaign_touch_activity(db(), $campaignId, (int) $_SESSION['user_id']);
 rateb_sync_brief(db(), (int) $_SESSION['user_id'], $campaignId, [
     'product' => (string) ($_POST['product_name'] ?? ''),
     'description' => (string) ($_POST['description'] ?? ''),

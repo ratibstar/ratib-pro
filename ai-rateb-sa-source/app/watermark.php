@@ -39,3 +39,143 @@ function rateb_apply_watermark(string $bytes, string $mime): array
     }
     return ['bytes' => $output, 'mime' => $outMime];
 }
+
+/**
+ * Downscaled, visibly watermarked preview image for unsettled campaigns.
+ *
+ * @return array{bytes:string,mime:string}
+ */
+function rateb_preview_watermarked_image(string $bytes): array
+{
+    if (!function_exists('imagecreatefromstring')) {
+        throw new RuntimeException('watermark');
+    }
+    $src = @imagecreatefromstring($bytes);
+    if ($src === false) {
+        throw new RuntimeException('watermark');
+    }
+    $srcW = imagesx($src);
+    $srcH = imagesy($src);
+    $scale = min(1.0, 640 / max(1, max($srcW, $srcH)));
+    $dstW = max(64, (int) round($srcW * $scale));
+    $dstH = max(64, (int) round($srcH * $scale));
+    $canvas = imagecreatetruecolor($dstW, $dstH);
+    if ($canvas === false) {
+        imagedestroy($src);
+        throw new RuntimeException('watermark');
+    }
+    imagecopyresampled($canvas, $src, 0, 0, 0, 0, $dstW, $dstH, $srcW, $srcH);
+    imagedestroy($src);
+
+    imagealphablending($canvas, true);
+    $bandBg = imagecolorallocatealpha($canvas, 12, 12, 20, 52);
+    $fg = imagecolorallocatealpha($canvas, 255, 255, 255, 28);
+    $text = 'RATEB AI PREVIEW - UNAPPROVED';
+    $font = 4;
+    $tw = imagefontwidth($font) * strlen($text);
+    $th = imagefontheight($font);
+
+    // Tiled horizontal preview bands across the image so cropping cannot remove the watermark.
+    for ($y = (int) round($dstH * 0.22); $y < $dstH - $th; $y += max(90, (int) round($dstH * 0.28))) {
+        imagefilledrectangle($canvas, 0, $y - 6, $dstW, $y + $th + 6, $bandBg);
+        for ($x = 16; $x < $dstW; $x += $tw + 48) {
+            imagestring($canvas, $font, $x, $y, $text, $fg);
+        }
+    }
+
+    ob_start();
+    $saved = imagejpeg($canvas, null, 68);
+    $out = ob_get_clean();
+    imagedestroy($canvas);
+    if ($saved !== true || !is_string($out) || $out === '') {
+        throw new RuntimeException('watermark');
+    }
+    return ['bytes' => $out, 'mime' => 'image/jpeg'];
+}
+
+function rateb_find_ffmpeg_binary(): string
+{
+    foreach (['/home/admin/bin/ffmpeg', '/usr/local/bin/ffmpeg', '/usr/bin/ffmpeg'] as $candidate) {
+        if (is_executable($candidate)) {
+            return $candidate;
+        }
+    }
+    return 'ffmpeg';
+}
+
+/**
+ * Generate or reuse cached preview-quality watermarked video/audio for unsettled campaigns.
+ * Fails closed (throws RuntimeException) rather than ever exposing original master files.
+ *
+ * @return array{path:string,mime:string}
+ */
+function rateb_preview_watermarked_av_file(string $sourcePath, string $kind, int $campaignId, int $mediaId): array
+{
+    if (!is_file($sourcePath) || !function_exists('proc_open')) {
+        throw new RuntimeException('preview_unavailable');
+    }
+    $cacheDir = dirname($sourcePath) . '/preview-wm';
+    if (!is_dir($cacheDir) && !@mkdir($cacheDir, 0700, true) && !is_dir($cacheDir)) {
+        throw new RuntimeException('preview_unavailable');
+    }
+    $ffmpeg = rateb_find_ffmpeg_binary();
+
+    if ($kind === 'video') {
+        $target = $cacheDir . '/preview-' . $campaignId . '-' . $mediaId . '.mp4';
+        if (is_file($target) && filesize($target) > 1000 && filemtime($target) >= filemtime($sourcePath)) {
+            return ['path' => $target, 'mime' => 'video/mp4'];
+        }
+        // Try burned-in RATEB AI PREVIEW text + preview band at 480p low-bitrate; fall back to visible preview grid bars if drawtext font is absent.
+        $vfText = "scale=-2:480,drawbox=x=0:y=(ih*0.42):w=iw:h=52:color=black@0.55:t=fill,drawtext=text='RATEB AI PREVIEW':x=(w-text_w)/2:y=(h*0.42)+14:fontsize=24:fontcolor=white@0.85";
+        $vfBars = "scale=-2:480,drawbox=x=0:y=(ih*0.25):w=iw:h=28:color=black@0.50:t=fill,drawbox=x=0:y=(ih*0.50):w=iw:h=36:color=white@0.38:t=fill,drawbox=x=0:y=(ih*0.75):w=iw:h=28:color=black@0.50:t=fill";
+        foreach ([$vfText, $vfBars] as $vf) {
+            $tmp = $target . '.tmp.mp4';
+            @unlink($tmp);
+            $cmd = [$ffmpeg, '-y', '-i', $sourcePath, '-vf', $vf, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '31', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '64k', '-movflags', '+faststart', $tmp];
+            $proc = @proc_open($cmd, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+            if (is_resource($proc)) {
+                fclose($pipes[0]);
+                stream_get_contents($pipes[1]);
+                stream_get_contents($pipes[2]);
+                fclose($pipes[1]);
+                fclose($pipes[2]);
+                if (proc_close($proc) === 0 && is_file($tmp) && filesize($tmp) > 1000) {
+                    @chmod($tmp, 0600);
+                    @rename($tmp, $target);
+                    return ['path' => $target, 'mime' => 'video/mp4'];
+                }
+            }
+            @unlink($tmp);
+        }
+        throw new RuntimeException('preview_unavailable');
+    }
+
+    if ($kind === 'audio') {
+        $target = $cacheDir . '/preview-' . $campaignId . '-' . $mediaId . '.mp3';
+        if (is_file($target) && filesize($target) > 256 && filemtime($target) >= filemtime($sourcePath)) {
+            return ['path' => $target, 'mime' => 'audio/mpeg'];
+        }
+        $tmp = $target . '.tmp.mp3';
+        @unlink($tmp);
+        // Low-bitrate mono preview mixed with a soft periodic watermark chime every 5 seconds.
+        $filter = "[0:a]aresample=22050,pan=mono|c0=0.85*c0[vo];aevalsrc='0.06*sin(2*PI*880*t)*lt(mod(t,5),0.18)':s=22050:d=120[wm];[vo][wm]amix=inputs=2:duration=first:dropout_transition=0";
+        $cmd = [$ffmpeg, '-y', '-i', $sourcePath, '-filter_complex', $filter, '-c:a', 'libmp3lame', '-b:a', '48k', $tmp];
+        $proc = @proc_open($cmd, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        if (is_resource($proc)) {
+            fclose($pipes[0]);
+            stream_get_contents($pipes[1]);
+            stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            if (proc_close($proc) === 0 && is_file($tmp) && filesize($tmp) > 256) {
+                @chmod($tmp, 0600);
+                @rename($tmp, $target);
+                return ['path' => $target, 'mime' => 'audio/mpeg'];
+            }
+        }
+        @unlink($tmp);
+        throw new RuntimeException('preview_unavailable');
+    }
+
+    throw new RuntimeException('preview_unavailable');
+}

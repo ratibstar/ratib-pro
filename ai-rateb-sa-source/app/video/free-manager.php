@@ -13,6 +13,9 @@ final class FreeOnlineVideoManager implements RatebVideoProvider
     /** @var array<string,RatebVideoProvider> */
     private array $adapters;
 
+    /** @var list<array{attempt_id:string,provider:string,ok:bool,task_id?:string,error?:string,seconds:int}> */
+    private array $lastAttempts = [];
+
     public function __construct()
     {
         $this->adapters = [
@@ -44,6 +47,18 @@ final class FreeOnlineVideoManager implements RatebVideoProvider
     public function statuses(bool $probe = false): array
     {
         return rateb_video_free_provider_statuses($probe);
+    }
+
+    /**
+     * Drain recorded provider create attempts from the last generateWithFailover() call.
+     *
+     * @return list<array{attempt_id:string,provider:string,ok:bool,task_id?:string,error?:string,seconds:int}>
+     */
+    public function drainAttempts(): array
+    {
+        $out = $this->lastAttempts;
+        $this->lastAttempts = [];
+        return $out;
     }
 
     public function generateFromImage(string $imageDataUri, string $prompt, int $seconds, string $ratio, bool $ignoreCooldown = false): array
@@ -99,6 +114,7 @@ final class FreeOnlineVideoManager implements RatebVideoProvider
         string $ratio,
         bool $ignoreCooldown = false
     ): array {
+        $this->lastAttempts = [];
         $tried = [];
         $sawCapacityBlock = false;
         $started = hrtime(true);
@@ -136,6 +152,7 @@ final class FreeOnlineVideoManager implements RatebVideoProvider
                 continue;
             }
             $tried[] = $name;
+            $attemptId = 'vid_' . $name . '_' . bin2hex(random_bytes(8));
             try {
                 $created = $mode === 'text'
                     ? $adapter->generateFromText($prompt, $seconds, $ratio)
@@ -144,10 +161,18 @@ final class FreeOnlineVideoManager implements RatebVideoProvider
                 if ($rawId === '') {
                     throw new RuntimeException('provider');
                 }
+                $this->lastAttempts[] = [
+                    'attempt_id' => $attemptId,
+                    'provider' => $name,
+                    'ok' => true,
+                    'task_id' => $name . ':' . $rawId,
+                    'seconds' => $seconds,
+                ];
                 rateb_video_registry_clear_cooldown($name, 'accepted');
                 rateb_video_production_mark_create($name, true, 'accepted');
                 rateb_video_free_audit_write([
                     'event' => 'accepted',
+                    'attempt_id' => $attemptId,
                     'provider' => $name,
                     'mode' => $mode,
                     'seconds' => $seconds,
@@ -159,8 +184,16 @@ final class FreeOnlineVideoManager implements RatebVideoProvider
                 return ['task_id' => $name . ':' . $rawId];
             } catch (RuntimeException $e) {
                 $code = $e->getMessage();
+                $this->lastAttempts[] = [
+                    'attempt_id' => $attemptId,
+                    'provider' => $name,
+                    'ok' => false,
+                    'error' => $code,
+                    'seconds' => $seconds,
+                ];
                 rateb_video_free_audit_write([
                     'event' => 'failure',
+                    'attempt_id' => $attemptId,
                     'provider' => $name,
                     'reason' => $code,
                     'mode' => $mode,

@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/library.php';
+require_once __DIR__ . '/../campaign/approval-billing.php';
 require_login();
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -30,6 +31,11 @@ if (!isset(media_kind_mimes()[$kind])) {
 }
 try {
 $campaign = media_owned_campaign($campaignId);
+if (rateb_campaign_is_closed_for_preview($campaign)) {
+    http_response_code(409);
+    header('Location: /campaign.php?id=' . $campaignId . '#ready');
+    exit;
+}
 if (!isset(media_kind_mimes()[$kind])) {
     media_redirect($campaignId, 'type');
 }
@@ -77,6 +83,7 @@ if ($kind === 'video') {
 
 try {
     media_store_bytes($campaign, $kind, 'upload', (string) ($file['name'] ?? ''), $mime, $bytes);
+    rateb_campaign_touch_activity(db(), $campaignId, (int) $campaign['user_id']);
 } catch (Throwable $error) {
     media_redirect($campaignId, 'upload');
 }

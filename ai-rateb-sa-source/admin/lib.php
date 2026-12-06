@@ -589,7 +589,7 @@ function admin_credit_buckets(array $rows): array
             }
             continue;
         }
-        if (isset($price[$operation]) && $credits > 0) {
+        if ((isset($price[$operation]) || $operation === 'campaign_approval') && $credits > 0) {
             $consumed += $credits;
             continue;
         }

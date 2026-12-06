@@ -325,8 +325,10 @@
       stage_ready_done: 'The earlier stages are complete. Assembling the ready campaign is the next step, and it is not built yet.',
       status_draft: 'Draft',
       status_in_progress: 'In Progress',
-      status_ready: 'Ready',
+      status_ready: 'Approved & Ready',
       status_completed: 'Completed',
+      status_cancelled: 'Cancelled',
+      status_expired: 'Expired',
       content_planner: 'Content planner',
       item_title: 'Content title',
       item_body: 'Content',
@@ -770,8 +772,10 @@
       stage_ready_done: 'المراحل السابقة مكتملة. تجميع الحملة الجاهزة هو الخطوة التالية، ولم يُجهَّز بعد.',
       status_draft: 'مسودة',
       status_in_progress: 'قيد التنفيذ',
-      status_ready: 'جاهزة',
+      status_ready: 'جاهزة ومعتمدة',
       status_completed: 'مكتملة',
+      status_cancelled: 'ملغاة',
+      status_expired: 'منتهية',
       content_planner: 'مخطط المحتوى',
       item_title: 'عنوان المحتوى',
       item_body: 'المحتوى',
@@ -1026,8 +1030,8 @@
       } else if (kind === 'strategy' || kind === 'copy') {
         if (node.classList.contains('stage-credit-line')) {
           node.textContent = language === 'ar'
-            ? ('تكلفة ' + (kind === 'copy' ? 'النص الإعلاني' : 'الاستراتيجية') + ': ' + cost + ' نقاط — تُخصم بعد نجاح التوليد فقط.')
-            : ((kind === 'copy' ? 'Ad copy' : 'Strategy') + ' cost: ' + cost + ' points — charged only after successful generation.');
+            ? ('تكلفة ' + (kind === 'copy' ? 'النص الإعلاني' : 'الاستراتيجية') + ': ' + cost + ' نقاط — المعاينة مجانية والخصم عند اعتماد الحملة فقط.')
+            : ((kind === 'copy' ? 'Ad copy' : 'Strategy') + ' cost: ' + cost + ' points — preview is free; charged only on campaign approval.');
         } else {
           node.innerHTML = '<strong>' + cost + (language === 'ar' ? ' نقطة' : ' pts') + '</strong>';
         }
@@ -1045,8 +1049,8 @@
       } else if (kind === 'voice') {
         if (node.classList.contains('stage-credit-line')) {
           node.textContent = language === 'ar'
-            ? ('تكلفة الصوت: ' + cost + ' نقاط لكل دقيقة — تُخصم بعد نجاح التوليد فقط.')
-            : ('Voice cost: ' + cost + ' points per minute — charged only after successful generation.');
+            ? ('تكلفة الصوت: ' + cost + ' نقاط لكل دقيقة — المعاينة مجانية والخصم عند اعتماد الحملة فقط.')
+            : ('Voice cost: ' + cost + ' points per minute — preview is free; charged only on campaign approval.');
         } else {
           node.innerHTML = '<strong>' + cost + (language === 'ar' ? ' نقطة / دقيقة' : ' pts / min') + '</strong>';
         }
@@ -2644,8 +2648,8 @@
     if (value) value.textContent = String(total);
     else {
       box.innerHTML = (document.documentElement.lang === 'ar' || language === 'ar')
-        ? ('إجمالي تقديري للنقاط: <strong data-points-total-value>' + total + '</strong> نقطة — الخصم بعد نجاح التوليد فقط')
-        : ('Estimated points total: <strong data-points-total-value>' + total + '</strong> pts — charged only after successful generation');
+        ? ('إجمالي تقديري للنقاط: <strong data-points-total-value>' + total + '</strong> نقطة — المعاينة مجانية وتُخصم النقاط عند اعتماد الحملة فقط')
+        : ('Estimated points total: <strong data-points-total-value>' + total + '</strong> pts — preview is free; points are deducted only when you approve the campaign');
     }
     var produceValue = document.querySelector('[data-produce-total-value]');
     if (produceValue) produceValue.textContent = String(producePts);

@@ -2,6 +2,7 @@
 require_once __DIR__ . '/app/bootstrap.php';
 require_once __DIR__ . '/app/plans.php';
 require_once __DIR__ . '/app/video/engine.php';
+require_once __DIR__ . '/app/campaign/approval-billing.php';
 require_once __DIR__ . '/app/nav.php';
 require_login();
 
@@ -27,8 +28,8 @@ $arabic = ui_language() === 'ar';
 $campaignLanguage = (string) ($brief['campaign_language'] ?? 'auto');
 $status = campaign_one_of((string) ($campaign['status'] ?? 'draft'), campaign_status_values(), 'draft');
 $statusLabels = $arabic
-    ? ['draft' => 'مسودة', 'in_progress' => 'قيد التنفيذ', 'ready' => 'جاهزة', 'completed' => 'مكتملة']
-    : ['draft' => 'Draft', 'in_progress' => 'In progress', 'ready' => 'Ready', 'completed' => 'Completed'];
+    ? ['draft' => 'مسودة', 'in_progress' => 'قيد التنفيذ', 'ready' => 'جاهزة ومعتمدة', 'completed' => 'مكتملة', 'cancelled' => 'ملغاة', 'expired' => 'منتهية']
+    : ['draft' => 'Draft', 'in_progress' => 'In progress', 'ready' => 'Approved & ready', 'completed' => 'Completed', 'cancelled' => 'Cancelled', 'expired' => 'Expired'];
 $langLabels = $arabic
     ? ['ar' => 'العربية', 'en' => 'الإنجليزية', 'bilingual' => 'العربية والإنجليزية', 'auto' => 'خل RATEB يختار']
     : ['ar' => 'Arabic', 'en' => 'English', 'bilingual' => 'Arabic and English', 'auto' => 'Let RATEB choose'];
@@ -145,13 +146,18 @@ $videoDurations = rateb_video_duration_options($videoPlan);
 $videoJob = rateb_video_latest_job(db(), $id, $userId);
 $videoRunning = is_array($videoJob) && rateb_video_job_is_active_generation($videoJob);
 $approvedVideo = rateb_video_approved(db(), $id, $userId);
+$previewCompletedVideo = $approvedVideo ?: ((is_array($videoJob) && (string) ($videoJob['status'] ?? '') === 'completed' && (int) ($videoJob['output_media_id'] ?? 0) > 0) ? $videoJob : null);
 $videoConfigured = rateb_video_provider()->configured();
-$videoDone = rateb_video_stage_complete((bool) $approvedVideo, false);
+$videoDone = rateb_video_stage_complete((bool) $previewCompletedVideo, false);
 $voiceDecision = rateb_output_language(db(), $campaign);
 $approvedVoiceScript = rateb_voice_script(db(), $id, (string) ($voiceDecision['speech'] ?? 'ar') === 'en' ? 'en' : 'ar');
 $voiceEnglishBlocked = $approvedVoiceScript !== '' && !rateb_voice_text_is_arabic($approvedVoiceScript);
 $shownVoiceScript = $storedVoiceScript !== '' ? $storedVoiceScript : $approvedVoiceScript;
-$readyDone = in_array((string) ($campaign['status'] ?? ''), ['ready', 'completed'], true);
+$isSettled = rateb_campaign_has_deliverable_access($campaign);
+$isCancelledOrExpired = in_array($status, ['cancelled', 'expired'], true)
+    || in_array((string) ($campaign['approval_status'] ?? 'preview'), ['cancelled', 'expired'], true);
+$readyDone = $isSettled || in_array((string) ($campaign['status'] ?? ''), ['ready', 'completed'], true);
+$settlementQuote = rateb_campaign_agreed_quote(db(), $id, $userId);
 $features = rateb_features(db());
 $featStrategy = !empty($features['feature_ai_strategy']);
 $featCopy = !empty($features['feature_ai_copy']);
@@ -173,12 +179,6 @@ if ($featVoice) {
 }
 $priorDone += $videoDone ? 1 : 0;
 $requiredPrior = 1 + ($featStrategy ? 1 : 0) + ($featCopy ? 1 : 0) + ($featVoice ? 1 : 0) + 1;
-if ($readyDone && !$videoDone) {
-    db()->prepare("UPDATE campaigns SET status = 'in_progress', updated_at = NOW() WHERE id = ? AND user_id = ? AND status IN ('ready', 'completed')")->execute([$id, $userId]);
-    $readyDone = false;
-    $status = 'in_progress';
-    $campaign['status'] = 'in_progress';
-}
 $contentDone = $ideaDone;
 $produceProgress = ($featVideo && $videoRunning)
     || ($featVideo && is_array($videoJob) && (string) ($videoJob['status'] ?? '') === 'completed')
@@ -354,8 +354,8 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
        data-images="<?= $campaignImages !== [] ? max(1, count($campaignImages)) : 1 ?>"
        data-video-seconds="<?= (int) $videoSecondsSelected ?>"
        data-default-flow="<?= e($defaultFlowStage) ?>">
-      <?= $arabic ? ('إجمالي تقديري للنقاط: <strong data-points-total-value>' . (int) $pointsEstimate['total'] . '</strong> نقطة — الخصم بعد نجاح التوليد فقط')
-                  : ('Estimated points total: <strong data-points-total-value>' . (int) $pointsEstimate['total'] . '</strong> pts — charged only after successful generation') ?>
+      <?= $arabic ? ('إجمالي تقديري للنقاط: <strong data-points-total-value>' . (int) $pointsEstimate['total'] . '</strong> نقطة — المعاينة مجانية وتُخصم النقاط عند اعتماد الحملة فقط')
+                  : ('Estimated points total: <strong data-points-total-value>' . (int) $pointsEstimate['total'] . '</strong> pts — preview is free; points are deducted only when you approve the campaign') ?>
     </p>
   </section>
   <ol class="build-stages flow-stages" data-flow-stages="4">
@@ -1022,15 +1022,27 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
     <?php else: ?>
       <div class="studio-board">
         <div class="studio-screen">
-          <p class="badge"><?= $readyDone ? ($arabic ? 'جاهزة' : 'Ready') : ($arabic ? 'بانتظار الاعتماد' : 'Waiting for approval') ?></p>
-          <?php $readyVideoId = ($featVideo && $approvedVideo) ? (int) $approvedVideo['output_media_id'] : 0; ?>
+          <p class="badge"><?php
+            if ($isSettled) {
+                echo $arabic ? 'معتمدة ومسددة مالياً' : 'Approved & settled';
+            } elseif ($isCancelledOrExpired) {
+                echo $status === 'expired'
+                    ? ($arabic ? 'منتهية — لم تُخصم أي نقاط' : 'Expired — 0 points charged')
+                    : ($arabic ? 'ملغاة — لم تُخصم أي نقاط' : 'Cancelled — 0 points charged');
+            } else {
+                echo $arabic ? 'معاينة مجانية — بانتظار الاعتماد' : 'Preview — awaiting approval';
+            }
+          ?></p>
+          <?php $readyVideoId = ($featVideo && $previewCompletedVideo) ? (int) $previewCompletedVideo['output_media_id'] : 0; ?>
           <?php if ($readyVideoId > 0): ?>
             <article class="ready-video">
               <p class="eyebrow"><?= $arabic ? 'فيديو RATEB' : 'RATEB video' ?></p>
-              <video controls playsinline preload="metadata" src="/app/media/file.php?id=<?= $readyVideoId ?>"></video>
+              <video controls<?= $isSettled ? '' : ' controlslist="nodownload"' ?> playsinline preload="metadata" src="/app/media/file.php?id=<?= $readyVideoId ?>"></video>
               <p class="ready-actions">
-                <a class="quiet" href="/app/media/file.php?id=<?= $readyVideoId ?>" download><?= $arabic ? 'تنزيل' : 'Download' ?></a>
-                <?php if ($featVideo): ?><button type="button" class="quiet" data-open="video"><?= $arabic ? 'إعادة التوليد' : 'Regenerate' ?></button><?php endif; ?>
+                <?php if ($isSettled): ?>
+                  <a class="quiet" href="/app/media/file.php?id=<?= $readyVideoId ?>" download><?= $arabic ? 'تنزيل' : 'Download' ?></a>
+                <?php endif; ?>
+                <?php if ($featVideo && !$isSettled && !$isCancelledOrExpired): ?><button type="button" class="quiet" data-open="video"><?= $arabic ? 'إعادة التوليد' : 'Regenerate' ?></button><?php endif; ?>
               </p>
             </article>
           <?php elseif ($uploadedVideos !== []): ?>
@@ -1083,15 +1095,43 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
               <?php endforeach; ?>
             </div>
           <?php endif; ?>
-          <?php if (!$readyDone): ?>
-            <form method="post" action="/app/campaign/ready.php">
+          <?php if (!$isSettled && !$isCancelledOrExpired): ?>
+            <p class="muted">
+              <?= $arabic
+                  ? ('لم يتم خصم أي نقاط للمعاينة. عند اعتماد الحملة سيتم خصم <strong>' . (int) $settlementQuote['agreed_points'] . '</strong> نقطة دفعة واحدة.')
+                  : ('0 points charged for preview. Approving this campaign deducts <strong>' . (int) $settlementQuote['agreed_points'] . '</strong> points once.') ?>
+            </p>
+            <form method="post" action="/app/campaign/approve.php">
               <input type="hidden" name="csrf" value="<?= $csrf ?>">
               <input type="hidden" name="campaign_id" value="<?= $id ?>">
-              <button class="primary" type="submit"><?= $arabic ? 'اعتماد الحملة الجاهزة' : 'Mark the campaign ready' ?></button>
+              <input type="hidden" name="idempotency_key" value="ui_approve_<?= $id ?>_<?= (int) ($previewCompletedVideo['id'] ?? 0) ?>">
+              <button class="primary" type="submit"><?= $arabic ? ('اعتماد الحملة (' . (int) $settlementQuote['agreed_points'] . ' نقطة)') : ('Approve campaign (' . (int) $settlementQuote['agreed_points'] . ' pts)') ?></button>
             </form>
+            <form method="post" action="/app/campaign/cancel.php" style="margin-top:8px">
+              <input type="hidden" name="csrf" value="<?= $csrf ?>">
+              <input type="hidden" name="campaign_id" value="<?= $id ?>">
+              <button class="quiet" type="submit"><?= $arabic ? 'إلغاء الحملة دون خصم نقاط' : 'Cancel campaign (0 points charged)' ?></button>
+            </form>
+          <?php elseif ($isSettled): ?>
+            <p class="notice"><?= $arabic
+                ? ('تم اعتماد الحملة وتسويتها مالياً (' . (int) ($campaign['agreed_points'] ?? $settlementQuote['agreed_points']) . ' نقطة). يمكنك الآن تنزيل مخرجاتك.')
+                : ('Campaign approved and settled (' . (int) ($campaign['agreed_points'] ?? $settlementQuote['agreed_points']) . ' pts). Your assets are unlocked for download.') ?></p>
+          <?php elseif ($isCancelledOrExpired): ?>
+            <p class="notice"><?= $arabic
+                ? 'هذه الحملة ملغاة/منتهية ولم يتم خصم أي نقاط من محفظتك.'
+                : 'This campaign was cancelled/expired with 0 points deducted from your wallet.' ?></p>
+          <?php endif; ?>
+          <?php if (($_GET['approve_error'] ?? '') === 'credits'): ?>
+            <p class="notice is-error"><a href="/?pricing=1#pricing"><?= $arabic
+                ? ('رصيد النقاط غير كافٍ لاعتماد الحملة (المطلوب ' . (int) $settlementQuote['agreed_points'] . ' نقطة). لم يُخصم أي رصيد.')
+                : ('Insufficient wallet balance to approve this campaign (' . (int) $settlementQuote['agreed_points'] . ' pts required). 0 points were deducted.') ?></a></p>
+          <?php elseif (($_GET['approve_error'] ?? '') === 'generation_in_progress'): ?>
+            <p class="notice is-error"><?= $arabic ? 'لا يمكن اعتماد الحملة أثناء وجود عملية توليد نشطة. انتظر اكتمال التوليد أولاً.' : 'Cannot approve the campaign while a generation job is still in progress. Wait for generation to finish first.' ?></p>
+          <?php elseif (in_array(($_GET['approve_error'] ?? ''), ['campaign_cancelled', 'campaign_expired'], true)): ?>
+            <p class="notice is-error"><?= $arabic ? 'لا يمكن اعتماد حملة ملغاة أو منتهية الصلاحية.' : 'A cancelled or expired campaign cannot be approved.' ?></p>
           <?php endif; ?>
           <?php if (($_GET['ready_error'] ?? '') === '1'): ?>
-            <p class="notice is-error"><?= $arabic ? 'أكمل الاستراتيجية والنص والصوت وفيديو رتب المعتمد أولاً. الصور اختيارية.' : 'Finish strategy, copy, voice, and an approved RATEB video first. Images are optional.' ?></p>
+            <p class="notice is-error"><?= $arabic ? 'أكمل الاستراتيجية والنص والصوت وفيديو رتب أولاً. الصور اختيارية.' : 'Finish strategy, copy, voice, and a completed RATEB video first. Images are optional.' ?></p>
           <?php endif; ?>
         </aside>
       </div>

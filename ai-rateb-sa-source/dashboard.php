@@ -44,7 +44,7 @@ if ($campaigns) {
         }
     }
 }
-$summary = ['draft' => 0, 'in_progress' => 0, 'ready' => 0, 'completed' => 0];
+$summary = ['draft' => 0, 'in_progress' => 0, 'ready' => 0, 'completed' => 0, 'cancelled' => 0, 'expired' => 0];
 foreach ($campaigns as $row) {
     $key = (string) $row['status'];
     if (!isset($summary[$key])) {

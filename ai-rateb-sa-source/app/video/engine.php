@@ -5,6 +5,7 @@ require_once __DIR__ . '/provider.php';
 require_once __DIR__ . '/registry.php';
 require_once __DIR__ . '/queue.php';
 require_once __DIR__ . '/../plans.php';
+require_once __DIR__ . '/../campaign/approval-billing.php';
 
 function rateb_video_ratio(): string
 {
@@ -515,6 +516,11 @@ function rateb_video_ensure_default_image(PDO $pdo, array $campaign, array $imag
  */
 function rateb_video_start(PDO $pdo, array $campaign, array $strategyRow, array $copyRows, array $images, int $seconds = 5): array
 {
+    $lockCheck = rateb_campaign_lock_for_generation($pdo, (int) ($campaign['id'] ?? 0), (int) ($campaign['user_id'] ?? 0));
+    if (!$lockCheck['ok']) {
+        return ['ok' => false, 'code' => $lockCheck['code'], 'job_id' => 0, 'status' => 'failed'];
+    }
+    $campaign = $lockCheck['campaign'];
     $provider = rateb_video_provider();
     // Free-only product path: render locally in seconds (Ken Burns + voiceover).
     // Online free providers (Agnes/Replicate/Magic Hour) are queue-bound and feel broken to customers.
@@ -628,14 +634,33 @@ function rateb_video_start(PDO $pdo, array $campaign, array $strategyRow, array 
         }
     }
 
-    // Free chain: dispatch provider create NOW. No soft queue insert on busy/429.
+    // Free chain: dispatch provider create NOW. Record EVERY provider attempt (failed failover & accepted) BEFORE inserting video_jobs.
     if ($providerName === 'free_chain' && $provider instanceof FreeOnlineVideoManager) {
         $dispatch = rateb_video_dispatch_free_immediate($pdo, $campaign, $provider, $scenes);
+        $drained = $provider->drainAttempts();
+        $acceptedExpenseId = 0;
+        foreach ($drained as $vAtt) {
+            $expId = rateb_record_preview_expense($pdo, [
+                'user_id' => (int) $campaign['user_id'],
+                'campaign_id' => (int) $campaign['id'],
+                'usage_id' => (int) ($gate['id'] ?? 0) > 0 ? (int) $gate['id'] : null,
+                'stage' => 'video',
+                'provider' => (string) ($vAtt['provider'] ?? $providerName),
+                'model' => $providerName,
+                'units' => 1,
+                'seconds' => (int) ($vAtt['seconds'] ?? $seconds),
+                'attempt_status' => !empty($vAtt['ok']) ? 'succeeded' : 'failed',
+                'cost_basis' => 'estimated',
+                'idempotency_key' => 'preview_video:' . (int) $campaign['id'] . ':' . (string) $vAtt['attempt_id'],
+            ]);
+            if (!empty($vAtt['ok']) && $expId > 0) {
+                $acceptedExpenseId = $expId;
+            }
+        }
         if (!$dispatch['ok']) {
             $usageId = (int) ($gate['id'] ?? 0);
             if ($usageId > 0) {
-                rateb_usage_finish($pdo, $usageId, 'failed');
-                rateb_refund_credits((int) $campaign['user_id'], 'video_storyboard', (int) $campaign['id']);
+                rateb_reservation_settle($pdo, $usageId, (int) $campaign['user_id'], 'failed', 'video_storyboard');
             }
             return [
                 'ok' => false,
@@ -658,10 +683,34 @@ function rateb_video_start(PDO $pdo, array $campaign, array $strategyRow, array 
             (int) $gate['id'],
             !empty($gate['watermark']) ? 1 : 0,
         ]);
+        $newJobId = (int) $pdo->lastInsertId();
+        if ($acceptedExpenseId > 0 && $newJobId > 0) {
+            try {
+                $pdo->prepare('UPDATE campaign_preview_expenses SET video_job_id = ? WHERE id = ?')->execute([$newJobId, $acceptedExpenseId]);
+            } catch (Throwable) {
+            }
+        } elseif ($drained === []) {
+            $firstTask = (string) ($scenes[0]['task_id'] ?? '');
+            $taskProvider = str_contains($firstTask, ':') ? strtolower(explode(':', $firstTask, 2)[0]) : $providerName;
+            rateb_record_preview_expense($pdo, [
+                'user_id' => (int) $campaign['user_id'],
+                'campaign_id' => (int) $campaign['id'],
+                'usage_id' => (int) $gate['id'] > 0 ? (int) $gate['id'] : null,
+                'video_job_id' => $newJobId,
+                'stage' => 'video',
+                'provider' => $taskProvider,
+                'model' => $providerName,
+                'units' => 1,
+                'seconds' => $seconds,
+                'attempt_status' => 'succeeded',
+                'cost_basis' => 'estimated',
+                'idempotency_key' => 'preview_video:' . (int) $campaign['id'] . ':' . $newJobId . ':' . ($firstTask !== '' ? $firstTask : 'scene0'),
+            ]);
+        }
         return [
             'ok' => true,
             'code' => '',
-            'job_id' => (int) $pdo->lastInsertId(),
+            'job_id' => $newJobId,
             'status' => 'processing',
             'dispatch_ms' => (int) ($dispatch['dispatch_ms'] ?? 0),
         ];
@@ -778,11 +827,8 @@ function rateb_video_fail(PDO $pdo, array $job, string $code): void
         (int) $job['user_id'],
     ]);
     $usageId = (int) ($job['usage_id'] ?? 0);
-    rateb_usage_finish($pdo, $usageId, 'failed');
-    // Free Agnes jobs have usage_id=0 (no charge). Never invent a refund for them.
-    // Refund exactly once via idempotent rateb_refund_credits when a charge exists.
-    if ($update->rowCount() === 1 && $usageId > 0) {
-        rateb_refund_credits((int) $job['user_id'], 'video_storyboard', (int) ($job['campaign_id'] ?? 0) ?: null);
+    if ($usageId > 0) {
+        rateb_reservation_settle($pdo, $usageId, (int) $job['user_id'], 'failed', 'video_storyboard');
     }
 }
 
@@ -812,6 +858,17 @@ function rateb_video_advance(PDO $pdo, array $job, array $campaign): array
     if ((string) $job['status'] === 'completed' || (string) $job['status'] === 'failed') {
         return $job;
     }
+    // Always re-verify live campaign state before advancing or polling any job.
+    $campCheck = $pdo->prepare('SELECT * FROM campaigns WHERE id = ? AND user_id = ? LIMIT 1');
+    $campCheck->execute([(int) ($campaign['id'] ?? $job['campaign_id'] ?? 0), (int) ($campaign['user_id'] ?? $job['user_id'] ?? 0)]);
+    $liveCampaign = $campCheck->fetch(PDO::FETCH_ASSOC);
+    if (!is_array($liveCampaign) || rateb_campaign_is_closed_for_preview($liveCampaign)) {
+        rateb_video_fail($pdo, $job, 'campaign_cancelled');
+        $job['status'] = 'failed';
+        $job['error_code'] = 'campaign_cancelled';
+        return $job;
+    }
+    $campaign = $liveCampaign;
     $updated = strtotime((string) ($job['updated_at'] ?? 'now')) ?: time();
     if ($updated < time() - 1200 && (string) $job['status'] !== 'queued') {
         rateb_video_fail($pdo, $job, 'timeout');
@@ -838,6 +895,12 @@ function rateb_video_advance(PDO $pdo, array $job, array $campaign): array
             }
             $taskId = (string) ($scene['task_id'] ?? '');
             if ($taskId === '') {
+                // Re-lock and verify campaign is still open BEFORE every provider scene dispatch.
+                $sceneLock = rateb_campaign_lock_for_generation($pdo, (int) $campaign['id'], (int) $campaign['user_id']);
+                if (!$sceneLock['ok']) {
+                    throw new RuntimeException('campaign_cancelled');
+                }
+                $campaign = $sceneLock['campaign'];
                 $sceneRatio = (string) ($scene['ratio'] ?? '9:16');
                 $jobProvider = (string) ($job['provider'] ?? '');
                 $t2v = ((string) ($scene['mode'] ?? '') === 't2v') || (int) ($scene['image_id'] ?? 0) < 1;
@@ -853,12 +916,60 @@ function rateb_video_advance(PDO $pdo, array $job, array $campaign): array
                         );
                     }
                 }
+                $singleAttemptId = rateb_new_provider_attempt_id('video_scene' . $index);
+                $recordManagerAttempts = static function () use ($provider, $pdo, $campaign, $job, $jobProvider, $scene): bool {
+                    if (!$provider instanceof FreeOnlineVideoManager) {
+                        return false;
+                    }
+                    $drained = $provider->drainAttempts();
+                    if ($drained === []) {
+                        return false;
+                    }
+                    foreach ($drained as $vAtt) {
+                        rateb_record_preview_expense($pdo, [
+                            'user_id' => (int) $campaign['user_id'],
+                            'campaign_id' => (int) $campaign['id'],
+                            'usage_id' => (int) ($job['usage_id'] ?? 0) > 0 ? (int) $job['usage_id'] : null,
+                            'video_job_id' => (int) $job['id'],
+                            'stage' => 'video',
+                            'provider' => (string) ($vAtt['provider'] ?? $jobProvider),
+                            'model' => $jobProvider,
+                            'units' => 1,
+                            'seconds' => (int) ($vAtt['seconds'] ?? ($scene['duration'] ?? 5)),
+                            'attempt_status' => !empty($vAtt['ok']) ? 'succeeded' : 'failed',
+                            'cost_basis' => 'estimated',
+                            'idempotency_key' => 'preview_video:' . (int) $campaign['id'] . ':' . (string) $vAtt['attempt_id'],
+                        ]);
+                    }
+                    return true;
+                };
                 if ($t2v) {
-                    $created = $provider->generateFromText(
-                        (string) $scene['prompt'],
-                        (int) $scene['duration'],
-                        rateb_video_ratio()
-                    );
+                    try {
+                        $created = $provider->generateFromText(
+                            (string) $scene['prompt'],
+                            (int) $scene['duration'],
+                            rateb_video_ratio()
+                        );
+                        $recordedViaManager = $recordManagerAttempts();
+                    } catch (RuntimeException $t2vErr) {
+                        if (!$recordManagerAttempts()) {
+                            rateb_record_preview_expense($pdo, [
+                                'user_id' => (int) $campaign['user_id'],
+                                'campaign_id' => (int) $campaign['id'],
+                                'usage_id' => (int) ($job['usage_id'] ?? 0) > 0 ? (int) $job['usage_id'] : null,
+                                'video_job_id' => (int) $job['id'],
+                                'stage' => 'video',
+                                'provider' => $jobProvider !== '' ? $jobProvider : $provider->name(),
+                                'model' => $jobProvider,
+                                'units' => 1,
+                                'seconds' => (int) ($scene['duration'] ?? 5),
+                                'attempt_status' => 'failed',
+                                'cost_basis' => 'estimated',
+                                'idempotency_key' => 'preview_video:' . (int) $campaign['id'] . ':' . $singleAttemptId,
+                            ]);
+                        }
+                        throw $t2vErr;
+                    }
                     $scenes[$index]['mode'] = 't2v';
                 } else {
                     $image = db()->prepare('SELECT * FROM campaign_media WHERE id = ? AND campaign_id = ? AND user_id = ? AND kind = \'image\'');
@@ -885,7 +996,24 @@ function rateb_video_advance(PDO $pdo, array $job, array $campaign): array
                             (int) $scene['duration'],
                             rateb_video_ratio()
                         );
+                        $recordedViaManager = $recordManagerAttempts();
                     } catch (RuntimeException $providerError) {
+                        if (!$recordManagerAttempts()) {
+                            rateb_record_preview_expense($pdo, [
+                                'user_id' => (int) $campaign['user_id'],
+                                'campaign_id' => (int) $campaign['id'],
+                                'usage_id' => (int) ($job['usage_id'] ?? 0) > 0 ? (int) $job['usage_id'] : null,
+                                'video_job_id' => (int) $job['id'],
+                                'stage' => 'video',
+                                'provider' => $jobProvider !== '' ? $jobProvider : $provider->name(),
+                                'model' => $jobProvider,
+                                'units' => 1,
+                                'seconds' => (int) ($scene['duration'] ?? 5),
+                                'attempt_status' => 'failed',
+                                'cost_basis' => 'estimated',
+                                'idempotency_key' => 'preview_video:' . (int) $campaign['id'] . ':' . $singleAttemptId,
+                            ]);
+                        }
                         // Direct / free_chain: never silent local fallback.
                         if ($jobProvider === 'free_chain' || $providerError->getMessage() !== 'rejected_credit') {
                             throw $providerError;
@@ -902,6 +1030,24 @@ function rateb_video_advance(PDO $pdo, array $job, array $campaign): array
                 }
                 $scenes[$index]['task_id'] = $created['task_id'];
                 $scenes[$index]['status'] = 'processing';
+                if (empty($recordedViaManager)) {
+                    $createdTask = (string) ($created['task_id'] ?? '');
+                    $sceneProvider = str_contains($createdTask, ':') ? strtolower(explode(':', $createdTask, 2)[0]) : ($jobProvider !== '' ? $jobProvider : $provider->name());
+                    rateb_record_preview_expense($pdo, [
+                        'user_id' => (int) $campaign['user_id'],
+                        'campaign_id' => (int) $campaign['id'],
+                        'usage_id' => (int) ($job['usage_id'] ?? 0) > 0 ? (int) $job['usage_id'] : null,
+                        'video_job_id' => (int) $job['id'],
+                        'stage' => 'video',
+                        'provider' => $sceneProvider,
+                        'model' => $jobProvider,
+                        'units' => 1,
+                        'seconds' => (int) ($scene['duration'] ?? 5),
+                        'attempt_status' => 'succeeded',
+                        'cost_basis' => 'estimated',
+                        'idempotency_key' => 'preview_video:' . (int) $campaign['id'] . ':' . $singleAttemptId,
+                    ]);
+                }
                 $pdo->prepare("UPDATE video_jobs SET status = 'processing', storyboard = ? WHERE id = ?")->execute([
                     json_encode($scenes, JSON_UNESCAPED_UNICODE),
                     (int) $job['id'],
@@ -966,22 +1112,8 @@ function rateb_video_advance(PDO $pdo, array $job, array $campaign): array
             $pdo->prepare("UPDATE video_jobs SET status = 'processing', error_code = 'invalid', output_media_id = NULL WHERE id = ?")->execute([(int) $job['id']]);
             throw new RuntimeException('invalid');
         }
-        // Direct T2V: auto-approve so ready stage does not need a separate click.
-        $directDone = false;
-        foreach ($scenes as $doneScene) {
-            if (((string) ($doneScene['mode'] ?? '') === 't2v') || (int) ($doneScene['image_id'] ?? 0) < 1) {
-                $directDone = true;
-                break;
-            }
-        }
-        if ($directDone) {
-            $pdo->prepare("UPDATE video_jobs SET approval_status = 'approved' WHERE id = ? AND user_id = ?")->execute([
-                (int) $job['id'],
-                (int) $campaign['user_id'],
-            ]);
-            $job['approval_status'] = 'approved';
-        }
-        // Credits for video_storyboard are taken when the reservation opens (usage_begin).
+        // Preview video stays in 'draft' approval_status until explicit customer approval / campaign settlement.
+        // Preview usage_events row is closed without deducting customer points; points settle on campaign approval.
         rateb_usage_finish($pdo, (int) $job['usage_id'], 'completed');
         $pdo->prepare('UPDATE video_jobs SET lock_token = NULL, locked_until = NULL, error_code = \'\' WHERE id = ?')->execute([(int) $job['id']]);
         $job['status'] = 'completed';
@@ -990,6 +1122,12 @@ function rateb_video_advance(PDO $pdo, array $job, array $campaign): array
         rateb_video_notify_ready($pdo, $job, $campaign);
         return $job;
     } catch (RuntimeException $error) {
+        if ($error->getMessage() === 'campaign_closed' || $error->getMessage() === 'campaign_cancelled') {
+            rateb_video_fail($pdo, $job, 'campaign_cancelled');
+            $job['status'] = 'failed';
+            $job['error_code'] = 'campaign_cancelled';
+            return $job;
+        }
         $code = in_array($error->getMessage(), ['not_configured', 'auth', 'rejected', 'rejected_image', 'rejected_model', 'rejected_credit', 'timeout', 'provider', 'invalid', 'missing_image', 'storage', 'watermark', 'no_free_video_provider', 'http_429', 'provider_busy'], true)
             ? $error->getMessage()
             : 'provider';

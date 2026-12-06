@@ -93,9 +93,24 @@ echo '<tr><th>' . admin_h(admin_t('Code', 'الرمز')) . '</th><th>' . admin_h
     }
     admin_table_close();
 }
-echo '<h2>' . admin_h(admin_t('Cost', 'التكلفة')) . '</h2><p class="note">' . admin_h($costKnown > 0
-    ? admin_t('cost_sar has stored values. Sum them only from the column, not from provider invoices.', 'يوجد قيم في cost_sar. اجمعها من العمود فقط.')
-    : admin_t('cost_sar is null for every usage row. No verified provider cost is available.', 'cost_sar فارغ في كل صفوف الاستخدام. لا توجد تكلفة موثّقة.')) . '</p>';
+echo '<h2>' . admin_h(admin_t('Cost (Confirmed vs. Estimated)', 'التكلفة (المؤكدة مقابل التقديرية)')) . '</h2>';
+echo '<p class="note">' . admin_h($costKnown > 0
+    ? admin_t('Confirmed provider-reported cost (usage_events.cost_sar): populated only when a provider explicitly reports billed cost.', 'التكلفة المؤكدة من المزوّد (usage_events.cost_sar): تُسجّل فقط عند إرسال المزوّد تكلفة فعلية صريحة.')
+    : admin_t('Confirmed provider-reported cost (usage_events.cost_sar): null for every usage row. Rate-card estimates are never stored in usage_events.cost_sar.', 'التكلفة المؤكدة من المزوّد (usage_events.cost_sar): فارغة في كل صفوف الاستخدام. لا تُحفظ التقديرات أبداً في usage_events.cost_sar.')) . '</p>';
+if (admin_table_has($pdo, 'campaign_preview_expenses', 'cost_sar')) {
+    $hasBasis = admin_table_has($pdo, 'campaign_preview_expenses', 'cost_basis');
+    if ($hasBasis) {
+        $estSum = (string) $pdo->query("SELECT COALESCE(SUM(cost_sar), 0) FROM campaign_preview_expenses WHERE cost_basis = 'estimated'")->fetchColumn();
+        $confSum = (string) $pdo->query("SELECT COALESCE(SUM(cost_sar), 0) FROM campaign_preview_expenses WHERE cost_basis = 'provider_reported'")->fetchColumn();
+    } else {
+        $estSum = (string) $pdo->query('SELECT COALESCE(SUM(cost_sar), 0) FROM campaign_preview_expenses')->fetchColumn();
+        $confSum = '0.0000';
+    }
+    echo '<article class="card"><p>'
+        . '<strong>' . admin_h(admin_t('Confirmed provider-reported expenses (SAR)', 'مصروفات المزودين المؤكدة (ر.س)')) . ':</strong> ' . admin_h($confSum)
+        . ' · <strong>' . admin_h(admin_t('Estimated rate-card preview expenses (SAR — unverified)', 'مصروفات المعاينة التقديرية وفق جدول التسعير (ر.س — غير مفوترة)')) . ':</strong> ' . admin_h($estSum)
+        . '</p></article>';
+}
 admin_panel_open(admin_t('Recent events', 'آخر العمليات'));
 admin_table_open();
 echo '<tr><th>' . admin_h(admin_t('Date', 'التاريخ')) . '</th><th>' . admin_h(admin_t('User', 'المستخدم')) . '</th><th>' . admin_h(admin_t('Campaign', 'الحملة')) . '</th><th>' . admin_h(admin_t('Operation', 'العملية')) . '</th><th>' . admin_h(admin_t('Status', 'الحالة')) . '</th><th>' . admin_h(admin_t('Credits', 'النقاط')) . '</th></tr>';

@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/../plans.php';
+require_once __DIR__ . '/../campaign/approval-billing.php';
 
 require_login();
 
@@ -14,11 +15,16 @@ check_csrf();
 
 $id = (int) ($_POST['campaign_id'] ?? 0);
 $userId = (int) $_SESSION['user_id'];
-$owned = db()->prepare('SELECT id FROM campaigns WHERE id = ? AND user_id = ?');
+$owned = db()->prepare('SELECT * FROM campaigns WHERE id = ? AND user_id = ?');
 $owned->execute([$id, $userId]);
-if (!$owned->fetch()) {
+$campaign = $owned->fetch();
+if (!$campaign) {
     http_response_code(404);
     exit(ui_language() === 'ar' ? 'الحملة غير موجودة.' : 'Campaign not found.');
+}
+if (rateb_campaign_is_closed_for_preview($campaign)) {
+    header('Location: /campaign.php?id=' . $id . '#ready');
+    exit;
 }
 
 $kind = (string) ($_POST['kind'] ?? '');
@@ -31,6 +37,7 @@ if ($kind === 'strategy') {
         exit(ui_language() === 'ar' ? 'لا توجد استراتيجية لاعتمادها.' : 'There is no strategy to approve.');
     }
     db()->prepare("UPDATE campaign_outputs SET approval_status = 'approved' WHERE id = ? AND campaign_id = ?")->execute([(int) $strategy['id'], $id]);
+    rateb_campaign_touch_activity(db(), $id, $userId);
     header('Location: /campaign.php?id=' . $id . '#strategy');
     exit;
 }
@@ -52,5 +59,6 @@ if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $publishOn) !== 1) {
     $publishOn = '';
 }
 db()->prepare('UPDATE campaign_outputs SET approval_status = ?, publish_on = NULLIF(?, \'\') WHERE id = ? AND campaign_id = ?')->execute([$status, $publishOn, $outputId, $id]);
+rateb_campaign_touch_activity(db(), $id, $userId);
 header('Location: /campaign.php?id=' . $id . '#copy');
 exit;

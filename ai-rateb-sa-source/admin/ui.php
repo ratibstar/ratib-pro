@@ -160,8 +160,11 @@ function admin_campaign_status_label(string $status): string
 {
     return match ($status) {
         'draft' => admin_t('Draft', 'مسودة'),
-        'processing' => admin_t('Processing', 'قيد المعالجة'),
-        'ready' => admin_t('Ready', 'جاهزة'),
+        'in_progress', 'processing' => admin_t('In progress', 'قيد المعالجة'),
+        'ready' => admin_t('Approved & Ready', 'جاهزة ومعتمدة'),
+        'completed' => admin_t('Completed', 'مكتملة'),
+        'cancelled' => admin_t('Cancelled', 'ملغاة'),
+        'expired' => admin_t('Expired', 'منتهية'),
         'failed' => admin_t('Failed', 'فاشلة'),
         default => $status,
     };
@@ -180,9 +183,9 @@ function admin_payment_status_label(string $status): string
 function admin_pill_for_status(string $status): string
 {
     $pill = match ($status) {
-        'active', 'ready', 'completed', 'approved', 'applied' => 'ok',
-        'failed', 'rejected', 'inactive', 'disabled' => 'bad',
-        'pending', 'processing', 'draft' => 'warn',
+        'active', 'ready', 'completed', 'approved', 'applied', 'settled' => 'ok',
+        'failed', 'rejected', 'inactive', 'disabled', 'cancelled', 'expired' => 'bad',
+        'pending', 'processing', 'in_progress', 'draft', 'preview', 'unsettled' => 'warn',
         default => '',
     };
     return $pill !== '' ? ' pill ' . $pill : ' pill';

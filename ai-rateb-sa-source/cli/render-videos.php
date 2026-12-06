@@ -57,6 +57,11 @@ foreach ($jobs as $job) {
         echo 'job=' . (int) $job['id'] . " status=failed error=invalid\n";
         continue;
     }
+    if (rateb_campaign_is_closed_for_preview($row)) {
+        rateb_video_fail($pdo, $job, 'campaign_cancelled');
+        echo 'job=' . (int) $job['id'] . " status=failed error=campaign_cancelled\n";
+        continue;
+    }
     $done = rateb_video_advance($pdo, $job, $row);
     $count++;
     echo 'job=' . (int) $job['id']

@@ -374,6 +374,8 @@ function rateb_idea_commit(int $userId, array $draft): int
             mb_substr(trim((string) ($extract['objective'] ?? '')), 0, 500),
         ]);
         $campaignId = (int) $pdo->lastInsertId();
+        require_once __DIR__ . '/campaign/approval-billing.php';
+        rateb_campaign_touch_activity($pdo, $campaignId, $userId);
         $campaign = ['id' => $campaignId, 'user_id' => $userId];
         $source = [];
         $analyzed = false;
@@ -544,6 +546,7 @@ function rateb_edit_changes(string $note, array $brief): ?array
 
 function rateb_store_edit(int $userId, int $campaignId, array $brief, array $changes): void
 {
+    require_once __DIR__ . '/campaign/approval-billing.php';
     $pdo = db();
     $columns = [
         'title' => 120,
@@ -571,33 +574,51 @@ function rateb_store_edit(int $userId, int $campaignId, array $brief, array $cha
     if ($clean === []) {
         return;
     }
-    if (isset($clean['title'])) {
-        $pdo->prepare('UPDATE campaigns SET title = ?, updated_at = NOW() WHERE id = ? AND user_id = ?')->execute([$clean['title'], $campaignId, $userId]);
+    $ownTx = !$pdo->inTransaction();
+    if ($ownTx) {
+        $pdo->beginTransaction();
     }
-    $sets = [];
-    $values = [];
-    foreach (['product' => 'product_name', 'description' => 'description', 'audience' => 'target_customer', 'objective' => 'objective'] as $key => $column) {
-        if (!isset($clean[$key])) {
-            continue;
+    try {
+        if (!rateb_campaign_can_commit_generation($pdo, $campaignId, $userId)) {
+            throw new RuntimeException('campaign_closed');
         }
-        $sets[] = $column . ' = ?';
-        $values[] = $clean[$key];
-    }
-    if ($sets !== []) {
-        $values[] = $campaignId;
-        $values[] = $userId;
-        $pdo->prepare('UPDATE campaigns SET ' . implode(', ', $sets) . ', updated_at = NOW() WHERE id = ? AND user_id = ?')->execute($values);
-    }
-    $input = ['campaign_language' => (string) ($brief['campaign_language'] ?? 'auto')];
-    foreach (['product', 'description', 'audience', 'objective', 'location', 'channels', 'brand_tone', 'campaign_language'] as $key) {
-        if (isset($clean[$key])) {
-            $input[$key] = $clean[$key];
+        if (isset($clean['title'])) {
+            $pdo->prepare('UPDATE campaigns SET title = ?, updated_at = NOW() WHERE id = ? AND user_id = ?')->execute([$clean['title'], $campaignId, $userId]);
         }
+        $sets = [];
+        $values = [];
+        foreach (['product' => 'product_name', 'description' => 'description', 'audience' => 'target_customer', 'objective' => 'objective'] as $key => $column) {
+            if (!isset($clean[$key])) {
+                continue;
+            }
+            $sets[] = $column . ' = ?';
+            $values[] = $clean[$key];
+        }
+        if ($sets !== []) {
+            $values[] = $campaignId;
+            $values[] = $userId;
+            $pdo->prepare('UPDATE campaigns SET ' . implode(', ', $sets) . ', updated_at = NOW() WHERE id = ? AND user_id = ?')->execute($values);
+        }
+        $input = ['campaign_language' => (string) ($brief['campaign_language'] ?? 'auto')];
+        foreach (['product', 'description', 'audience', 'objective', 'location', 'channels', 'brand_tone', 'campaign_language'] as $key) {
+            if (isset($clean[$key])) {
+                $input[$key] = $clean[$key];
+            }
+        }
+        if (isset($clean['description'])) {
+            $input['core_message'] = $clean['description'];
+        }
+        rateb_sync_brief($pdo, $userId, $campaignId, $input);
+        rateb_campaign_touch_activity($pdo, $campaignId, $userId);
+        if ($ownTx) {
+            $pdo->commit();
+        }
+    } catch (Throwable $e) {
+        if ($ownTx && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
     }
-    if (isset($clean['description'])) {
-        $input['core_message'] = $clean['description'];
-    }
-    rateb_sync_brief($pdo, $userId, $campaignId, $input);
 }
 
 function rateb_idea_message(string $key): string

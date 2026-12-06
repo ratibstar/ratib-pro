@@ -835,8 +835,11 @@ function rateb_usage_credit_feature(string $operation): string
 }
 
 /**
- * Open a usage reservation. Image/voice/video are gated by credits (not a separate
- * monthly unit cap), so the wallet balance the customer sees matches what they can spend.
+ * Open a preview usage reservation.
+ * Under the RATEB campaign approval-based billing model, generating and previewing a
+ * campaign NEVER deducts customer points or free-image allowances and NEVER posts a
+ * final RATEB campaign charge. Customer points are deducted atomically only upon
+ * explicit campaign approval inside rateb_campaign_approve_settle().
  */
 function rateb_usage_begin(PDO $pdo, int $userId, ?int $campaignId, string $operation, ?int $seconds = null): array
 {
@@ -844,11 +847,8 @@ function rateb_usage_begin(PDO $pdo, int $userId, ?int $campaignId, string $oper
     if (!in_array($operation, $allowed, true)) {
         return ['ok' => false, 'code' => 'plan_inactive', 'id' => 0];
     }
-    $feature = rateb_usage_credit_feature($operation);
-    $cost = $feature !== '' ? rateb_get_feature_cost($feature) : 0;
     $watermark = false;
     $id = 0;
-    $usedFreeImage = false;
     $pdo->beginTransaction();
     try {
         $plan = rateb_lock_plan($pdo, $userId);
@@ -867,29 +867,6 @@ function rateb_usage_begin(PDO $pdo, int $userId, ?int $campaignId, string $oper
                 return ['ok' => false, 'code' => $durationCode, 'id' => 0];
             }
         }
-        // Trial free-image allowance is separate from the points wallet.
-        if ($operation === 'image' && $cost > 0) {
-            try {
-                $freeImg = $pdo->prepare('SELECT free_images_remaining FROM users WHERE id = ? FOR UPDATE');
-                $freeImg->execute([$userId]);
-                $remaining = (int) $freeImg->fetchColumn();
-                if ($remaining > 0) {
-                    $pdo->prepare('UPDATE users SET free_images_remaining = free_images_remaining - 1 WHERE id = ? AND free_images_remaining > 0')->execute([$userId]);
-                    $cost = 0;
-                    $usedFreeImage = true;
-                }
-            } catch (Throwable $e) {
-                // Column may be absent until schema migrate; fall through to wallet charge.
-            }
-        }
-        if ($cost > 0) {
-            $balance = $pdo->prepare('SELECT credits_balance FROM users WHERE id = ? FOR UPDATE');
-            $balance->execute([$userId]);
-            if ((int) $balance->fetchColumn() < $cost) {
-                $pdo->rollBack();
-                return ['ok' => false, 'code' => 'credits', 'id' => 0];
-            }
-        }
         $insert = $pdo->prepare('INSERT INTO usage_events (user_id, campaign_id, operation, units, seconds, status) VALUES (?, ?, ?, 1, ?, \'reserved\')');
         $insert->execute([$userId, $campaignId, $operation, $seconds]);
         $id = (int) $pdo->lastInsertId();
@@ -901,14 +878,7 @@ function rateb_usage_begin(PDO $pdo, int $userId, ?int $campaignId, string $oper
         }
         throw $error;
     }
-    if ($feature !== '' && $cost > 0 && $id > 0 && empty($usedFreeImage)) {
-        $charged = rateb_reservation_charge($pdo, $id, $userId, $feature, $campaignId);
-        if ($charged !== 'ok') {
-            rateb_usage_finish($pdo, $id, 'failed');
-            return ['ok' => false, 'code' => $charged === 'credits' ? 'credits' : 'plan_inactive', 'id' => 0];
-        }
-    }
-    return ['ok' => true, 'code' => '', 'id' => $id, 'watermark' => $watermark, 'free_image' => !empty($usedFreeImage)];
+    return ['ok' => true, 'code' => '', 'id' => $id, 'watermark' => $watermark, 'free_image' => false];
 }
 
 function rateb_usage_finish(PDO $pdo, int $eventId, string $status): void

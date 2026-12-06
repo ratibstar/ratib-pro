@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/../media/library.php';
 require_once __DIR__ . '/../plans.php';
+require_once __DIR__ . '/../campaign/approval-billing.php';
 require_once __DIR__ . '/voice-env.php';
 require_once __DIR__ . '/sawtak.php';
 require_once __DIR__ . '/easyvoice.php';
@@ -24,7 +25,18 @@ $expected = (string) ($_SESSION['csrf_token'] ?? $_SESSION['csrf'] ?? '');
 check_csrf();
 session_write_close();
 
-$campaign = media_owned_campaign((int) ($_POST['campaign_id'] ?? 0));
+$userId = (int) $_SESSION['user_id'];
+$lockCheck = rateb_campaign_lock_for_generation(db(), (int) ($_POST['campaign_id'] ?? 0), $userId);
+if (!$lockCheck['ok']) {
+    if ($lockCheck['code'] === 'not_found') {
+        http_response_code(404);
+        exit('Campaign not found.');
+    }
+    http_response_code(409);
+    echo json_encode(['error' => ui_language() === 'ar' ? 'الحملة معتمدة أو مغلقة.' : 'Campaign is approved or closed.', 'code' => 'campaign_closed', 'state' => 'failed'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+$campaign = $lockCheck['campaign'];
 $decision = rateb_output_language(db(), $campaign);
 $lang = $decision['speech'] === 'ar' ? 'ar' : 'en';
 $script = rateb_voice_script(db(), (int) $campaign['id'], $lang);
@@ -171,20 +183,50 @@ if ($useHamsa) {
     $ttsInput = rateb_tts_normalize_pronunciation($script);
     // Native Hamsa emotion (excited/happy) — never fake energy with atempo.
     $hamsaEmotion = rateb_hamsa_emotion_for_tone($tone);
+    $hamsaAttempt1 = rateb_new_provider_attempt_id('hamsa');
     $speech = rateb_hamsa_speech($ttsInput, $providerVoiceId, [
         'emotion' => $hamsaEmotion,
         'dialect' => (string) ($selected['dialect_code'] ?? 'ksa'),
         'speaker' => (string) ($selected['speaker'] ?? $providerVoiceId),
         'casual' => false,
     ]);
+    if ((string) ($speech['error'] ?? '') !== 'not_configured') {
+        rateb_record_preview_expense(db(), [
+            'user_id' => $userId,
+            'campaign_id' => (int) $campaign['id'],
+            'stage' => 'voice',
+            'provider' => 'hamsa',
+            'model' => (string) ($selected['id'] ?? 'hamsa'),
+            'units' => 1,
+            'seconds' => 30,
+            'attempt_status' => (!empty($speech['ok']) && (string) ($speech['bytes'] ?? '') !== '') ? 'succeeded' : 'failed',
+            'cost_basis' => 'estimated',
+            'idempotency_key' => 'preview_voice:hamsa:' . (int) $campaign['id'] . ':' . $hamsaAttempt1,
+        ]);
+    }
     // If speaker name 404s, retry once with the voice UUID.
     if (!$speech['ok'] && (string) ($speech['error'] ?? '') === 'voice_not_found' && (string) ($selected['speaker'] ?? '') !== '') {
+        $hamsaAttempt2 = rateb_new_provider_attempt_id('hamsa_retry');
         $speech = rateb_hamsa_speech($ttsInput, $providerVoiceId, [
             'emotion' => $hamsaEmotion,
             'dialect' => (string) ($selected['dialect_code'] ?? 'ksa'),
             'speaker' => $providerVoiceId,
             'casual' => false,
         ]);
+        if ((string) ($speech['error'] ?? '') !== 'not_configured') {
+            rateb_record_preview_expense(db(), [
+                'user_id' => $userId,
+                'campaign_id' => (int) $campaign['id'],
+                'stage' => 'voice',
+                'provider' => 'hamsa',
+                'model' => (string) ($selected['id'] ?? 'hamsa'),
+                'units' => 1,
+                'seconds' => 30,
+                'attempt_status' => (!empty($speech['ok']) && (string) ($speech['bytes'] ?? '') !== '') ? 'succeeded' : 'failed',
+                'cost_basis' => 'estimated',
+                'idempotency_key' => 'preview_voice:hamsa:' . (int) $campaign['id'] . ':' . $hamsaAttempt2,
+            ]);
+        }
     }
     if (!$speech['ok'] || $speech['bytes'] === '') {
         $err = (string) ($speech['error'] ?? 'provider');
@@ -273,7 +315,22 @@ if ($useHamsa) {
 // NAMAA dedicated inference — no RATEB debit here; no demo Space; no EasyVoice fallback.
 if ($useNamaa) {
     $ttsInput = rateb_tts_normalize_pronunciation($script);
+    $namaaAttempt = rateb_new_provider_attempt_id('namaa');
     $speech = rateb_namaa_speech($ttsInput);
+    if ((string) ($speech['error'] ?? '') !== 'not_configured') {
+        rateb_record_preview_expense(db(), [
+            'user_id' => $userId,
+            'campaign_id' => (int) $campaign['id'],
+            'stage' => 'voice',
+            'provider' => 'namaa',
+            'model' => 'namaa',
+            'units' => 1,
+            'seconds' => 30,
+            'attempt_status' => (!empty($speech['ok']) && (string) ($speech['bytes'] ?? '') !== '') ? 'succeeded' : 'failed',
+            'cost_basis' => 'estimated',
+            'idempotency_key' => 'preview_voice:namaa:' . (int) $campaign['id'] . ':' . $namaaAttempt,
+        ]);
+    }
     if (!$speech['ok'] || $speech['bytes'] === '') {
         $err = (string) ($speech['error'] ?? 'provider');
         $arabic = ui_language() === 'ar';
@@ -355,17 +412,43 @@ if ($useEasyvoice) {
         // Advertising delivery: moderately faster than flat corporate 1.0; keep UI tempo as a floor.
         $ad = rateb_easyvoice_ad_delivery_defaults();
         $deliverySpeed = max((float) $ad['speed'], (float) $tempo);
+        $evAttempt1 = rateb_new_provider_attempt_id('easyvoice');
         $speech = rateb_easyvoice_speech($ttsInput, $voiceId, 'mp3', $deliverySpeed, [
             'ev_tone' => (string) $ad['ev_tone'],
             'ev_volume_db' => (float) $ad['ev_volume_db'],
             'prepare_delivery' => false,
         ]);
+        rateb_record_preview_expense(db(), [
+            'user_id' => $userId,
+            'campaign_id' => (int) $campaign['id'],
+            'stage' => 'voice',
+            'provider' => 'easyvoice',
+            'model' => $voiceId,
+            'units' => 1,
+            'seconds' => 30,
+            'attempt_status' => (!empty($speech['ok']) && (string) ($speech['bytes'] ?? '') !== '') ? 'succeeded' : 'failed',
+            'cost_basis' => 'estimated',
+            'idempotency_key' => 'preview_voice:easyvoice:' . (int) $campaign['id'] . ':' . $evAttempt1,
+        ]);
         // One immediate retry of the SAME voice id only — never silently swap ar_m1↔ar_f1.
         if ((!$speech['ok'] || $speech['bytes'] === '') && ($speech['error'] ?? '') !== 'quota') {
+            $evAttempt2 = rateb_new_provider_attempt_id('easyvoice_retry');
             $speech = rateb_easyvoice_speech($ttsInput, $voiceId, 'mp3', $deliverySpeed, [
                 'ev_tone' => (string) $ad['ev_tone'],
                 'ev_volume_db' => (float) $ad['ev_volume_db'],
                 'prepare_delivery' => false,
+            ]);
+            rateb_record_preview_expense(db(), [
+                'user_id' => $userId,
+                'campaign_id' => (int) $campaign['id'],
+                'stage' => 'voice',
+                'provider' => 'easyvoice',
+                'model' => $voiceId,
+                'units' => 1,
+                'seconds' => 30,
+                'attempt_status' => (!empty($speech['ok']) && (string) ($speech['bytes'] ?? '') !== '') ? 'succeeded' : 'failed',
+                'cost_basis' => 'estimated',
+                'idempotency_key' => 'preview_voice:easyvoice:' . (int) $campaign['id'] . ':' . $evAttempt2,
             ]);
         }
     }
@@ -434,6 +517,7 @@ $payload = json_encode([
     'voice' => (string) $selected['id'],
     'response_format' => 'wav',
 ], JSON_UNESCAPED_UNICODE);
+$sawtakAttempt = rateb_new_provider_attempt_id('sawtak');
 $ch = curl_init('https://api.sawtakarabi.ai/v1/audio/speech');
 curl_setopt_array($ch, [
     CURLOPT_POST => true,
@@ -446,7 +530,22 @@ curl_setopt_array($ch, [
 $audio = curl_exec($ch);
 $http = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
 curl_close($ch);
-if ($audio !== false && $http >= 200 && $http < 300 && substr((string) $audio, 0, 4) === 'RIFF') {
+$sawtakValidRiff = $audio !== false && $http >= 200 && $http < 300 && substr((string) $audio, 0, 4) === 'RIFF';
+rateb_record_preview_expense(db(), [
+    'user_id' => $userId,
+    'campaign_id' => (int) $campaign['id'],
+    'usage_id' => (int) $gate['id'],
+    'stage' => 'voice',
+    'provider' => 'sawtak',
+    'model' => (string) ($selected['id'] ?? 'sawtak'),
+    'units' => 1,
+    'seconds' => 30,
+    'attempt_status' => $sawtakValidRiff ? 'succeeded' : (($http >= 200 && $http < 300) ? 'rejected' : 'failed'),
+    'cost_basis' => 'estimated',
+    'idempotency_key' => 'preview_voice:sawtak:' . (int) $campaign['id'] . ':' . $sawtakAttempt,
+    'metadata' => ['http' => $http],
+]);
+if ($sawtakValidRiff) {
     try {
         $faster = rateb_speed_wav((string) $audio, $tempo);
         if ($faster === null) {

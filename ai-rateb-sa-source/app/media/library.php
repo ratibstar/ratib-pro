@@ -166,6 +166,7 @@ function media_detect_mime(string $bytes, string $kind): ?string
 
 function media_store_bytes(array $campaign, string $kind, string $source, string $originalName, string $mime, string $bytes): int
 {
+    require_once __DIR__ . '/../campaign/approval-billing.php';
     $map = media_kind_mimes()[$kind] ?? null;
     if ($map === null || !isset($map[$mime]) || ($source !== 'upload' && $source !== 'ai')) {
         throw new RuntimeException('Unsupported media.');
@@ -173,9 +174,11 @@ function media_store_bytes(array $campaign, string $kind, string $source, string
     if (media_reject_active_content($bytes)) {
         throw new RuntimeException('Unsupported media.');
     }
+    $campaignId = (int) ($campaign['id'] ?? 0);
+    $userId = (int) ($campaign['user_id'] ?? 0);
     $extension = $map[$mime];
     $stored = bin2hex(random_bytes(16)) . '.' . $extension;
-    $dir = MEDIA_ROOT . '/' . (int) $campaign['id'];
+    $dir = MEDIA_ROOT . '/' . $campaignId;
     if (!is_dir($dir) && !mkdir($dir, 0700, true) && !is_dir($dir)) {
         throw new RuntimeException('Storage unavailable.');
     }
@@ -184,11 +187,19 @@ function media_store_bytes(array $campaign, string $kind, string $source, string
         throw new RuntimeException('Storage unavailable.');
     }
     chmod($path, 0600);
+    $pdo = db();
+    $ownTx = !$pdo->inTransaction();
+    if ($ownTx) {
+        $pdo->beginTransaction();
+    }
     try {
-        $stmt = db()->prepare('INSERT INTO campaign_media (campaign_id, user_id, kind, source, original_name, stored_name, mime, bytes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())');
+        if (!rateb_campaign_can_commit_generation($pdo, $campaignId, $userId)) {
+            throw new RuntimeException('campaign_closed');
+        }
+        $stmt = $pdo->prepare('INSERT INTO campaign_media (campaign_id, user_id, kind, source, original_name, stored_name, mime, bytes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())');
         $stmt->execute([
-            (int) $campaign['id'],
-            (int) $campaign['user_id'],
+            $campaignId,
+            $userId,
             $kind,
             $source,
             media_safe_download_name($originalName, $extension),
@@ -196,11 +207,19 @@ function media_store_bytes(array $campaign, string $kind, string $source, string
             $mime,
             strlen($bytes),
         ]);
+        $mediaId = (int) $pdo->lastInsertId();
+        rateb_campaign_touch_activity($pdo, $campaignId, $userId);
+        if ($ownTx) {
+            $pdo->commit();
+        }
+        return $mediaId;
     } catch (Throwable $error) {
+        if ($ownTx && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
         @unlink($path);
         throw $error;
     }
-    return (int) db()->lastInsertId();
 }
 
 function media_absolute_path(array $row): string
