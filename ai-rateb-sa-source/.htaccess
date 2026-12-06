@@ -15,6 +15,11 @@ Options -Indexes
 Require all denied
 </Files>
 
+# rateb-ai-dev-artifact-deny: scratch scripts, Python sources and archives are never web content.
+<FilesMatch "(^_tmp_|\.(py|pyc|zip)$)">
+    Require all denied
+</FilesMatch>
+
 <IfModule mod_dir.c>
     # /admin is a real directory; default DirectorySlash 301s /admin → /admin/ and breaks /admin canon.
     DirectorySlash Off
@@ -22,6 +27,9 @@ Require all denied
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
+
+    # Root-level auth.php only; admin/auth.php is included by the admin pages and must stay reachable.
+    RewriteRule ^auth\.php$ - [F,L]
 
     # Internal rewrites first (directory URLs) — before GET canonical 301s below.
     RewriteRule ^admin/?$ admin/index.php [END,QSA]
