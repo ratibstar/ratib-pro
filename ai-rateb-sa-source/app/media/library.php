@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-const MEDIA_ROOT = '/home/admin/.campaign-media';
+require_once __DIR__ . '/root.php';
 
 function media_kind_limits(): array
 {

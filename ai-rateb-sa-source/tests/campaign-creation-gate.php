@@ -430,9 +430,9 @@ foreach (['allow' => true, 'deny' => false] as $mode => $expect) {
     proc_close($process);
     check(
         is_array($out) && $out['ok'] === $expect
-        && $out['files'] === ['local-only.php', 'campaign-capacity-gate.php', 'campaign-capacity-snapshot.php']
+        && $out['files'] === ['local-only.php', 'campaign-capacity-gate.php', 'campaign-capacity-snapshot.php', 'root.php']
         && $out['fns'] === [],
-        'real gate (' . $mode . ') with network/process functions disabled: decides locally, loads only gate + snapshot code' . ($err !== '' ? ' [' . trim($err) . ']' : '')
+        'real gate (' . $mode . ') with network/process functions disabled: decides locally, loads only gate + snapshot + media root code' . ($err !== '' ? ' [' . trim($err) . ']' : '')
     );
 }
 
@@ -442,6 +442,90 @@ foreach (['app/video/campaign-capacity-snapshot.php', 'app/video/campaign-capaci
     check(preg_match('/require(_once)?[^;]*(provider|free-adapters|free-quota|production-capacity|registry|monitor)\.php/', $code) !== 1, $file . ': loads no provider or monitor code');
     check(preg_match('/file_put_contents|rename\(|unlink\(|mkdir\(|fopen\(/', $code) !== 1, $file . ': customer path performs no writes');
     check(preg_match('/ENTITLEMENT|PAID_APPROVED|FREE_ONLY|API_KEY|RATEB_VIDEO_PROVIDER/', $code) !== 1, $file . ': ignores env entitlement/approval flags and API keys');
+}
+
+// ---- One canonical snapshot path for every creation entry point -----------------------
+const CANONICAL_SNAPSHOT = '/home/admin/.campaign-media/_campaign_capacity_snapshot.json';
+
+/** Runs PHP code in a fresh process (no MEDIA_ROOT predefined by this test) and returns its JSON output and stderr. */
+function run_fresh_php(string $code): array
+{
+    global $work;
+    $file = $work . DIRECTORY_SEPARATOR . 'fresh-' . bin2hex(random_bytes(4)) . '.php';
+    file_put_contents($file, "<?php declare(strict_types=1);\n" . $code);
+    $process = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'error_reporting=-1', $file], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, ['RATEB_CAPACITY_SNAPSHOT_SECRET' => SECRET, 'SystemRoot' => (string) getenv('SystemRoot')]);
+    $out = json_decode((string) stream_get_contents($pipes[1]), true);
+    $err = trim((string) stream_get_contents($pipes[2]));
+    fclose($pipes[1]);
+    fclose($pipes[2]);
+    proc_close($process);
+    unlink($file);
+    return [is_array($out) ? $out : [], $err];
+}
+
+$gateFile = var_export($root . '/app/video/campaign-capacity-gate.php', true);
+$libraryFile = var_export($root . '/app/media/library.php', true);
+$report = 'echo json_encode(["path" => rateb_campaign_capacity_snapshot_path(), "root" => MEDIA_ROOT, "gate" => rateb_campaign_creation_capacity_gate()]);';
+$chains = [
+    'campaign-save.php / campaign-copy.php (gate only, no media library)' => 'require ' . $gateFile . ';',
+    'campaign-new.php + rateb_idea_commit (media library, then gate)' => 'require ' . $libraryFile . '; require ' . $gateFile . ';',
+    'direct-campaign.php (gate, then media library)' => 'require ' . $gateFile . '; require ' . $libraryFile . ';',
+];
+$resolved = [];
+foreach ($chains as $label => $includes) {
+    [$out, $err] = run_fresh_php($includes . $report);
+    $resolved[$label] = (string) ($out['path'] ?? '');
+    check(
+        ($out['path'] ?? '') === CANONICAL_SNAPSHOT && ($out['root'] ?? '') === '/home/admin/.campaign-media' && $err === '',
+        'canonical path: ' . $label . ' resolves ' . CANONICAL_SNAPSHOT . ' without warnings' . ($err !== '' ? ' [' . $err . ']' : '')
+    );
+    check(
+        ($out['gate']['ok'] ?? null) === false && ($out['gate']['code'] ?? '') === 'video_capacity_gate'
+        && (is_file(CANONICAL_SNAPSHOT) || ($out['gate']['reason'] ?? '') === 'snapshot_missing'),
+        'canonical path: ' . $label . ' denies when the canonical snapshot is missing'
+    );
+}
+check(count(array_unique($resolved)) === 1 && !str_contains((string) reset($resolved), 'storage'), 'canonical path: every entry point resolves the same snapshot file, never under storage/');
+
+$tampered = json_decode($allow, true);
+$tampered['funding']['usd'] = 999.0;
+$fixtures = [
+    'missing' => [null, false, 'snapshot_missing'],
+    'unparseable' => ['{', false, 'snapshot_malformed'],
+    'tampered signature' => [json_encode($tampered), false, 'snapshot_untrusted'],
+    'valid signed (positive control)' => [$allow, true, ''],
+];
+foreach ($fixtures as $label => [$body, $expectOk, $expectReason]) {
+    $mediaRoot = $work . DIRECTORY_SEPARATOR . 'canon-' . bin2hex(random_bytes(4));
+    mkdir($mediaRoot, 0700, true);
+    if ($body !== null) {
+        file_put_contents($mediaRoot . '/_campaign_capacity_snapshot.json', $body);
+    }
+    [$out, $err] = run_fresh_php('define("MEDIA_ROOT", ' . var_export($mediaRoot, true) . '); require ' . $libraryFile . '; require ' . $gateFile . ';' . $report);
+    check(
+        $err === '' && ($out['path'] ?? '') === $mediaRoot . '/_campaign_capacity_snapshot.json'
+        && ($out['gate']['ok'] ?? null) === $expectOk && ($out['gate']['reason'] ?? 'x') === $expectReason,
+        'canonical path: ' . $label . ' snapshot at the canonical root ' . ($expectOk ? 'accepts' : 'denies (' . $expectReason . ')') . ' through the real library + gate chain' . ($err !== '' ? ' [' . $err . ']' : '')
+    );
+}
+
+$definers = [];
+$scan = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS));
+foreach ($scan as $item) {
+    $rel = str_replace('\\', '/', substr($item->getPathname(), strlen($root) + 1));
+    if (!str_ends_with($rel, '.php') || preg_match('#^(tests|storage|archive|node_modules)/|(^|/)_tmp#', $rel) === 1) {
+        continue;
+    }
+    if (preg_match('/\bconst\s+MEDIA_ROOT\b|define\(\s*[\'"]MEDIA_ROOT[\'"]/', (string) file_get_contents($item->getPathname())) === 1) {
+        $definers[] = $rel;
+    }
+}
+check($definers === ['app/media/root.php'], 'MEDIA_ROOT has exactly one definition (app/media/root.php): ' . implode(', ', $definers));
+check(str_contains(src('app/media/library.php'), "require_once __DIR__ . '/root.php';"), 'media library loads the canonical media root');
+check(str_contains(src('app/video/campaign-capacity-snapshot.php'), "require_once __DIR__ . '/../media/root.php';"), 'snapshot module loads the canonical media root itself');
+check(preg_match('/function rateb_campaign_capacity_snapshot_path\(\): string\s*\{[^}]*storage/s', src('app/video/campaign-capacity-snapshot.php')) !== 1, 'snapshot path has no storage/ fallback');
+foreach (['campaign-save.php', 'campaign-copy.php', 'campaign-new.php', 'app/idea.php', 'app/video/direct-campaign.php'] as $entry) {
+    check(preg_match('#require(_once)?[^;]*campaign-capacity-gate\.php#', src($entry)) === 1, 'entry point ' . $entry . ' loads the shared capacity gate');
 }
 
 check(!is_file($root . '/storage/_campaign_capacity_snapshot.json'), 'no snapshot file committed or fabricated in the repository');

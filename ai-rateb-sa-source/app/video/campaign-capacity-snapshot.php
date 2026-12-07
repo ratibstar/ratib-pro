@@ -14,6 +14,8 @@ declare(strict_types=1);
  * HTTP connectivity, and provider "accepted" responses never qualify.
  */
 
+require_once __DIR__ . '/../media/root.php';
+
 const RATEB_CAPACITY_SNAPSHOT_SCHEMA = 'rateb.campaign_capacity_snapshot.v1';
 const RATEB_CAPACITY_SNAPSHOT_GENERATOR = 'provider_monitor';
 const RATEB_CAPACITY_SNAPSHOT_MAX_AGE = 900;
@@ -42,10 +44,14 @@ function rateb_campaign_capacity_independence_groups(): array
     ];
 }
 
+/** One canonical location for every entry point: MEDIA_ROOT from app/media/root.php, never storage/. */
 function rateb_campaign_capacity_snapshot_path(): string
 {
-    $root = defined('MEDIA_ROOT') ? (string) MEDIA_ROOT : (dirname(__DIR__, 2) . '/storage');
-    return rtrim($root, '/\\') . '/_campaign_capacity_snapshot.json';
+    $root = rtrim((string) MEDIA_ROOT, '/\\');
+    if ($root === '') {
+        throw new RuntimeException('media_root_unset');
+    }
+    return $root . '/_campaign_capacity_snapshot.json';
 }
 
 /** Signing secret: RATEB_CAPACITY_SNAPSHOT_SECRET, or the file in RATEB_CAPACITY_SNAPSHOT_SECRET_FILE. */
