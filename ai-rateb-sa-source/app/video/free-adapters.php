@@ -1488,8 +1488,25 @@ final class ZhipuCogVideoXFlashProvider implements RatebVideoProvider
         if (!$this->configured()) {
             throw new RuntimeException('not_configured');
         }
-        // Hard gate: never create while free entitlement is unset (prevents accidental spend).
-        if (!function_exists('rateb_video_free_entitlement_flag') || !rateb_video_free_entitlement_flag('zhipu')) {
+        if (!function_exists('rateb_video_owner_free_proof_may_create')) {
+            require_once __DIR__ . '/owner-free-proof.php';
+        }
+        $permanent = function_exists('rateb_video_free_entitlement_flag') && rateb_video_free_entitlement_flag('zhipu');
+        $oneshot = rateb_video_owner_free_proof_may_create('zhipu')
+            || (function_exists('rateb_video_owner_free_proof_inflight') && rateb_video_owner_free_proof_inflight());
+        // Permanent entitlement OR owner one-shot permit (first $0 proof). Never open otherwise.
+        if (!$permanent && !$oneshot) {
+            throw new RuntimeException('rejected_credit');
+        }
+        // One-shot and permanent paths both refuse non-flash models when zero-cost cannot be guaranteed.
+        if ($oneshot || !$permanent) {
+            $gate = rateb_video_owner_free_proof_zero_cost_gate('zhipu');
+            if (empty($gate['ok'])) {
+                throw new RuntimeException('rejected_credit');
+            }
+            $payload['model'] = 'cogvideox-flash';
+        } elseif (strtolower((string) ($payload['model'] ?? '')) !== 'cogvideox-flash') {
+            // Permanent free path still locked to flash — never silently switch to a paid Zhipu model.
             throw new RuntimeException('rejected_credit');
         }
         $res = $this->request('POST', self::BASE . '/videos/generations', $payload);

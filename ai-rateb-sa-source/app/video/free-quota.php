@@ -1,10 +1,12 @@
 <?php
 declare(strict_types=1);
 
+require_once dirname(__DIR__) . '/media/root.php';
+
 /**
  * Free-only online video quota helpers.
- * FREE_AVAILABLE requires configured API key + explicit free entitlement verification.
- * Published marketing prices alone never mark a provider FREE_AVAILABLE.
+ * Funding/entitlement eligibility permits only a controlled verification attempt.
+ * Customer dispatch additionally requires authoritative completed-render evidence.
  */
 
 /** @return list<string> */
@@ -92,11 +94,166 @@ function rateb_video_free_agnes_no_credit(): bool
     return $anyFree;
 }
 
+/** @return list<string> */
+function rateb_video_ready_scene_providers(mixed $storyboard): array
+{
+    $scenes = is_string($storyboard) ? json_decode($storyboard, true) : $storyboard;
+    if (!is_array($scenes)) {
+        return [];
+    }
+    $allowed = array_fill_keys(rateb_video_free_provider_order(), true);
+    $providers = [];
+    foreach ($scenes as $scene) {
+        if (!is_array($scene) || ($scene['status'] ?? null) !== 'ready') {
+            continue;
+        }
+        $taskId = trim((string) ($scene['task_id'] ?? ''));
+        if (!str_contains($taskId, ':')) {
+            continue;
+        }
+        [$name, $task] = explode(':', $taskId, 2);
+        $name = strtolower(trim($name));
+        if (trim($task) !== '' && isset($allowed[$name])) {
+            $providers[$name] = true;
+        }
+    }
+    return array_keys($providers);
+}
+
+function rateb_video_playable_mp4(string $path): bool
+{
+    if (!is_file($path) || !is_readable($path) || (int) @filesize($path) < 12) {
+        return false;
+    }
+    $handle = @fopen($path, 'rb');
+    if (!is_resource($handle)) {
+        return false;
+    }
+    $header = (string) fread($handle, 64);
+    fclose($handle);
+    return str_contains($header, 'ftyp');
+}
+
+/** @param array<string,mixed> $job @return list<string> */
+function rateb_video_completed_job_providers(array $job): array
+{
+    if (($job['status'] ?? null) !== 'completed'
+        || (int) ($job['output_media_id'] ?? 0) < 1
+        || (int) ($job['campaign_id'] ?? 0) < 1
+        || (int) ($job['user_id'] ?? 0) < 1
+        || (int) ($job['media_user_id'] ?? 0) !== (int) ($job['user_id'] ?? 0)
+        || ($job['media_source'] ?? null) !== 'ai'
+        || ($job['media_kind'] ?? null) !== 'video') {
+        return [];
+    }
+    $storedName = (string) ($job['stored_name'] ?? '');
+    if (preg_match('/^[a-f0-9]{32}\.mp4$/', $storedName) !== 1) {
+        return [];
+    }
+    $path = rtrim((string) MEDIA_ROOT, '/\\') . '/' . (int) $job['campaign_id'] . '/' . $storedName;
+    return rateb_video_playable_mp4($path)
+        ? rateb_video_ready_scene_providers($job['storyboard'] ?? null)
+        : [];
+}
+
+/**
+ * Accepted requests are submission evidence only. Render verification comes
+ * exclusively from completed owned AI-video jobs with validated MP4 output, or
+ * owner-proof records written only after a validated MP4.
+ *
+ * @return array<string,array{submitted:bool,create_verified:bool,terminal:bool,mp4:bool}>
+ */
+function rateb_video_render_evidence(?PDO $pdo = null): array
+{
+    $evidence = array_fill_keys(rateb_video_free_provider_order(), [
+        'submitted' => false,
+        'create_verified' => false,
+        'terminal' => false,
+        'mp4' => false,
+    ]);
+    $lines = is_readable(rateb_video_free_audit_path())
+        ? @file(rateb_video_free_audit_path(), FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES)
+        : false;
+    foreach (is_array($lines) ? $lines : [] as $line) {
+        $row = json_decode((string) $line, true);
+        $name = is_array($row) ? strtolower((string) ($row['provider'] ?? '')) : '';
+        if (!isset($evidence[$name])) {
+            continue;
+        }
+        $event = (string) ($row['event'] ?? '');
+        if ($event === 'accepted') {
+            $evidence[$name]['submitted'] = true;
+        } elseif ($event === 'owner_free_proof_accepted' && ($row['mp4_validated'] ?? null) === true) {
+            $evidence[$name] = [
+                'submitted' => true,
+                'create_verified' => true,
+                'terminal' => true,
+                'mp4' => true,
+            ];
+        }
+    }
+
+    $pdo ??= ($GLOBALS['pdo'] ?? null) instanceof PDO ? $GLOBALS['pdo'] : null;
+    if (!$pdo instanceof PDO) {
+        return $evidence;
+    }
+    try {
+        $jobs = $pdo->query("SELECT j.id, j.storyboard, j.status, j.output_media_id, j.user_id,
+                m.campaign_id, m.user_id AS media_user_id, m.source AS media_source,
+                m.kind AS media_kind, m.stored_name
+            FROM video_jobs j
+            INNER JOIN campaign_media m ON m.id = j.output_media_id
+                AND m.user_id = j.user_id AND m.source = 'ai' AND m.kind = 'video'
+            WHERE j.status = 'completed' AND j.output_media_id IS NOT NULL
+            ORDER BY j.id DESC LIMIT 1000");
+        foreach ($jobs ? $jobs->fetchAll(PDO::FETCH_ASSOC) : [] as $job) {
+            foreach (rateb_video_completed_job_providers($job) as $name) {
+                $evidence[$name] = [
+                    'submitted' => true,
+                    'create_verified' => true,
+                    'terminal' => true,
+                    'mp4' => true,
+                ];
+            }
+        }
+    } catch (Throwable) {
+        // Missing or unreadable evidence fails closed.
+    }
+    return $evidence;
+}
+
+function rateb_video_create_success_proven(string $provider, ?PDO $pdo = null): bool
+{
+    $provider = strtolower(trim($provider));
+    return $provider !== ''
+        && !empty(rateb_video_render_evidence($pdo)[$provider]['create_verified']);
+}
+
+/** @return array{eligible_for_verification:bool,customer_dispatch_ready:bool} */
+function rateb_video_eligibility_policy(
+    bool $configured,
+    bool $authenticated,
+    bool $fundingUsable,
+    bool $createVerified
+): array {
+    $verification = $configured && $authenticated && $fundingUsable;
+    return [
+        'eligible_for_verification' => $verification,
+        'customer_dispatch_ready' => $verification && $createVerified,
+    ];
+}
+
 /**
  * @return array{
  *   provider:string,
  *   configured:bool,
+ *   authenticated:bool,
  *   free_entitlement_flag:bool,
+ *   funding_usable:bool,
+ *   eligible_for_verification:bool,
+ *   create_verified:bool,
+ *   customer_dispatch_ready:bool,
+ *   free_quota_verified:bool,
  *   quota_status:string,
  *   free_available:bool,
  *   eligible:bool,
@@ -109,10 +266,17 @@ function rateb_video_free_agnes_no_credit(): bool
 function rateb_video_free_provider_status(string $provider, bool $probe = false): array
 {
     $provider = strtolower(trim($provider));
+    $createVerified = rateb_video_create_success_proven($provider);
     $base = [
         'provider' => $provider,
         'configured' => false,
+        'authenticated' => false,
         'free_entitlement_flag' => rateb_video_free_entitlement_flag($provider),
+        'funding_usable' => false,
+        'eligible_for_verification' => false,
+        'create_verified' => $createVerified,
+        'customer_dispatch_ready' => false,
+        'free_quota_verified' => false,
         'quota_status' => 'UNKNOWN',
         'free_available' => false,
         'eligible' => false,
@@ -127,140 +291,150 @@ function rateb_video_free_provider_status(string $provider, bool $probe = false)
         return $base;
     }
 
+    $fundedPaid = false;
+    $freeFunding = false;
+
     if ($provider === 'zhipu') {
         $adapter = new ZhipuCogVideoXFlashProvider();
         $base['configured'] = $adapter->configured();
-        $base['notes'] = 'Zhipu CogVideoX-Flash (cogvideox-flash) T2V. Official list price is free; FREE_AVAILABLE needs ZHIPU_API_KEY + RATEB_ZHIPU_FREE_ENTITLEMENT=1 after owner verification. Key presence alone is not create proof.';
+        $freeFunding = $base['free_entitlement_flag'];
+        $base['notes'] = 'Zhipu CogVideoX-Flash. Key/entitlement may permit controlled verification only. First $0 proof uses owner one-shot permit; customer dispatch requires a completed validated render.';
         if ($probe && $base['configured']) {
             $probeResult = $adapter->probeAccount();
             if (!$probeResult['ok']) {
                 $base['last_error'] = (string) ($probeResult['error'] ?? 'probe_failed');
-                $base['quota_status'] = 'UNKNOWN';
-                return $base;
+            } else {
+                $base['authenticated'] = true;
             }
-            $base['quota_status'] = $base['free_entitlement_flag'] ? 'VERIFIED_FREE' : 'UNKNOWN';
-        } elseif ($base['free_entitlement_flag'] && $base['configured']) {
-            $base['quota_status'] = 'VERIFIED_FREE';
         }
     } elseif ($provider === 'agnes') {
         $adapter = new AgnesVideoProvider();
         $base['configured'] = $adapter->configured();
-        $base['notes'] = 'Model forced to agnes-video-2.5-flash (v2.0 retired). Angel $0 is published pricing only; FREE_AVAILABLE needs RATEB_AGNES_FREE_ENTITLEMENT=1 after console verification.';
+        $freeFunding = $base['free_entitlement_flag'];
+        $base['notes'] = 'Agnes Flash. Angel $0 docs and entitlement flags are not render proof. Customer dispatch requires a completed validated render.';
         if ($probe && $base['configured']) {
             $probeResult = $adapter->probeAccount();
             if (!$probeResult['ok']) {
                 $base['last_error'] = (string) ($probeResult['error'] ?? 'probe_failed');
-                $base['quota_status'] = 'UNKNOWN';
-                return $base;
+            } else {
+                $base['authenticated'] = true;
             }
-            $base['quota_status'] = $base['free_entitlement_flag'] ? 'VERIFIED_FREE' : 'UNKNOWN';
-        } elseif ($base['free_entitlement_flag'] && $base['configured']) {
-            $base['quota_status'] = 'VERIFIED_FREE';
         }
     } elseif ($provider === 'magic_hour') {
         $adapter = new MagicHourVideoProvider();
         $base['configured'] = $adapter->configured();
-        $base['notes'] = 'Magic Hour free-tier LTX 2.5 image-to-video. FREE_AVAILABLE needs RATEB_MAGIC_HOUR_FREE_ENTITLEMENT=1 plus free tier, auto_reload disabled, and enough credits for one render.';
-        // Always probe account when configured: entitlement alone is not create-capacity
-        // (LTX 5s/480p costs ~120 credits; a leftover balance can be below one render).
-        if ($base['configured']) {
-            $probeResult = $adapter->probeAccount();
-            if (!$probeResult['ok']) {
-                $base['last_error'] = (string) ($probeResult['error'] ?? 'probe_failed');
-                return $base;
-            }
-            $tier = strtolower((string) ($probeResult['tier'] ?? ''));
-            $auto = strtolower((string) ($probeResult['auto_reload'] ?? ''));
-            $credits = (int) ($probeResult['credits'] ?? 0);
-            $minCredits = 96; // cheapest documented free LTX combo (4s/480p)
-            if ($tier !== 'free' || !in_array($auto, ['disabled', 'off', 'false', '0', 'none', ''], true)) {
-                $base['quota_status'] = 'UNKNOWN';
-                $base['notes'] .= ' Tier/auto_reload not free-safe.';
-                return $base;
-            }
-            if ($credits < $minCredits) {
-                $base['quota_status'] = 'EXHAUSTED';
-                $base['exhausted'] = true;
-                $base['notes'] .= ' Credits below one free render.';
-                return $base;
-            }
-            $base['quota_status'] = $base['free_entitlement_flag'] ? 'VERIFIED_FREE' : 'UNKNOWN';
-            $base['notes'] .= ' Free credits observed (value redacted).';
-        }
-    } elseif ($provider === 'replicate') {
-        $adapter = new ReplicateVideoProvider();
-        $base['configured'] = $adapter->configured();
-        $base['notes'] = 'minimax/video-01 is in Try-for-Free collection; free-run count is not published by account.get. FREE_AVAILABLE needs RATEB_REPLICATE_FREE_ENTITLEMENT=1.';
+        $base['notes'] = 'Magic Hour LTX. Account credits/auth permit verification only; customer dispatch requires a completed validated render.';
         if ($probe && $base['configured']) {
             $probeResult = $adapter->probeAccount();
             if (!$probeResult['ok']) {
                 $base['last_error'] = (string) ($probeResult['error'] ?? 'probe_failed');
-                return $base;
+            } else {
+                $base['authenticated'] = true;
+                $tier = strtolower((string) ($probeResult['tier'] ?? ''));
+                $auto = strtolower((string) ($probeResult['auto_reload'] ?? ''));
+                $credits = (int) ($probeResult['credits'] ?? 0);
+                $minCredits = 96;
+                if ($tier !== 'free' || !in_array($auto, ['disabled', 'off', 'false', '0', 'none', ''], true)) {
+                    $base['notes'] .= ' Tier/auto_reload not free-safe (informational only).';
+                } elseif ($credits < $minCredits) {
+                    $base['notes'] .= ' Credits below one free render (informational only; not EXHAUSTED without create proof latch).';
+                } else {
+                    $freeFunding = $base['free_entitlement_flag'];
+                    $base['notes'] .= ' Free credits observed (value redacted; not create proof).';
+                }
             }
-            $base['quota_status'] = $base['free_entitlement_flag'] ? 'VERIFIED_FREE' : 'UNKNOWN';
-        } elseif ($base['free_entitlement_flag'] && $base['configured']) {
-            $base['quota_status'] = 'VERIFIED_FREE';
+        }
+    } elseif ($provider === 'replicate') {
+        $adapter = new ReplicateVideoProvider();
+        $base['configured'] = $adapter->configured();
+        $freeFunding = $base['free_entitlement_flag'];
+        $base['notes'] = 'Replicate minimax/video-01. Try-for-Free docs and entitlement are not render proof. Customer dispatch requires a completed validated render.';
+        if ($probe && $base['configured']) {
+            $probeResult = $adapter->probeAccount();
+            if (!$probeResult['ok']) {
+                $base['last_error'] = (string) ($probeResult['error'] ?? 'probe_failed');
+            } else {
+                $base['authenticated'] = true;
+            }
         }
     } elseif ($provider === 'runware') {
         $adapter = new RunwareVideoProvider();
         $base['configured'] = $adapter->configured();
-        $base['notes'] = 'Balance>0 is not proof of promotional free credit. FREE_AVAILABLE needs RATEB_RUNWARE_FREE_ENTITLEMENT=1 after verifying free/startup credits.';
+        $base['notes'] = 'Runware. Usable funded balance permits verification only; customer dispatch requires a completed validated render.';
         $balance = null;
         if ($probe && $base['configured']) {
             $probeResult = $adapter->probeAccount();
             if (!$probeResult['ok']) {
                 $base['last_error'] = (string) ($probeResult['error'] ?? 'probe_failed');
-                return $base;
+            } else {
+                $base['authenticated'] = true;
+                $balance = (float) ($probeResult['balance'] ?? 0);
+                if ($balance <= 0) {
+                    $base['notes'] .= ' Account balance is 0 (informational).';
+                } else {
+                    $base['notes'] .= ' Balance observed (value redacted; not create proof).';
+                    if (rateb_video_paid_backup_approved('runware') && $balance >= 1.0) {
+                        $fundedPaid = true;
+                    }
+                }
             }
-            $balance = (float) ($probeResult['balance'] ?? 0);
-            if ($balance <= 0) {
-                $base['quota_status'] = 'EXHAUSTED';
-                $base['exhausted'] = true;
-                $base['notes'] .= ' Account balance is 0.';
-                return $base;
-            }
-            $base['quota_status'] = $base['free_entitlement_flag'] ? 'VERIFIED_FREE' : 'UNKNOWN';
-            $base['notes'] .= ' Balance observed (value redacted).';
-            if (rateb_video_paid_backup_approved('runware') && $balance >= 1.0) {
-                $base['quota_status'] = 'FUNDED_PAID';
-            }
-        } elseif ($base['free_entitlement_flag'] && $base['configured']) {
-            $base['quota_status'] = 'VERIFIED_FREE';
         }
         $base['balance_usd'] = $balance;
     } elseif ($provider === 'fal') {
         $adapter = new FalVideoProvider();
         $base['configured'] = $adapter->configured();
-        $base['notes'] = 'Paid fal.ai MiniMax I2V backup. Needs FAL_KEY + RATEB_FAL_PAID_APPROVED (or RATEB_VIDEO_PAID_APPROVED) and funded prepaid credits. Min top-up typically $1.';
+        $base['notes'] = 'Paid fal.ai MiniMax I2V. Paid approval permits verification only; customer dispatch requires a completed validated render.';
         if ($probe && $base['configured']) {
             $probeResult = $adapter->probeAccount();
             if (!$probeResult['ok']) {
                 $base['last_error'] = (string) ($probeResult['error'] ?? 'probe_failed');
-                return $base;
-            }
-            if (rateb_video_paid_backup_approved('fal')) {
-                $base['quota_status'] = 'FUNDED_PAID';
             } else {
-                $base['quota_status'] = 'UNKNOWN';
-                $base['notes'] .= ' Credentials present but paid approval flag not set.';
+                $base['authenticated'] = true;
+                if (rateb_video_paid_backup_approved('fal')) {
+                    $fundedPaid = true;
+                } else {
+                    $base['notes'] .= ' Credentials present but paid approval flag not set.';
+                }
             }
         } elseif ($base['configured'] && rateb_video_paid_backup_approved('fal')) {
-            $base['quota_status'] = 'FUNDED_PAID';
+            $fundedPaid = true;
         }
     } else {
         $base['notes'] = 'Unknown provider.';
         return $base;
     }
 
-    $base['free_available'] = $base['configured']
-        && $base['free_entitlement_flag']
-        && $base['quota_status'] === 'VERIFIED_FREE'
-        && !$base['exhausted'];
-    $paidReady = $base['configured']
-        && !$base['exhausted']
-        && $base['quota_status'] === 'FUNDED_PAID'
-        && rateb_video_paid_backup_approved($provider);
-    $base['eligible'] = $base['free_available'] || $paidReady;
+    // A validated completed render proves historical authentication. A live probe,
+    // when explicitly requested by an operator page, proves current authentication.
+    if (!$probe && $createVerified && $base['configured']) {
+        $base['authenticated'] = true;
+    }
+
+    $base['funding_usable'] = ($freeFunding || $fundedPaid) && !$base['exhausted'];
+    $policy = rateb_video_eligibility_policy(
+        $base['configured'],
+        $base['authenticated'],
+        $base['funding_usable'],
+        $createVerified
+    );
+    $base['eligible_for_verification'] = $policy['eligible_for_verification'];
+    $base['customer_dispatch_ready'] = $policy['customer_dispatch_ready'];
+
+    // Funding/auth eligibility permits an explicit controlled verification attempt.
+    // It never establishes completed-render evidence or customer dispatch readiness.
+    if ($freeFunding && $base['configured'] && !$base['exhausted']) {
+        $base['quota_status'] = 'VERIFIED_FREE';
+        $base['free_quota_verified'] = true;
+    } elseif ($fundedPaid && $base['configured'] && !$base['exhausted']) {
+        $base['quota_status'] = 'FUNDED_PAID';
+    } else {
+        $base['quota_status'] = 'UNKNOWN';
+    }
+
+    $base['free_available'] = $base['free_quota_verified'];
+    // Legacy key consumed by customer dispatch code: now explicitly aliases the
+    // stricter customer state, never verification-attempt eligibility.
+    $base['eligible'] = $base['customer_dispatch_ready'];
     return $base;
 }
 
@@ -352,7 +526,9 @@ function rateb_video_free_audit_last_success(string $provider): string
         if (!is_array($row)) {
             continue;
         }
-        if (strtolower((string) ($row['provider'] ?? '')) === $provider && (string) ($row['event'] ?? '') === 'success') {
+        if (strtolower((string) ($row['provider'] ?? '')) === $provider
+            && ($row['event'] ?? null) === 'owner_free_proof_accepted'
+            && ($row['mp4_validated'] ?? null) === true) {
             return (string) ($row['ts'] ?? '');
         }
     }

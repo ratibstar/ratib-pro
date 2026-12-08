@@ -132,7 +132,7 @@ function rateb_video_registry_paid_approved(): bool
 /**
  * Providers that may receive new work right now.
  *
- * @return list<array{provider:string,mode:string,free:bool,eligible:bool,reason:string}>
+ * @return list<array{provider:string,mode:string,free:bool,eligible:bool,eligible_for_verification:bool,reason:string}>
  */
 function rateb_video_registry_eligible_routes(): array
 {
@@ -140,12 +140,13 @@ function rateb_video_registry_eligible_routes(): array
     foreach (rateb_video_free_provider_order() as $name) {
         $status = rateb_video_free_provider_status($name, false);
         $cooling = rateb_video_registry_in_cooldown($name);
-        $eligible = !empty($status['eligible']) && !$cooling;
+        $eligible = !empty($status['customer_dispatch_ready']) && !$cooling;
         $routes[] = [
             'provider' => $name,
             'mode' => 'free',
             'free' => true,
             'eligible' => $eligible,
+            'eligible_for_verification' => !empty($status['eligible_for_verification']) && !$cooling,
             'reason' => $cooling
                 ? 'cooldown'
                 : (empty($status['configured'])
@@ -163,6 +164,7 @@ function rateb_video_registry_eligible_routes(): array
             'mode' => 'paid',
             'free' => false,
             'eligible' => !$cooling,
+            'eligible_for_verification' => false,
             'reason' => $cooling ? 'cooldown' : 'paid_approved',
         ];
     }
@@ -180,24 +182,14 @@ function rateb_video_registry_has_eligible(): bool
 }
 
 /**
- * True when at least one free provider is configured + entitled (cooldown ignored).
- * Used to accept customer jobs while capacity is temporarily busy.
+ * True when at least one free provider is customer-dispatch-ready (cooldown ignored).
+ * Controlled verification eligibility alone never qualifies.
  */
 function rateb_video_registry_has_configured_free(): bool
 {
     foreach (rateb_video_free_provider_order() as $name) {
-        if (!rateb_video_free_entitlement_flag($name) || rateb_video_free_audit_exhausted($name)) {
-            continue;
-        }
-        $adapter = match ($name) {
-            'zhipu' => new ZhipuCogVideoXFlashProvider(),
-            'agnes' => new AgnesVideoProvider(),
-            'replicate' => new ReplicateVideoProvider(),
-            'runware' => new RunwareVideoProvider(),
-            'magic_hour' => new MagicHourVideoProvider(),
-            default => null,
-        };
-        if ($adapter instanceof RatebVideoProvider && $adapter->configured()) {
+        $status = rateb_video_free_provider_status($name, false);
+        if (!empty($status['customer_dispatch_ready'])) {
             return true;
         }
     }

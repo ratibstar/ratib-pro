@@ -5,17 +5,69 @@ require __DIR__ . '/bootstrap.php';
 require_once dirname(__DIR__) . '/app/video/provider.php';
 require_once dirname(__DIR__) . '/app/video/free-adapters.php';
 require_once dirname(__DIR__) . '/app/video/production-capacity.php';
+require_once dirname(__DIR__) . '/app/video/owner-free-proof.php';
+require_once __DIR__ . '/video-provider-readiness.php';
 
 admin_require_permission('operations.view');
 
-$dash = rateb_production_capacity_dashboard();
-admin_start(admin_t('Production capacity', 'سعة الإنتاج'));
-admin_operations_nav_toolbar($adminActor);
+$proofNotice = '';
+$proofDetail = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['zhipu_owner_free_proof'])) {
+    verify_csrf();
+    if (!admin_actor_is_owner($adminActor)) {
+        $proofNotice = 'owner_only';
+    } else {
+        $action = (string) ($_POST['zhipu_owner_free_proof'] ?? '');
+        if ($action === 'issue_permit') {
+            $issued = rateb_video_owner_free_proof_issue('zhipu', $adminActor, 900);
+            if (!empty($issued['ok'])) {
+                $proofNotice = 'permit_issued';
+                $proofDetail = (string) ($issued['expires_at'] ?? '');
+                admin_audit($pdo, $adminActor, 'zhipu_owner_free_proof_issue', 'video_provider', 0, 'owner', 'expires=' . $proofDetail);
+            } else {
+                $proofNotice = (string) ($issued['code'] ?? 'issue_failed');
+                $proofDetail = (string) ($issued['detail'] ?? '');
+            }
+        } elseif ($action === 'run_create_proof') {
+            // Explicit owner POST only — never automatic. Requires confirm checkbox + active permit.
+            if (empty($_POST['confirm_zero_cost_create'])) {
+                $proofNotice = 'confirm_required';
+            } else {
+                $ran = rateb_video_owner_free_proof_execute_zhipu($adminActor, '');
+                if (!empty($ran['ok'])) {
+                    $proofNotice = 'proof_recorded';
+                    $proofDetail = (string) ($ran['task_id'] ?? '');
+                    admin_audit($pdo, $adminActor, 'zhipu_owner_free_proof_run', 'video_provider', 0, 'owner', 'task=' . $proofDetail . ';entitlement=unchanged');
+                } else {
+                    $proofNotice = (string) ($ran['code'] ?? 'run_failed');
+                    $proofDetail = (string) ($ran['detail'] ?? '');
+                }
+            }
+        } else {
+            $proofNotice = 'invalid';
+        }
+    }
+}
 
-$ready = (int) ($dash['video']['snapshot']['ready_count'] ?? 0);
+$dash = rateb_production_capacity_dashboard();
+$adminReadiness = rateb_admin_video_readiness_evaluate(
+    $pdo,
+    is_array($dash['video']['snapshot']['providers'] ?? null) ? $dash['video']['snapshot']['providers'] : [],
+    (float) ($dash['funding']['funded_usd_estimate'] ?? 0)
+);
+$zhipuPermit = rateb_video_owner_free_proof_active('zhipu');
+$zhipuGate = rateb_video_owner_free_proof_zero_cost_gate('zhipu');
+admin_start(admin_t('Production capacity', 'سعة الإنتاج'));
+admin_operations_nav_toolbar($adminActor, admin_actor_is_owner($adminActor) ? [[
+    'href' => '/admin/video-commercial-use.php',
+    'label' => admin_t('Commercial-use verification', 'توثيق الاستخدام التجاري'),
+    'class' => 'quiet',
+]] : []);
+
+$ready = (int) ($adminReadiness['ready_count'] ?? 0);
 $funded = (float) ($dash['funding']['funded_usd_estimate'] ?? 0);
 $need = (float) ($dash['funding']['additional_funding_required_usd'] ?? 0);
-$commercial = !empty($dash['commercially_ready']);
+$commercial = $ready >= 3;
 
 echo '<section class="stats">';
 foreach ([
@@ -32,24 +84,81 @@ echo '<p class="note"><span class="pill ' . ($commercial ? 'ok' : 'bad') . '">'
     . admin_h($commercial ? admin_t('Commercially ready', 'جاهز تجارياً') : admin_t('Not commercially ready', 'غير جاهز تجارياً'))
     . '</span> '
     . admin_h(admin_t(
-        'Health probes alone are not create proof. Automatic purchases are disabled.',
-        'فحص الصحة وحده ليس إثبات إنشاء. الشراء التلقائي معطّل.'
+        'Configured / auth / entitlement are not create proof. Production ready requires recorded create success. Automatic purchases are disabled.',
+        'الإعداد أو المصادقة أو الصلاحية ليست إثبات إنشاء. الجاهزية الإنتاجية تتطلب إنشاءً مسجلاً ناجحاً. الشراء التلقائي معطّل.'
     ))
     . '</p>';
 
 admin_panel_open(admin_t('Video providers', 'مزوّدو الفيديو'));
 admin_table_open();
-echo '<tr><th>' . admin_h(admin_t('Provider', 'المزوّد')) . '</th><th>' . admin_h(admin_t('Role', 'الدور')) . '</th><th>' . admin_h(admin_t('Eligible', 'مؤهل')) . '</th><th>' . admin_h(admin_t('Create blocked', 'إنشاء محظور')) . '</th><th>' . admin_h(admin_t('Quota', 'الحصة')) . '</th><th>' . admin_h(admin_t('Notes', 'ملاحظات')) . '</th></tr>';
+echo '<tr>'
+    . '<th>' . admin_h(admin_t('Provider', 'المزوّد')) . '</th>'
+    . '<th>' . admin_h(admin_t('Role', 'الدور')) . '</th>'
+    . '<th>' . admin_h(admin_t('Configured', 'مُعد')) . '</th>'
+    . '<th>' . admin_h(admin_t('Authenticated', 'مصادق')) . '</th>'
+    . '<th>' . admin_h(admin_t('Free quota verified', 'حصة مجانية موثّقة')) . '</th>'
+    . '<th>' . admin_h(admin_t('Create verified', 'إنشاء موثّق')) . '</th>'
+    . '<th>' . admin_h(admin_t('Production ready', 'جاهز للإنتاج')) . '</th>'
+    . '<th>' . admin_h(admin_t('Commercial use', 'الاستخدام التجاري')) . '</th>'
+    . '<th>' . admin_h(admin_t('Evidence ready', 'جاهزية الدليل')) . '</th>'
+    . '<th>' . admin_h(admin_t('Create blocked', 'إنشاء محظور')) . '</th>'
+    . '<th>' . admin_h(admin_t('Quota', 'الحصة')) . '</th>'
+    . '<th>' . admin_h(admin_t('Readiness reason', 'سبب عدم الجاهزية')) . '</th>'
+    . '<th>' . admin_h(admin_t('Provider notes', 'ملاحظات المزوّد')) . '</th>'
+    . '</tr>';
 $roles = ['zhipu' => 'primary_candidate', 'agnes' => 'primary', 'magic_hour' => 'free_backup', 'fal' => 'paid_backup', 'runware' => 'paid_backup', 'replicate' => 'backup'];
-foreach (($dash['video']['snapshot']['providers'] ?? []) as $row) {
+$pill = static function (bool $ok): string {
+    return '<span class="pill ' . ($ok ? 'ok' : 'warn') . '">' . admin_h($ok ? 'yes' : 'no') . '</span>';
+};
+foreach (($adminReadiness['rows'] ?? []) as $row) {
     $name = (string) ($row['provider'] ?? '');
     echo '<tr><td>' . admin_h($name) . '</td><td>' . admin_h($roles[$name] ?? '') . '</td>';
-    echo '<td><span class="pill ' . (!empty($row['dispatch_ready']) ? 'ok' : 'warn') . '">' . admin_h(!empty($row['dispatch_ready']) ? 'yes' : 'no') . '</span></td>';
+    echo '<td>' . $pill(!empty($row['configured'])) . '</td>';
+    echo '<td>' . $pill(!empty($row['authenticated'])) . '</td>';
+    echo '<td>' . $pill(!empty($row['free_quota_verified'])) . '</td>';
+    echo '<td>' . $pill(!empty($row['create_verified'])) . '</td>';
+    echo '<td>' . $pill(!empty($row['production_ready']) || !empty($row['dispatch_ready'])) . '</td>';
+    echo '<td>' . $pill(!empty($row['admin_commercial_verified'])) . '</td>';
+    echo '<td>' . $pill(!empty($row['admin_ready'])) . '</td>';
     echo '<td>' . admin_h(!empty($row['create_blocked']) ? 'yes' : 'no') . '</td>';
     echo '<td>' . admin_h((string) ($row['quota_status'] ?? '')) . '</td>';
+    echo '<td>' . admin_h((string) ($row['admin_readiness_reason'] ?? '')) . '</td>';
     echo '<td>' . admin_h((string) ($row['notes'] ?? '')) . '</td></tr>';
 }
 admin_table_close();
+admin_panel_close();
+
+admin_panel_open(admin_t('Zhipu owner $0 create-proof (one-shot)', 'إثبات إنشاء Zhipu بـ $0 (مرة واحدة للمالك)'));
+echo '<p class="note">' . admin_h(admin_t(
+    'Owner one-shot path only. Create POST is blocked unless account-level exact $0 can be guaranteed (model name/docs are not enough). Success requires polled SUCCESS + validated MP4. Does not set entitlement, customer access, or production-ready. Never automatic.',
+    'مسار المالك لمرة واحدة فقط. إنشاء POST محظور ما لم تُضمن تكلفة $0 على مستوى الحساب (اسم النموذج/التوثيق لا يكفيان). النجاح يتطلب SUCCESS مع MP4 موثّق. لا يفعّل الصلاحية أو وصول العملاء أو الجاهزية. غير تلقائي.'
+)) . '</p>';
+if ($proofNotice !== '') {
+    $okNotice = in_array($proofNotice, ['permit_issued', 'proof_recorded'], true);
+    echo '<p class="flash ' . ($okNotice ? 'ok' : 'bad') . '">' . admin_h($proofNotice . ($proofDetail !== '' ? ' — ' . $proofDetail : '')) . '</p>';
+}
+echo '<ul class="note">';
+echo '<li>' . admin_h(admin_t('Zero-cost gate', 'بوابة التكلفة الصفرية') . ': ' . (!empty($zhipuGate['ok']) ? 'ok' : ('blocked:' . (string) ($zhipuGate['code'] ?? '')))) . '</li>';
+echo '<li>' . admin_h(admin_t('Active permit', 'تصريح نشط') . ': ' . ($zhipuPermit ? ('yes until ' . (string) ($zhipuPermit['expires_at'] ?? '')) : 'no')) . '</li>';
+echo '<li>' . admin_h(admin_t('Permanent entitlement', 'صلاحية دائمة') . ': unchanged by this panel') . '</li>';
+echo '</ul>';
+if (admin_actor_is_owner($adminActor)) {
+    echo '<form method="post" class="stack" style="margin-bottom:12px">';
+    echo '<input type="hidden" name="csrf_token" value="' . admin_h(csrf_token()) . '">';
+    echo '<input type="hidden" name="zhipu_owner_free_proof" value="issue_permit">';
+    echo '<button type="submit" class="btn">' . admin_h(admin_t('Issue one-shot permit (15 min, no create)', 'إصدار تصريح لمرة واحدة (١٥ د، بلا إنشاء)')) . '</button>';
+    echo '</form>';
+    echo '<form method="post" class="stack">';
+    echo '<input type="hidden" name="csrf_token" value="' . admin_h(csrf_token()) . '">';
+    echo '<input type="hidden" name="zhipu_owner_free_proof" value="run_create_proof">';
+    echo '<label><input type="checkbox" name="confirm_zero_cost_create" value="1"> '
+        . admin_h(admin_t('I confirm this is an owner-only cogvideox-flash $0 create-proof with no paid fallback.', 'أؤكد أن هذا إثبات إنشاء $0 للمالك فقط على cogvideox-flash دون مسار مدفوع.'))
+        . '</label>';
+    echo '<button type="submit" class="btn primary">' . admin_h(admin_t('Run one create-proof now', 'تشغيل إثبات إنشاء واحد الآن')) . '</button>';
+    echo '</form>';
+} else {
+    echo '<p class="note">' . admin_h(admin_t('Owner only.', 'للمالك فقط.')) . '</p>';
+}
 admin_panel_close();
 
 admin_panel_open(admin_t('Voice paths', 'مسارات الصوت'));

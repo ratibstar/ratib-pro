@@ -169,7 +169,8 @@ final class FreeOnlineVideoManager implements RatebVideoProvider
                     'seconds' => $seconds,
                 ];
                 rateb_video_registry_clear_cooldown($name, 'accepted');
-                rateb_video_production_mark_create($name, true, 'accepted');
+                // Submission evidence only. Completion/MP4 validation is recorded
+                // separately and is the only path to create_verified.
                 rateb_video_free_audit_write([
                     'event' => 'accepted',
                     'attempt_id' => $attemptId,

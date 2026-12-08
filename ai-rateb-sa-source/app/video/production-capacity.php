@@ -60,6 +60,7 @@ function rateb_video_production_capacity_save(array $state): void
 
 /**
  * Record a real create outcome. Health-only probes must never call this with success.
+ * Transient 429/503 failures must not erase prior create-verified evidence.
  */
 function rateb_video_production_mark_create(string $provider, bool $ok, string $reason = ''): void
 {
@@ -69,19 +70,26 @@ function rateb_video_production_mark_create(string $provider, bool $ok, string $
     }
     $state = rateb_video_production_capacity_load();
     $row = is_array($state['providers'][$provider] ?? null) ? $state['providers'][$provider] : [];
+    $priorVerified = !empty($row['create_verified'])
+        || (array_key_exists('last_create_ok', $row) && $row['last_create_ok'] === true);
+    $authoritativeSuccess = $ok && in_array($reason, ['owner_free_proof', 'completed_video_job'], true);
     $failStreak = $ok ? 0 : ((int) ($row['create_fail_streak'] ?? 0) + 1);
     $blockedUntil = '';
-    if (!$ok && in_array($reason, ['http_429', 'provider_busy', '429', '503'], true)) {
+    if (!$ok && in_array($reason, ['http_429', 'provider_busy', '429', '503', 'http_503'], true)) {
         $ttl = function_exists('rateb_video_registry_cooldown_seconds')
             ? rateb_video_registry_cooldown_seconds($provider, max(1, $failStreak))
             : 900;
         $blockedUntil = gmdate('c', time() + $ttl);
     }
+    $verified = $authoritativeSuccess || $priorVerified;
     $state['providers'][$provider] = [
-        'create_ready' => $ok,
-        'last_create_ok' => $ok,
+        'create_ready' => $authoritativeSuccess,
+        // Sticky create proof: failures/cooldowns do not clear historical success.
+        'last_create_ok' => $verified,
+        'create_verified' => $verified,
         'last_create_reason' => $reason,
         'last_create_at' => gmdate('c'),
+        'last_attempt_ok' => $ok,
         'create_fail_streak' => $failStreak,
         'create_blocked_until' => $blockedUntil,
         'updated_at' => gmdate('c'),
@@ -141,7 +149,9 @@ function rateb_video_production_has_other_eligible(string $exclude): bool
             continue;
         }
         $status = rateb_video_free_provider_status($name, false);
-        if (!empty($status['eligible']) && !rateb_video_production_create_blocked($name) && !rateb_video_registry_in_cooldown($name)) {
+        if (!empty($status['eligible'])
+            && !rateb_video_production_create_blocked($name)
+            && !rateb_video_registry_in_cooldown($name)) {
             return true;
         }
     }
@@ -150,6 +160,8 @@ function rateb_video_production_has_other_eligible(string $exclude): bool
 
 /**
  * Preflight before customer charge / dispatch.
+ * dispatch_ready requires free-quota/paid readiness that already embeds create proof,
+ * plus no active create-block or cooldown. Unproven providers stay not ready.
  *
  * @return array{ok:bool,code:string,ready:list<string>,snapshot:array<string,mixed>}
  */
@@ -161,17 +173,33 @@ function rateb_video_production_preflight(bool $probe = false): array
         $status = rateb_video_free_provider_status($name, $probe);
         $blocked = rateb_video_production_create_blocked($name);
         $cooling = rateb_video_registry_in_cooldown($name);
+        $configured = !empty($status['configured']);
+        $authenticated = !empty($status['authenticated']);
+        $fundingUsable = !empty($status['funding_usable']);
+        $eligibleForVerification = !empty($status['eligible_for_verification']);
+        $freeQuotaVerified = !empty($status['free_quota_verified']);
+        $createVerified = !empty($status['create_verified']);
+        $eligible = !empty($status['eligible']);
+        $customerDispatchReady = !empty($status['customer_dispatch_ready']);
+        // Verification eligibility is never customer dispatch eligibility.
+        $dispatchReady = $customerDispatchReady && !$blocked && !$cooling;
         $row = [
             'provider' => $name,
-            'eligible' => !empty($status['eligible']),
-            'configured' => !empty($status['configured']),
+            'configured' => $configured,
+            'authenticated' => $authenticated,
+            'funding_usable' => $fundingUsable,
+            'eligible_for_verification' => $eligibleForVerification,
+            'free_quota_verified' => $freeQuotaVerified,
+            'create_verified' => $createVerified,
+            'customer_dispatch_ready' => $customerDispatchReady,
+            'eligible' => $eligible,
+            'production_ready' => $dispatchReady,
             'quota_status' => (string) ($status['quota_status'] ?? 'UNKNOWN'),
             'create_blocked' => $blocked,
             'cooldown' => $cooling,
-            'dispatch_ready' => !empty($status['eligible']) && !$blocked && !$cooling,
+            'dispatch_ready' => $dispatchReady,
             'notes' => (string) ($status['notes'] ?? ''),
         ];
-        // Health "accepting" alone never flips dispatch_ready to true after a create block.
         if ($row['dispatch_ready']) {
             $ready[] = $name;
         }
@@ -196,6 +224,7 @@ function rateb_video_production_preflight(bool $probe = false): array
                 'no_fake_complete' => true,
                 'no_auto_topup' => true,
                 'health_probe_not_create_proof' => true,
+                'entitlement_not_create_proof' => true,
             ],
         ],
     ];
