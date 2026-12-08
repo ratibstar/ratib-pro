@@ -5,6 +5,7 @@ require_once __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/../plans.php';
 require_once __DIR__ . '/../media/library.php';
 require_once __DIR__ . '/../video/direct-campaign.php';
+require_once __DIR__ . '/voice-catalog.php';
 require_login();
 rateb_feature_require('feature_ai_video');
 
@@ -35,7 +36,33 @@ if ($seconds < 4) {
     $seconds = 10;
 }
 
-// Optional reference image only — default is Direct Text-to-Video.
+$voiceSource = rateb_voice_catalog_normalize_source($_POST['voice_source'] ?? $_POST['source'] ?? '');
+$voiceGender = rateb_voice_catalog_normalize_gender($_POST['gender'] ?? '');
+$voiceId = preg_replace('/[^a-zA-Z0-9_\-.]/', '', (string) ($_POST['voice'] ?? $_POST['voice_id'] ?? '')) ?? '';
+
+// Fail closed on voice before any production work.
+$voiceCheck = rateb_direct_resolve_voice_request(db(), $campaign, $voiceSource, $voiceGender, $voiceId);
+if (empty($voiceCheck['ok'])) {
+    http_response_code(422);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode([
+        'ok' => false,
+        'job_id' => 0,
+        'status' => 'failed',
+        'code' => (string) ($voiceCheck['code'] ?? 'voice_required'),
+        'error' => (string) ($voiceCheck['error'] !== '' ? $voiceCheck['error'] : (
+            $arabic
+                ? 'اختر مصدر الصوت والجنس والصوت المتاح قبل التوليد. لن نبدّل اختيارك تلقائياً.'
+                : 'Choose voice source, gender, and an available voice before generation. Selection will not be changed automatically.'
+        )),
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+$voiceSource = (string) $voiceCheck['source'];
+$voiceGender = (string) $voiceCheck['gender'];
+$voiceId = (string) $voiceCheck['voice_id'];
+
+// Optional reference image only — default is Direct Text-to-Video / auto visuals.
 $images = [];
 $refId = (int) ($_POST['reference_image_id'] ?? 0);
 if ($refId > 0) {
@@ -47,9 +74,25 @@ if ($refId > 0) {
     }
 } elseif (!empty($_FILES['reference_image']['tmp_name']) && is_uploaded_file((string) $_FILES['reference_image']['tmp_name'])) {
     $tmp = (string) $_FILES['reference_image']['tmp_name'];
-    $bytes = file_get_contents($tmp);
+    $size = (int) ($_FILES['reference_image']['size'] ?? 0);
     $name = (string) ($_FILES['reference_image']['name'] ?? 'reference.jpg');
-    $mime = (string) ($_FILES['reference_image']['type'] ?? 'image/jpeg');
+    $mime = strtolower((string) ($_FILES['reference_image']['type'] ?? ''));
+    $allowed = ['image/jpeg' => true, 'image/png' => true, 'image/webp' => true];
+    if ($size <= 0 || $size > 8 * 1024 * 1024 || !isset($allowed[$mime])) {
+        http_response_code(422);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode([
+            'ok' => false,
+            'job_id' => 0,
+            'status' => 'failed',
+            'code' => 'image_invalid',
+            'error' => $arabic
+                ? 'صورة غير صالحة. استخدم JPG/PNG/WebP بحد أقصى 8MB.'
+                : 'Invalid image. Use JPG/PNG/WebP up to 8MB.',
+        ], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $bytes = file_get_contents($tmp);
     if (is_string($bytes) && $bytes !== '') {
         $mediaId = media_store_bytes($campaign, 'image', 'upload', $name, $mime, $bytes);
         if ($mediaId > 0) {
@@ -63,17 +106,25 @@ if ($refId > 0) {
     }
 }
 
-$result = rateb_direct_produce_start(db(), $campaign, $images, $seconds);
+$result = rateb_direct_produce_start(db(), $campaign, $images, $seconds, $voiceSource, $voiceGender, $voiceId);
 $status = (string) ($result['status'] ?? ($result['ok'] ? 'processing' : 'failed'));
+$errorText = !empty($result['ok'])
+    ? ''
+    : (trim((string) ($result['error'] ?? '')) !== ''
+        ? (string) $result['error']
+        : rateb_video_message((string) ($result['code'] ?? 'provider'), $arabic));
 $payload = [
     'ok' => !empty($result['ok']),
     'job_id' => (int) ($result['job_id'] ?? 0),
     'status' => $status,
     'mode' => $images === [] ? 't2v' : 'i2v',
+    'voice_id' => $voiceId,
+    'voice_source' => $voiceSource,
+    'gender' => $voiceGender,
     'can_leave' => !empty($result['ok']) && $status === 'processing',
     'providers_busy' => empty($result['ok']) && in_array((string) ($result['code'] ?? ''), ['provider_busy', 'http_429', 'no_free_video_provider', 'no_verified_video_capacity', 'video_capacity_gate'], true),
     'dispatch_ms' => (int) ($result['dispatch_ms'] ?? 0),
-    'error' => !empty($result['ok']) ? '' : rateb_video_message((string) ($result['code'] ?? 'provider'), $arabic),
+    'error' => $errorText,
     'code' => (string) ($result['code'] ?? ''),
     'message' => !empty($result['ok'])
         ? ($status === 'completed'

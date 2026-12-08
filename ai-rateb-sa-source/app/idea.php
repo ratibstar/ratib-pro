@@ -357,6 +357,16 @@ function rateb_idea_commit(int $userId, array $draft): int
     if (empty($capacity['ok'])) {
         throw new RuntimeException('video_capacity_gate');
     }
+    if (!function_exists('rateb_voice_catalog_validate_selection')) {
+        require_once __DIR__ . '/ai/voice-catalog.php';
+    }
+    $voiceSource = rateb_voice_catalog_normalize_source($draft['voice_source'] ?? '');
+    $voiceGender = rateb_voice_catalog_normalize_gender($draft['voice_gender'] ?? '');
+    $voiceId = preg_replace('/[^a-zA-Z0-9_\-.]/', '', (string) ($draft['voice_id'] ?? '')) ?? '';
+    $voiceCheck = rateb_voice_catalog_validate_selection($voiceSource, $voiceGender, $voiceId, true);
+    if (empty($voiceCheck['ok']) || !is_array($voiceCheck['voice'] ?? null)) {
+        throw new RuntimeException('voice_required');
+    }
     $files = is_array($draft['files'] ?? null) ? $draft['files'] : [];
     $pdo = db();
     $title = mb_substr($product !== '' ? $product : $idea, 0, 120);
@@ -424,6 +434,9 @@ function rateb_idea_commit(int $userId, array $draft): int
             'channels' => implode(' · ', $channels),
             'brand_tone' => (string) ($extract['brand_tone'] ?? ''),
             'core_message' => $idea,
+            'voice_source' => $voiceSource,
+            'voice_gender' => $voiceGender,
+            'voice_id' => $voiceId,
             'source_media' => $source === [] ? null : json_encode($source, JSON_UNESCAPED_UNICODE),
             'media_analysis' => $files === [] ? null : json_encode([
                 'status' => $analyzed ? 'ready' : 'unavailable',
@@ -433,6 +446,7 @@ function rateb_idea_commit(int $userId, array $draft): int
         if (!$saved) {
             throw new RuntimeException('brief');
         }
+        rateb_store_voice_selection($campaignId, $voiceCheck['voice']);
         $pdo->commit();
     } catch (Throwable $error) {
         if ($pdo->inTransaction()) {
@@ -636,6 +650,10 @@ function rateb_idea_message(string $key): string
         'plan_videos' => ['خطتك لا تسمح بفيديو.', 'Your plan does not include video.'],
         'ask_required' => ['اكتب المنتج أو الخدمة.', 'Write the product or service.'],
         'save_failed' => ['تعذر حفظ الحملة.', 'The campaign could not be saved.'],
+        'voice_required' => [
+            'اختر مصدر الصوت والجنس وصوتاً جاهزاً قبل المتابعة. لن نبدّل الصوت تلقائياً.',
+            'Choose a voice source, gender, and a ready voice before continuing. The voice will not be changed automatically.',
+        ],
         'video_capacity_gate' => [
             'لا يمكن فتح الحملة الآن: يلزم مزوّد أساسي ونسخ احتياطية مموّلة وجاهزة قبل الإنشاء.',
             'Campaign cannot open: primary plus two funded create-verified backups are required before creation.',

@@ -34,13 +34,13 @@ function rateb_hamsa_saudi_ad_voices(): array
     $arabic = function_exists('ui_language') && ui_language() === 'ar';
     $ready = rateb_hamsa_configured();
 
-    // Official Hamsa realtime ksa names: Hiba (F) / Fahd (M). Nouf/Seraj IDs stay as aliases.
+    // Existing Hamsa KSA advertising voices only — no invented IDs, no silent aliases.
     return [
         [
             'id' => 'hamsa_ksa_hiba',
             'provider_voice_id' => '6c680f29-a6ca-4624-8886-ab277cb330dc',
             'speaker' => 'Hiba',
-            'name' => $arabic ? 'هبة — إعلان سعودي (همسة)' : 'Hiba — Saudi advertising (Hamsa)',
+            'name' => $arabic ? 'هبة — همسة' : 'Hiba — Hamsa',
             'status' => $ready ? 'ready' : 'setup',
             'dialect' => 'saudi-najdi',
             'gender' => 'female',
@@ -50,8 +50,8 @@ function rateb_hamsa_saudi_ad_voices(): array
             'sharing_status' => 'public',
             'liked_by_count' => null,
             'description' => $arabic
-                ? 'الصوت النسائي السعودي الرسمي في همسة — Hiba (حماسي)'
-                : 'Official Hamsa Saudi female voice — Hiba (enthusiastic)',
+                ? 'صوت نسائي عبر مزود همسة (خارجي)'
+                : 'Female voice via Hamsa (external provider)',
             'preview_text' => null,
             'continuation_status' => null,
             'created_at' => null,
@@ -62,7 +62,7 @@ function rateb_hamsa_saudi_ad_voices(): array
             'id' => 'hamsa_ksa_fahd',
             'provider_voice_id' => '541dfda2-c5e8-4d71-93d7-f77b07457e5f',
             'speaker' => 'Fahd',
-            'name' => $arabic ? 'فهد — إعلان سعودي (همسة)' : 'Fahd — Saudi advertising (Hamsa)',
+            'name' => $arabic ? 'فهد — همسة' : 'Fahd — Hamsa',
             'status' => $ready ? 'ready' : 'setup',
             'dialect' => 'saudi-najdi',
             'gender' => 'male',
@@ -72,8 +72,8 @@ function rateb_hamsa_saudi_ad_voices(): array
             'sharing_status' => 'public',
             'liked_by_count' => null,
             'description' => $arabic
-                ? 'الصوت الرجالي السعودي الرسمي في همسة — Fahd (حماسي)'
-                : 'Official Hamsa Saudi male voice — Fahd (enthusiastic)',
+                ? 'صوت رجالي عبر مزود همسة (خارجي)'
+                : 'Male voice via Hamsa (external provider)',
             'preview_text' => null,
             'continuation_status' => null,
             'created_at' => null,
@@ -85,30 +85,8 @@ function rateb_hamsa_saudi_ad_voices(): array
 
 function rateb_hamsa_find(string $id): ?array
 {
-    $aliases = [
-        'hamsa_ksa_nouf' => 'hamsa_ksa_hiba',
-        'hamsa_ksa_seraj' => 'hamsa_ksa_fahd',
-    ];
-    $id = $aliases[$id] ?? $id;
     foreach (rateb_hamsa_saudi_ad_voices() as $voice) {
         if ((string) ($voice['id'] ?? '') === $id) {
-            return $voice;
-        }
-    }
-
-    return null;
-}
-
-function rateb_hamsa_approved_for_gender(string $gender): ?array
-{
-    $gender = strtolower(trim($gender));
-    if ($gender === 'm') {
-        $gender = 'male';
-    } elseif ($gender === 'f') {
-        $gender = 'female';
-    }
-    foreach (rateb_hamsa_saudi_ad_voices() as $voice) {
-        if (strtolower((string) ($voice['gender'] ?? '')) === $gender) {
             return $voice;
         }
     }

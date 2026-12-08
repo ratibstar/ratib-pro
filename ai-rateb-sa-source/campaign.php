@@ -2,6 +2,7 @@
 require_once __DIR__ . '/app/bootstrap.php';
 require_once __DIR__ . '/app/plans.php';
 require_once __DIR__ . '/app/video/engine.php';
+require_once __DIR__ . '/app/video/campaign-capacity-gate.php';
 require_once __DIR__ . '/app/campaign/approval-billing.php';
 require_once __DIR__ . '/app/nav.php';
 require_login();
@@ -148,6 +149,10 @@ $videoRunning = is_array($videoJob) && rateb_video_job_is_active_generation($vid
 $approvedVideo = rateb_video_approved(db(), $id, $userId);
 $previewCompletedVideo = $approvedVideo ?: ((is_array($videoJob) && (string) ($videoJob['status'] ?? '') === 'completed' && (int) ($videoJob['output_media_id'] ?? 0) > 0) ? $videoJob : null);
 $videoConfigured = rateb_video_provider()->configured();
+$capacityGate = rateb_campaign_creation_capacity_gate();
+$videoCapacityOk = !empty($capacityGate['ok']);
+$capacityReason = rateb_campaign_capacity_customer_reason($capacityGate, $arabic);
+$videoGenerateAllowed = $videoConfigured && $videoCapacityOk;
 $videoDone = rateb_video_stage_complete((bool) $previewCompletedVideo, false);
 $voiceDecision = rateb_output_language(db(), $campaign);
 $approvedVoiceScript = rateb_voice_script(db(), $id, (string) ($voiceDecision['speech'] ?? 'ar') === 'en' ? 'en' : 'ar');
@@ -200,7 +205,14 @@ $stages = [
     ],
     'produce' => [
         'no' => '02',
-        'state' => $produceDone ? 'done' : ($produceProgress ? 'progress' : ($ideaDone ? 'open' : 'next')),
+        // Capacity gate is the single readiness source: never show "جاهزة للبدء" when closed.
+        'state' => $produceDone
+            ? 'done'
+            : ($produceProgress
+                ? 'progress'
+                : ($ideaDone
+                    ? ($videoCapacityOk ? 'open' : 'locked')
+                    : 'next')),
         'panels' => ['video'],
     ],
     'ready' => [
@@ -302,7 +314,7 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
 <title><?= $arabic ? 'رَتِّب إيه آي — الحملة' : 'RATEB AI — Campaign' ?></title>
 <link rel="icon" href="/favicon.ico">
 <link rel="stylesheet" href="/public/assets/css/theme.css">
-<link rel="stylesheet" href="/public/assets/css/app.css?v=flow4-6">
+<link rel="stylesheet" href="/public/assets/css/app.css?v=flow-voice1">
 <style>.social-tabs{display:grid;gap:12px}.social-card{padding:12px;border:1px solid var(--border);border-radius:16px}.goal-pick{display:grid;gap:6px;margin:12px 0}.goal-pick select{border-radius:12px;padding:10px}</style>
 </head>
 <body class="studio page-campaign">
@@ -383,11 +395,9 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
           <?php endif; ?>
           <small data-i18n="<?= e($stateKeys[$stage['state']]) ?>"><?= e($stateNames[$stage['state']]) ?></small>
           <?php if ($key === 'content'): ?>
-            <em class="stage-credit" data-stage-credit="content" data-cost="<?= (int) $pp['strategy_copy'] ?>">
+            <em class="stage-credit" data-stage-credit="content" data-cost="0">
               <strong><?= $arabic ? 'الفكرة مجانية' : 'Idea free' ?></strong>
-              <span><?= $arabic
-                ? ('استراتيجية ' . (int) $pp['strategy_copy'] . ' · نص ' . (int) $pp['strategy_copy'])
-                : ('Strategy ' . (int) $pp['strategy_copy'] . ' · Copy ' . (int) $pp['strategy_copy']) ?></span>
+              <span><?= $arabic ? 'فكرة + صوت + صورة اختيارية' : 'Idea + voice + optional image' ?></span>
             </em>
           <?php elseif ($key === 'images'): ?>
             <em class="stage-credit" data-stage-credit="images" data-cost="<?= (int) $pp['image'] ?>">
@@ -402,56 +412,15 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
             <em class="stage-credit" data-stage-credit="ready" data-settled="<?= $isSettled ? '1' : '0' ?>"><strong><?= $isSettled ? ($arabic ? 'معاينة وتنزيل' : 'Preview & download') : ($arabic ? 'معاينة — التنزيل بعد الاعتماد' : 'Preview — download after approval') ?></strong></em>
           <?php endif; ?>
         </button>
-        <?php if ($key === 'content' && $featStrategy && $ideaDone && $strategyDoc === null): ?>
-          <form class="stage-action" data-ai="1" data-status="stage-status" data-busy="generating_strategy">
-            <input type="hidden" name="csrf" value="<?= $csrf ?>">
-            <input type="hidden" name="campaign_id" value="<?= $id ?>">
-            <input type="hidden" name="stage" value="strategy">
-            <input type="hidden" name="confirm" value="0">
-            <button class="primary stage-go" type="submit" data-i18n="start_strategy"><?= $arabic ? 'ابدأ الاستراتيجية' : 'Start Strategy' ?></button>
-          </form>
-        <?php elseif ($key === 'content' && $featStrategy && $strategyDoc !== null && !$strategyApproved): ?>
-          <form class="stage-action" method="post" action="/app/content/approve.php">
-            <input type="hidden" name="csrf" value="<?= $csrf ?>">
-            <input type="hidden" name="campaign_id" value="<?= $id ?>">
-            <input type="hidden" name="kind" value="strategy">
-            <button class="primary stage-go" type="submit" data-i18n="approve_strategy"><?= $arabic ? 'اعتماد الاستراتيجية' : 'Approve Strategy' ?></button>
-          </form>
-        <?php elseif ($key === 'content' && $featCopy && $strategyGate && !$copyStarted): ?>
-          <form class="stage-action" data-ai="1" data-status="stage-status" data-busy="generating_copy">
-            <input type="hidden" name="csrf" value="<?= $csrf ?>">
-            <input type="hidden" name="campaign_id" value="<?= $id ?>">
-            <input type="hidden" name="stage" value="copy">
-            <input type="hidden" name="confirm" value="0">
-            <button class="primary stage-go" type="submit" data-i18n="start_copy"><?= $arabic ? 'ولّد النصوص' : 'Generate Copy' ?></button>
-          </form>
-        <?php elseif ($key === 'content' && $contentDone): ?>
-          <button type="button" class="primary stage-go" data-open="images"><?= $arabic ? 'التالي: الهوية البصرية' : 'Next: Visual identity' ?></button>
-        <?php elseif ($featAiImage && $key === 'images' && $copyGate): ?>
-          <form id="imageForm" class="stage-action" data-status="stage-status" data-job-ttl="<?= (int) rateb_image_job_ttl() ?>">
-            <input type="hidden" name="csrf" value="<?= $csrf ?>">
-            <input type="hidden" name="campaign_id" value="<?= $id ?>">
-            <input type="hidden" name="headline" value="<?= e($imageHeadline) ?>">
-            <input type="hidden" name="product" value="<?= e($product) ?>">
-            <label class="stage-field">
-              <span><?= $arabic ? 'مزود الصورة' : 'Image provider' ?></span>
-              <select name="image_provider" aria-label="<?= $arabic ? 'مزود الصورة' : 'Image provider' ?>">
-                <option value="auto"><?= $arabic ? 'تلقائي (المزودون الحاليون)' : 'Automatic (existing providers)' ?></option>
-                <option value="nanobanana21">Nano Banana 2.1 · نانو بانانا 2.1 (Google Gemini)</option>
-              </select>
-            </label>
-            <select name="ratio">
-              <option value="1:1"><?= $arabic ? '1:1 مربع للمنشورات' : '1:1 square post' ?></option>
-              <option value="4:5"><?= $arabic ? '4:5 عمودي لإنستغرام' : '4:5 Instagram portrait' ?></option>
-              <option value="9:16"><?= $arabic ? '9:16 ستوري وسناب' : '9:16 story' ?></option>
-            </select>
-            <button class="<?= $campaignImages !== [] ? 'quiet' : 'primary' ?> stage-go" type="submit" data-i18n="<?= $campaignImages !== [] ? 'another_image' : 'start_images' ?>"><?= $campaignImages !== [] ? ($arabic ? 'صورة أخرى' : 'Another image') : ($arabic ? 'توليد صورة (اختياري)' : 'Generate image (optional)') ?></button>
-          </form>
-          <button type="button" class="quiet stage-go" data-open="produce" data-i18n="skip_images"><?= $arabic ? 'تخطَّ إلى إنتاج الإعلان' : 'Skip to ad production' ?></button>
-        <?php elseif ($key === 'images' && $copyGate): ?>
-          <button type="button" class="primary stage-go" data-open="produce" data-i18n="skip_images"><?= $arabic ? 'تخطَّ إلى إنتاج الإعلان' : 'Skip to ad production' ?></button>
+        <?php if ($key === 'content' && $contentDone): ?>
+          <button type="button" class="primary stage-go" data-open="produce"><?= $arabic ? 'التالي: الفيديو النهائي' : 'Next: Final video' ?></button>
         <?php elseif ($key === 'produce' && $ideaDone && $featVideo && !$approvedVideo): ?>
-          <button class="primary stage-go" type="submit" form="videoGenerate"<?= ($videoConfigured && !$videoRunning) ? '' : ' disabled' ?>><?= $videoRunning ? ($arabic ? 'جاري تجهيز الفيديو…' : 'Preparing your video…') : ($arabic ? 'توليد الفيديو النهائي' : 'Generate final video') ?></button>
+          <?php if (!$videoCapacityOk): ?>
+            <p class="notice is-error stage-capacity-reason" role="alert"><?= e($capacityReason) ?></p>
+            <button class="primary stage-go" type="button" disabled aria-disabled="true"><?= $arabic ? 'توليد الفيديو غير متاح' : 'Video generation unavailable' ?></button>
+          <?php else: ?>
+            <button class="primary stage-go" type="submit" form="videoGenerate"<?= ($videoGenerateAllowed && !$videoRunning) ? '' : ' disabled' ?>><?= $videoRunning ? ($arabic ? 'جاري تجهيز الفيديو…' : 'Preparing your video…') : ($arabic ? 'توليد الفيديو النهائي' : 'Generate final video') ?></button>
+          <?php endif; ?>
         <?php elseif ($key === 'produce' && $produceDone): ?>
           <button type="button" class="primary stage-go" data-open="ready"><?= $arabic ? 'عرض إعلانك الجاهز' : 'View your ready ad' ?></button>
         <?php endif; ?>
@@ -515,7 +484,7 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
   </section>
 
   <?php if ($featStrategy): ?>
-  <section class="panel" id="strategy" data-panel="strategy" data-flow="content">
+  <section class="panel" id="strategy" data-panel="strategy" data-flow="content" data-internal="1" hidden>
     <h2 data-i18n="strategy_title"><?= $arabic ? 'استراتيجية الحملة' : 'Campaign strategy' ?></h2>
     <p class="muted stage-credit-line" data-stage-credit="strategy" data-cost="<?= (int) $pp['strategy_copy'] ?>"><?= $arabic
       ? ('تكلفة الاستراتيجية: ' . (int) $pp['strategy_copy'] . ' نقاط — تُخصم بعد نجاح التوليد فقط.')
@@ -578,7 +547,7 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
   <?php endif; ?>
 
   <?php if ($featCopy): ?>
-  <section class="panel" id="copy" data-panel="copy" data-flow="content">
+  <section class="panel" id="copy" data-panel="copy" data-flow="content" data-internal="1" hidden>
     <h2 data-i18n="copy_title"><?= $arabic ? 'نصوص الحملة' : 'Campaign copy' ?></h2>
     <p class="muted stage-credit-line" data-stage-credit="copy" data-cost="<?= (int) $pp['strategy_copy'] ?>"><?= $arabic
       ? ('تكلفة النص الإعلاني: ' . (int) $pp['strategy_copy'] . ' نقاط — تُخصم بعد نجاح التوليد فقط.')
@@ -705,7 +674,7 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
   </section>
   <?php endif; ?>
 
-  <section class="panel" id="images" data-panel="images" data-flow="images">
+  <section class="panel" id="images" data-panel="images" data-flow="images" data-internal="1" hidden>
     <p class="flow-kicker" data-i18n="stage_images"><?= $arabic ? '02 — الهوية البصرية' : '02 — Visual identity' ?></p>
     <h2>
       <span data-i18n="stage_images"><?= $arabic ? 'الصور' : 'Images' ?></span>
@@ -785,108 +754,33 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
       </div>
     <?php endif; ?>
   </section>
-  <?php if ($featVoice): ?>
-  <section class="panel" id="voice" data-panel="voice" data-flow="produce">
-    <p class="flow-kicker" data-i18n="stage_produce"><?= $arabic ? '03 — إنتاج الإعلان' : '03 — Ad production' ?></p>
-    <h2 data-i18n="stage_voice"><?= $arabic ? 'الصوت' : 'Voice' ?></h2>
-    <p class="muted stage-credit-line" data-stage-credit="voice" data-cost="0"><?= $arabic
-      ? 'أصوات همسة المعتمدة (هبة/فهد): بدون خصم من رصيد العميل. مزودات أخرى قد تُحسب بالنقطة.'
-      : 'Approved Hamsa voices (Hiba/Fahd): no customer-wallet charge. Other providers may use points.' ?></p>
-    <?php
-      $savedVoiceGender = strtolower(trim((string) ($brief['voice_gender'] ?? '')));
-      if ($savedVoiceGender === 'f') {
-          $savedVoiceGender = 'female';
-      }
-      if ($savedVoiceGender === 'm') {
-          $savedVoiceGender = 'male';
-      }
-      if ($savedVoiceGender !== 'female' && $savedVoiceGender !== 'male') {
-          $savedVoiceGender = '';
-      }
-      $savedVoiceId = preg_replace('/[^a-zA-Z0-9_\-.]/', '', (string) ($brief['voice_id'] ?? '')) ?? '';
-      if ($savedVoiceGender === '' && $savedVoiceId !== '') {
-          if (stripos($savedVoiceId, 'nouf') !== false || stripos($savedVoiceId, 'hiba') !== false) {
-              $savedVoiceGender = 'female';
-          } elseif (stripos($savedVoiceId, 'seraj') !== false || stripos($savedVoiceId, 'fahd') !== false) {
-              $savedVoiceGender = 'male';
-          }
-      }
-      if ($savedVoiceGender === 'female' && ($savedVoiceId === '' || stripos($savedVoiceId, 'seraj') !== false || stripos($savedVoiceId, 'fahd') !== false)) {
-          $savedVoiceId = 'hamsa_ksa_hiba';
-      }
-      if ($savedVoiceGender === 'male' && ($savedVoiceId === '' || stripos($savedVoiceId, 'nouf') !== false || stripos($savedVoiceId, 'hiba') !== false)) {
-          $savedVoiceId = 'hamsa_ksa_fahd';
-      }
-      $femaleVoiceChecked = $savedVoiceGender === 'female';
-      $maleVoiceChecked = $savedVoiceGender !== 'female';
-    ?>
-    <form id="voiceForm" data-status="stage-status" data-voice-library data-voice-choose="1" autocomplete="off"
-      data-campaign-id="<?= (int) $id ?>"
-      data-saved-gender="<?= e($savedVoiceGender) ?>"
-      data-saved-voice="<?= e($savedVoiceId) ?>"
-      data-csrf="<?= e($csrf) ?>">
-        <input type="hidden" name="csrf" value="<?= $csrf ?>">
-        <input type="hidden" name="campaign_id" value="<?= $id ?>">
-        <div class="voice-filters">
-          <fieldset class="voice-gender" data-voice-gender-group>
-            <legend><?= $arabic ? 'الجنس' : 'Gender' ?></legend>
-            <label><input type="radio" name="gender" value="female" data-voice-gender autocomplete="off"<?= $femaleVoiceChecked ? ' checked' : '' ?>> <?= $arabic ? 'أنثى' : 'Female' ?></label>
-            <label><input type="radio" name="gender" value="male" data-voice-gender autocomplete="off"<?= $maleVoiceChecked ? ' checked' : '' ?>> <?= $arabic ? 'ذكر' : 'Male' ?></label>
-          </fieldset>
-          <input type="search" data-voice-search placeholder="<?= $arabic ? 'ابحث بالاسم' : 'Search by name' ?>">
-          <select data-voice-country><option value=""><?= $arabic ? 'اختر الدولة' : 'Choose a country' ?></option></select>
-          <select data-voice-dialect disabled><option value=""><?= $arabic ? 'اختر اللهجة' : 'Choose a dialect' ?></option></select>
-        </div>
-        <p class="muted" data-voice-note><?= $arabic ? 'اختر الجنس أولاً، ثم الصوت المعتمد (هبة / فهد).' : 'Choose gender first, then the approved voice (Hiba / Fahd).' ?></p>
-        <div class="voice-picks" data-voice-picks></div>
-        <label class="goal-pick">
-          <span><?= $arabic ? 'نبرة الصوت' : 'Voice tone' ?></span>
-          <select name="tone">
-            <option value="enthusiastic" selected><?= $arabic ? 'حماسي للإعلانات' : 'Enthusiastic' ?></option>
-            <option value="corporate"><?= $arabic ? 'رسمي للشركات' : 'Corporate' ?></option>
-            <option value="soft"><?= $arabic ? 'هادئ ولطيف' : 'Soft' ?></option>
-          </select>
-        </label>
-        <p class="muted"><?= $arabic ? '١) اختر ذكر أو أنثى. ٢) الصوت المعتمد للإعلان السعودي: هبة (أنثى) أو فهد (ذكر) عبر همسة. لن يُستبدل بجنس آخر تلقائياً.' : '1) Choose Male or Female. 2) Approved Saudi ad voices: Hiba (female) or Fahd (male) via Hamsa. The opposite gender is never substituted automatically.' ?></p>
-        <?php if ($voiceEnglishBlocked): ?>
-          <p class="notice is-error"><?= e(rateb_ui_error('voice_english')) ?></p>
-        <?php endif; ?>
-        <?php if ($approvedVoiceScript !== ''): ?>
-          <p class="notice"><?= $arabic ? 'الكلام المعتمد الذي سيُقرأ:' : 'The approved words that will be spoken:' ?> <?= e($approvedVoiceScript) ?></p>
-        <?php endif; ?>
-        <?php if ($storedVoiceScript !== '' && $storedVoiceScript !== $approvedVoiceScript): ?>
-          <p class="muted"><?= $arabic ? 'آخر تسجيل محفوظ:' : 'Last saved recording:' ?> <?= e($storedVoiceScript) ?></p>
-        <?php endif; ?>
-        <button class="primary" type="submit"<?= $voiceEnglishBlocked ? ' disabled' : '' ?>><?= $arabic ? 'ولّد الصوت المختار' : 'Generate the selected voice' ?></button>
-        <audio data-voice-player class="voice-preview" controls preload="none" hidden></audio>
-      </form>
-    <?php if ($storedVoiceScript !== '' && $approvedVoiceScript === ''): ?>
-      <p class="notice"><?= $arabic ? 'آخر تسجيل محفوظ:' : 'Last saved recording:' ?> <?= e($storedVoiceScript) ?></p>
-    <?php endif; ?>
-    <?php if ($campaignVoices): ?>
-      <?php foreach ($campaignVoices as $item): ?>
-        <article class="media-card">
-          <audio class="<?= $item === $campaignVoices[0] ? 'card-voice' : '' ?>" controls preload="metadata" src="/app/media/file.php?id=<?= (int) $item['id'] ?>"<?= $item === $campaignVoices[0] && (string) ($_GET['play'] ?? '') === '1' ? ' autoplay' : '' ?>></audio>
-          <form method="post" action="/app/media/delete.php">
-            <input type="hidden" name="csrf" value="<?= $csrf ?>">
-            <input type="hidden" name="id" value="<?= (int) $item['id'] ?>">
-            <input type="hidden" name="panel" value="voice">
-            <button type="submit" class="quiet" data-i18n="delete"><?= $arabic ? 'حذف' : 'Delete' ?></button>
-          </form>
-        </article>
-      <?php endforeach; ?>
-    <?php elseif (!$copyGate): ?>
-      <p class="empty" data-i18n="voice_need_copy"><?= $arabic ? 'اعتمد النص أولًا، ثم ابدأ الصوت.' : 'Approve the copy first, then start the voice.' ?></p>
-    <?php else: ?>
-      <p class="empty" data-i18n="voice_empty"><?= $arabic ? 'الصوت يُقرأ من النص المعتمد. ابدأ من بطاقة الصوت.' : 'The voice reads the approved copy. Start from the Voice card.' ?></p>
-    <?php endif; ?>
-  </section>
-  <?php endif; ?>
+  <?php
+    $savedVoiceGender = strtolower(trim((string) ($brief['voice_gender'] ?? '')));
+    if ($savedVoiceGender === 'f') {
+        $savedVoiceGender = 'female';
+    }
+    if ($savedVoiceGender === 'm') {
+        $savedVoiceGender = 'male';
+    }
+    if ($savedVoiceGender !== 'female' && $savedVoiceGender !== 'male') {
+        $savedVoiceGender = '';
+    }
+    $savedVoiceId = preg_replace('/[^a-zA-Z0-9_\-.]/', '', (string) ($brief['voice_id'] ?? '')) ?? '';
+    $savedVoiceSource = strtolower(trim((string) ($brief['voice_source'] ?? '')));
+    if ($savedVoiceSource === 'builtin' || $savedVoiceSource === 'built-in' || $savedVoiceSource === 'built_in') {
+        $savedVoiceSource = 'rateb';
+    }
+    if ($savedVoiceSource !== 'rateb' && $savedVoiceSource !== 'external') {
+        $savedVoiceSource = '';
+    }
+    $femaleVoiceChecked = $savedVoiceGender === 'female';
+    $maleVoiceChecked = $savedVoiceGender === 'male';
+    $ratebSourceChecked = $savedVoiceSource === 'rateb';
+    $externalSourceChecked = $savedVoiceSource === 'external';
+  ?>
   <section class="panel" id="video" data-panel="video" data-flow="produce">
-    <?php if (!$featVoice): ?>
-      <p class="flow-kicker" data-i18n="stage_produce"><?= $arabic ? '03 — إنتاج الإعلان' : '03 — Ad production' ?></p>
-    <?php endif; ?>
-    <h2 data-i18n="stage_video"><?= $arabic ? 'الفيديو' : 'Video' ?></h2>
+    <p class="flow-kicker" data-i18n="stage_produce"><?= $arabic ? '02 — الفيديو النهائي' : '02 — Final video' ?></p>
+    <h2 data-i18n="stage_video"><?= $arabic ? 'من الفكرة إلى الفيديو' : 'Idea to video' ?></h2>
     <div class="produce-estimate" data-produce-estimate>
       <p class="muted stage-credit-line" data-stage-credit="video" data-cost="<?= (int) $pp['video_per_5s'] ?>"><?= $arabic
         ? ('تكلفة الفيديو: ' . (int) $pp['storyboard'] . ' نقطة للستوري بورد + ' . (int) $pp['video_per_5s'] . ' نقطة لكل 5 ثوانٍ.')
@@ -921,36 +815,53 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
           $board = rateb_video_storyboard($campaign, is_array($strategyDoc) ? $strategyDoc : [], $boardLines, $campaignImages, 10, [], $arabic ? 'ar' : 'en');
       }
     ?>
-    <?php if ($board !== []): ?>
-      <div class="social-tabs">
-        <?php foreach ($board as $scene): ?>
-          <article class="social-card">
-            <span class="badge"><?= $arabic ? 'مشهد' : 'Scene' ?> <?= (int) ($scene['scene'] ?? 0) ?> · <?= (int) ($scene['duration'] ?? 0) ?>s<?= isset($scene['ratio']) ? ' · ' . e((string) $scene['ratio']) : '' ?></span>
-            <p><strong><?= $arabic ? 'الصورة' : 'Visual' ?></strong> <?= e((string) ($scene['visual'] ?? $scene['prompt'] ?? '')) ?></p>
-            <p><strong><?= $arabic ? 'التعليق' : 'Voiceover' ?></strong> <?= e((string) ($scene['voiceover'] ?? '')) ?></p>
-          </article>
-        <?php endforeach; ?>
-      </div>
-    <?php endif; ?>
+    <?php /* Storyboard scenes stay internal — not a customer-facing step. */ ?>
     <?php if (!$videoConfigured): ?>
       <p class="notice is-error"><?= e(rateb_video_message('not_configured', $arabic)) ?></p>
+    <?php elseif (!$videoCapacityOk): ?>
+      <p class="notice is-error" role="alert"><?= e($capacityReason) ?></p>
     <?php elseif (!$videoJob || (string) $videoJob['status'] !== 'failed'): ?>
-      <p class="muted"><?= $arabic ? 'توليد مباشر من الفكرة إلى فيديو سينمائي متحرك مع تعليق عربي وموسيقى ومؤثرات — بدون خطوات صور/صوت منفصلة وبدون طابور.' : 'Direct idea → cinematic moving video with Arabic voice-over, music and SFX — no separate image/voice steps, no customer queue.' ?></p>
+      <p class="muted"><?= $arabic ? 'الصوت من اختيارك، والصورة اختيارية، ثم ولّد الفيديو للمعاينة قبل الاعتماد.' : 'Your selected voice, optional image, then generate the video for preview before approval.' ?></p>
     <?php endif; ?>
-    <form id="videoGenerate" method="post" action="/app/ai/direct-produce.php" enctype="multipart/form-data" data-video-generate="1" data-direct="1" data-campaign="<?= $id ?>"<?= $videoRunning ? ' data-running="1"' : '' ?>>
+    <form id="videoGenerate" method="post" action="/app/ai/direct-produce.php" enctype="multipart/form-data" data-video-generate="1" data-direct="1" data-voice-library data-voice-choose="1" data-campaign="<?= $id ?>"
+      data-campaign-id="<?= (int) $id ?>"
+      data-saved-gender="<?= e($savedVoiceGender) ?>"
+      data-saved-voice="<?= e($savedVoiceId) ?>"
+      data-saved-source="<?= e($savedVoiceSource) ?>"
+      data-csrf="<?= e($csrf) ?>"
+      data-capacity-ok="<?= $videoCapacityOk ? '1' : '0' ?>"
+      <?= $videoRunning ? ' data-running="1"' : '' ?>>
       <input type="hidden" name="csrf" value="<?= $csrf ?>">
       <input type="hidden" name="campaign_id" value="<?= $id ?>">
       <input type="hidden" name="seconds" id="video-seconds" value="10">
       <input type="hidden" name="style" value="cinematic">
-      <input type="hidden" name="voice" value="hamsa_ksa_fahd">
+      <input type="hidden" name="voice_source" value="<?= e($savedVoiceSource) ?>" data-voice-source-value>
+      <div class="voice-filters">
+        <fieldset class="voice-source" data-voice-source-group>
+          <legend><?= $arabic ? 'مصدر الصوت' : 'Voice source' ?></legend>
+          <label><input type="radio" name="voice_source_ui" value="rateb" data-voice-source autocomplete="off"<?= $ratebSourceChecked ? ' checked' : '' ?>> <?= $arabic ? 'أصوات رَتِّب المدمجة' : 'RATEB built-in' ?></label>
+          <label><input type="radio" name="voice_source_ui" value="external" data-voice-source autocomplete="off"<?= $externalSourceChecked ? ' checked' : '' ?>> <?= $arabic ? 'مزود خارجي' : 'External provider' ?></label>
+        </fieldset>
+        <fieldset class="voice-gender" data-voice-gender-group>
+          <legend><?= $arabic ? 'الجنس' : 'Gender' ?></legend>
+          <label><input type="radio" name="gender" value="female" data-voice-gender autocomplete="off"<?= $femaleVoiceChecked ? ' checked' : '' ?>> <?= $arabic ? 'أنثى' : 'Female' ?></label>
+          <label><input type="radio" name="gender" value="male" data-voice-gender autocomplete="off"<?= $maleVoiceChecked ? ' checked' : '' ?>> <?= $arabic ? 'ذكر' : 'Male' ?></label>
+        </fieldset>
+        <select data-voice-provider hidden><option value=""><?= $arabic ? 'كل المزودين' : 'All providers' ?></option></select>
+        <input type="search" data-voice-search placeholder="<?= $arabic ? 'ابحث بالاسم' : 'Search by name' ?>">
+      </div>
+      <p class="muted" data-voice-note><?= $arabic ? 'اختر المصدر ثم الجنس، ثم صوتاً متاحاً.' : 'Choose source, then gender, then an available voice.' ?></p>
+      <div class="voice-picks" data-voice-picks></div>
       <?php rateb_campaign_duration_select($videoDurations, $arabic); ?>
       <label class="muted">
-        <span><?= $arabic ? 'صورة مرجعية (اختياري) — الافتراضي نص إلى فيديو' : 'Reference image (optional) — default is Text-to-Video' ?></span>
+        <span><?= $arabic ? 'صورة اختيارية — إن لم ترفع، يولّد رَتِّب المرئيات تلقائياً' : 'Optional image — if omitted, RATEB generates visuals automatically' ?></span>
         <input type="file" name="reference_image" accept="image/jpeg,image/png,image/webp">
       </label>
-      <p class="muted"><?= $arabic ? 'الافتراضي للاختبار: عطر رجالي فاخر · ١٠ ثوانٍ · سينمائي · صوت سعودي رجالي.' : 'Default test: luxury men’s perfume · 10s · cinematic · Saudi male voice.' ?></p>
-      <button class="primary" type="submit"<?= ($videoConfigured && !$videoRunning) ? '' : ' disabled' ?>><?php
-        if ($videoRunning) {
+      <p class="muted"><?= $arabic ? 'المعاينة لا تخصم نقاط الاعتماد النهائية. الاعتماد يخصم النقاط المتفق عليها.' : 'Preview does not deduct final approval points. Approval deducts the agreed points.' ?></p>
+      <button class="primary" type="submit"<?= ($videoGenerateAllowed && !$videoRunning) ? '' : ' disabled' ?> aria-disabled="<?= ($videoGenerateAllowed && !$videoRunning) ? 'false' : 'true' ?>"><?php
+        if (!$videoCapacityOk) {
+            echo e($arabic ? 'توليد الفيديو غير متاح' : 'Video generation unavailable');
+        } elseif ($videoRunning) {
             echo e($arabic ? 'جاري تجهيز الفيديو…' : 'Preparing your video…');
         } elseif ($videoJob && (string) $videoJob['status'] === 'completed') {
             echo e($arabic ? 'إعادة التوليد' : 'Regenerate');
@@ -1157,6 +1068,6 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
   </form>
   <div id="demo-stage"></div>
 </dialog>
-<script src="/public/assets/js/app.js?v=flow4-12"></script>
+<script src="/public/assets/js/app.js?v=flow-voice1"></script>
 </body>
 </html>

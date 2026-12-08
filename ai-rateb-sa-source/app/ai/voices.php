@@ -2,22 +2,17 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../bootstrap.php';
-require_once __DIR__ . '/voice-env.php';
-require_once __DIR__ . '/sawtak.php';
-require_once __DIR__ . '/easyvoice.php';
-require_once __DIR__ . '/namaa.php';
+require_once __DIR__ . '/voice-catalog.php';
 rateb_feature_require('feature_ai_voice');
 
-try {
-    $catalog = rateb_sawtak_catalog();
-} catch (RuntimeException $error) {
-    $catalog = ['ok' => false, 'code' => $error->getMessage() === 'auth' ? 'auth' : 'catalog', 'voices' => [], 'pages' => 0, 'complete' => false];
-}
-$voices = is_array($catalog['voices'] ?? null) ? $catalog['voices'] : [];
 $arabic = ui_language() === 'ar';
-// Arabic-first campaign UI: keep Arabic/dialect voices only (hide English catalog leakage).
+$sourceFilter = rateb_voice_catalog_normalize_source($_GET['source'] ?? '');
+$genderFilter = rateb_voice_catalog_normalize_gender($_GET['gender'] ?? '');
+$providerFilter = preg_replace('/[^a-z0-9_\-]/', '', strtolower((string) ($_GET['provider'] ?? ''))) ?? '';
+
+$all = rateb_voice_catalog_all(true);
 if ($arabic) {
-    $voices = array_values(array_filter($voices, static function ($voice): bool {
+    $all = array_values(array_filter($all, static function ($voice): bool {
         if (!is_array($voice)) {
             return false;
         }
@@ -29,48 +24,110 @@ if ($arabic) {
         if (preg_match('/\bEnglish\b/i', $name) === 1) {
             return false;
         }
+
         return true;
     }));
 }
-// NAMAA is the target Saudi provider — always listed first. No silent EasyVoice substitution.
-$voices = array_merge(rateb_namaa_saudi_voices(), $voices);
-if (rateb_easyvoice_configured()) {
-    $voices = array_merge($voices, rateb_easyvoice_free_arabic_voices());
+
+$voices = [];
+$providers = [];
+foreach ($all as $voice) {
+    if (!(bool) ($voice['customer_visible'] ?? true) || !(bool) ($voice['enabled'] ?? true)) {
+        continue;
+    }
+    $provider = (string) ($voice['provider'] ?? '');
+    if ($provider !== '') {
+        $providers[$provider] = [
+            'id' => $provider,
+            'source' => (string) ($voice['source'] ?? rateb_voice_catalog_source_for_provider($provider)),
+            'configured' => (bool) ($voice['configured'] ?? false),
+            'available' => (bool) ($voice['available'] ?? false),
+        ];
+    }
+    if ($sourceFilter !== '' && (string) ($voice['source'] ?? '') !== $sourceFilter) {
+        continue;
+    }
+    if ($genderFilter !== '' && rateb_voice_catalog_normalize_gender($voice['gender'] ?? '') !== $genderFilter) {
+        continue;
+    }
+    if ($providerFilter !== '' && $provider !== $providerFilter) {
+        continue;
+    }
+    // Customer catalog: only enabled + ready voices are selectable (no قيد التجهيز chips).
+    if (!(bool) ($voice['available'] ?? false) || (string) ($voice['status'] ?? '') !== 'ready') {
+        continue;
+    }
+    $voices[] = [
+        'id' => (string) ($voice['id'] ?? ''),
+        'name' => (string) ($voice['name'] ?? ''),
+        'description' => (string) ($voice['description'] ?? ''),
+        'gender' => rateb_voice_catalog_normalize_gender($voice['gender'] ?? ''),
+        'source' => (string) ($voice['source'] ?? ''),
+        'provider' => $provider,
+        'status' => (string) ($voice['status'] ?? ''),
+        'available' => true,
+        'configured' => (bool) ($voice['configured'] ?? false),
+        'dialect' => (string) ($voice['dialect'] ?? ''),
+        'preview_url' => $voice['preview_url'] ?? null,
+    ];
 }
-$catalog['ok'] = true;
-$catalog['code'] = '';
-$messages = $arabic
-    ? ['not_configured' => 'كتالوج الأصوات غير مُعد.', 'auth' => 'تعذر التحقق من كتالوج الأصوات.', 'catalog' => 'تعذر تحميل كتالوج الأصوات.']
-    : ['not_configured' => 'The voice catalog is not configured.', 'auth' => 'The voice catalog could not be authenticated.', 'catalog' => 'The voice catalog could not be loaded.'];
-$defaultVoice = rateb_voice_auto_default_id();
-$aiCfg = require __DIR__ . '/../../config/ai.php';
-$sawtakReady = rateb_sawtak_configured() || trim((string) ($aiCfg['sawtak_api_key'] ?? '')) !== '';
+
 $activePaths = [];
-if (rateb_easyvoice_configured()) {
-    $activePaths[] = 'easyvoice';
+foreach (['namaa', 'hamsa', 'easyvoice', 'sawtak'] as $path) {
+    $configured = match ($path) {
+        'namaa' => rateb_namaa_configured(),
+        'hamsa' => rateb_hamsa_configured(),
+        'easyvoice' => rateb_easyvoice_configured(),
+        'sawtak' => rateb_sawtak_configured(),
+        default => false,
+    };
+    if ($configured) {
+        $activePaths[] = $path;
+    }
 }
-if ($sawtakReady) {
-    $activePaths[] = 'sawtak';
+
+$unavailable = [];
+if (!rateb_namaa_configured()) {
+    $unavailable['namaa'] = [
+        'reason' => 'missing_NAMAA_INFERENCE_URL',
+        'needed' => ['NAMAA_INFERENCE_URL', 'NAMAA_INFERENCE_SECRET'],
+        'source' => 'rateb',
+    ];
 }
-if (rateb_namaa_configured()) {
-    $activePaths[] = 'namaa';
+if (!rateb_hamsa_configured()) {
+    $unavailable['hamsa'] = [
+        'reason' => 'missing_HAMSA_API_KEY',
+        'needed' => ['HAMSA_API_KEY'],
+        'source' => 'external',
+    ];
 }
+if (!rateb_easyvoice_configured()) {
+    $unavailable['easyvoice'] = [
+        'reason' => 'missing_EASYVOICE_API_KEY',
+        'needed' => ['EASYVOICE_API_KEY'],
+        'source' => 'external',
+    ];
+}
+if (!rateb_sawtak_configured()) {
+    $unavailable['sawtak'] = [
+        'reason' => 'missing_SAWTAK_API_KEY',
+        'needed' => ['SAWTAK_API_KEY'],
+        'source' => 'external',
+    ];
+}
+
 header('Content-Type: application/json; charset=utf-8');
 echo json_encode([
-    'ok' => $catalog['ok'],
-    'error' => $catalog['ok'] ? '' : ($messages[$catalog['code']] ?? $messages['catalog']),
+    'ok' => true,
+    'error' => '',
+    'sources' => rateb_voice_catalog_sources($arabic),
+    'providers' => array_values($providers),
     'voices' => $voices,
-    'pages' => $catalog['pages'],
-    'complete' => $catalog['complete'],
-    'target_provider' => rateb_namaa_configured() ? 'namaa' : (rateb_easyvoice_configured() ? 'easyvoice' : 'sawtak'),
-    'default_voice' => $defaultVoice,
     'active_paths' => $activePaths,
-    'unavailable' => [
-        'namaa' => rateb_namaa_configured() ? null : [
-            'reason' => 'missing_NAMAA_INFERENCE_URL',
-            'needed' => ['NAMAA_INFERENCE_URL', 'NAMAA_INFERENCE_SECRET'],
-        ],
-    ],
+    'unavailable' => $unavailable,
+    'default_voice' => rateb_voice_auto_default_id($genderFilter !== '' ? $genderFilter : null),
     'language_field' => false,
     'region_field' => false,
+    'gender_field' => true,
+    'source_field' => true,
 ], JSON_UNESCAPED_UNICODE);

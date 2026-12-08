@@ -692,15 +692,18 @@ body.page-campaign .workspace-head{padding-top:52px}
 .text-edit textarea{display:block;width:100%;margin:8px 0 12px}
 .voice-filters{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;align-items:center}
 .voice-filters input,.voice-filters select{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:8px 10px}
-.voice-gender{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0;padding:8px 12px;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
-.voice-gender legend{padding:0 6px;font-size:13px;color:var(--muted)}
-.voice-gender label{display:inline-flex;gap:6px;align-items:center;cursor:pointer}
-.voice-gender input{accent-color:#7c3aed}
+.voice-gender,.voice-source{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0;padding:8px 12px;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+.voice-gender legend,.voice-source legend{padding:0 6px;font-size:13px;color:var(--muted)}
+.voice-gender label,.voice-source label{display:inline-flex;gap:6px;align-items:center;cursor:pointer}
+.voice-gender input,.voice-source input{accent-color:#7c3aed}
 .voice-picks{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 16px}
 .voice-picks h3{width:100%;margin:8px 0 0;font-size:15px}
+.voice-picks label,.voice-picks button,.voice-picks .voice-pick{position:relative;display:inline-flex;flex-direction:column;align-items:flex-start;gap:4px;padding:10px 12px;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--text);cursor:pointer;font:inherit;max-width:280px}
 .voice-picks label:has(input:checked){border-color:#c4b5fd;background:#3b2a6d}
+.voice-picks label:has(input:disabled){opacity:.55;cursor:not-allowed}
 .voice-picks input{position:absolute;opacity:0;pointer-events:none}
 .voice-picks bdi{unicode-bidi:isolate}
+.voice-picks .muted,.voice-picks small{font-size:12px;line-height:1.35}
 .voice-place{color:var(--muted);font-size:12px}
 .voice-preview{display:block;width:100%;margin:0 0 12px}
 body.page-campaign .progress{display:none}

@@ -5,10 +5,25 @@ require_once __DIR__ . '/app/media/library.php';
 require_once __DIR__ . '/app/vision.php';
 require_once __DIR__ . '/app/idea.php';
 require_once __DIR__ . '/app/video/campaign-capacity-gate.php';
+require_once __DIR__ . '/app/ai/voice-catalog.php';
 require_once __DIR__ . '/app/nav.php';
 require_once __DIR__ . '/app/auth/account-state.php';
 rateb_block_disabled_session(db());
 $userId = (int) ($_SESSION['user_id'] ?? 0);
+
+/** @return array{ok:bool,error:string,voice_source:string,voice_gender:string,voice_id:string} */
+function rateb_campaign_new_read_voice(array $from): array
+{
+    $source = rateb_voice_catalog_normalize_source($from['voice_source'] ?? '');
+    $gender = rateb_voice_catalog_normalize_gender($from['gender'] ?? ($from['voice_gender'] ?? ''));
+    $voiceId = preg_replace('/[^a-zA-Z0-9_\-.]/', '', (string) ($from['voice'] ?? ($from['voice_id'] ?? ''))) ?? '';
+    $check = rateb_voice_catalog_validate_selection($source, $gender, $voiceId, true);
+    if (empty($check['ok'])) {
+        return ['ok' => false, 'error' => 'voice_required', 'voice_source' => $source, 'voice_gender' => $gender, 'voice_id' => $voiceId];
+    }
+
+    return ['ok' => true, 'error' => '', 'voice_source' => $source, 'voice_gender' => $gender, 'voice_id' => $voiceId];
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['draft'])) {
     $path = rateb_draft_path($userId, (string) $_GET['draft']);
@@ -106,6 +121,18 @@ if ($userId > 0 && $_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
         $draft['idea'] = $idea;
+        $voice = rateb_campaign_new_read_voice($_POST);
+        $draft['voice_source'] = $voice['voice_source'];
+        $draft['voice_gender'] = $voice['voice_gender'];
+        $draft['voice_id'] = $voice['voice_id'];
+        if (empty($voice['ok'])) {
+            $draft['files'] = $kept;
+            $draft['ready'] = false;
+            $draft['error'] = $voice['error'];
+            $_SESSION['campaign_draft'] = $draft;
+            header('Location: /campaign-new.php');
+            exit;
+        }
         $accepted = rateb_idea_accept_files($userId, rateb_user_plan(db(), $userId), $kept);
         $draft['files'] = $accepted['files'];
         if ($accepted['error'] !== '') {
@@ -192,6 +219,17 @@ if ($userId > 0 && $_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
     if ($step === 'confirm') {
+        $voice = rateb_campaign_new_read_voice([
+            'voice_source' => $draft['voice_source'] ?? '',
+            'voice_gender' => $draft['voice_gender'] ?? '',
+            'voice_id' => $draft['voice_id'] ?? '',
+        ]);
+        if (empty($voice['ok'])) {
+            $draft['error'] = 'voice_required';
+            $_SESSION['campaign_draft'] = $draft;
+            header('Location: /campaign-new.php');
+            exit;
+        }
         try {
             $campaignId = rateb_idea_commit($userId, $draft);
             header('Location: /campaign.php?id=' . $campaignId);
@@ -199,7 +237,11 @@ if ($userId > 0 && $_SERVER['REQUEST_METHOD'] === 'POST') {
         } catch (Throwable $error) {
             $code = $error->getMessage();
             error_log('rateb_idea_commit failed user=' . $userId . ' code=' . $code);
-            $draft['error'] = $code === 'video_capacity_gate' ? 'video_capacity_gate' : 'save_failed';
+            if ($code === 'voice_required') {
+                $draft['error'] = 'voice_required';
+            } else {
+                $draft['error'] = $code === 'video_capacity_gate' ? 'video_capacity_gate' : 'save_failed';
+            }
             $_SESSION['campaign_draft'] = $draft;
             header('Location: /campaign-new.php?view=confirm');
             exit;
@@ -230,7 +272,11 @@ if (
     } catch (Throwable $error) {
         $code = $error->getMessage();
         error_log('rateb_idea_commit retry failed user=' . $userId . ' code=' . $code);
-        $draft['error'] = $code === 'video_capacity_gate' ? 'video_capacity_gate' : 'save_failed';
+        if ($code === 'voice_required') {
+            $draft['error'] = 'voice_required';
+        } else {
+            $draft['error'] = $code === 'video_capacity_gate' ? 'video_capacity_gate' : 'save_failed';
+        }
         $_SESSION['campaign_draft'] = $draft;
     }
 }
@@ -270,11 +316,24 @@ foreach ($files as $file) {
         $imageCount++;
     }
 }
+$capacityGate = rateb_campaign_creation_capacity_gate();
+$videoCapacityOk = !empty($capacityGate['ok']);
+$capacityReason = rateb_campaign_capacity_customer_reason($capacityGate, $arabic);
+$savedVoiceSource = rateb_voice_catalog_normalize_source($draft['voice_source'] ?? '');
+$savedVoiceGender = rateb_voice_catalog_normalize_gender($draft['voice_gender'] ?? '');
+$savedVoiceId = preg_replace('/[^a-zA-Z0-9_\-.]/', '', (string) ($draft['voice_id'] ?? '')) ?? '';
+$voiceLabel = '';
+if ($savedVoiceId !== '') {
+    $voiceRow = rateb_voice_catalog_find($savedVoiceId, true);
+    if (is_array($voiceRow)) {
+        $voiceLabel = (string) ($voiceRow['name'] ?? $savedVoiceId);
+    }
+}
 $langKey = ['ar' => 'lang_ar', 'en' => 'lang_en', 'bilingual' => 'lang_bilingual', 'auto' => 'lang_auto'][$language];
-$errorKeys = ['idea_required', 'idea_long', 'file_type', 'file_size', 'video_one', 'video_long', 'video_unknown', 'plan_images', 'plan_videos', 'ask_required', 'save_failed', 'video_capacity_gate'];
+$errorKeys = ['idea_required', 'idea_long', 'file_type', 'file_size', 'video_one', 'video_long', 'video_unknown', 'plan_images', 'plan_videos', 'ask_required', 'save_failed', 'voice_required', 'video_capacity_gate'];
 $journeySteps = $arabic
-    ? ['idea' => 'الفكرة', 'video' => 'فيديو نهائي']
-    : ['idea' => 'Idea', 'video' => 'Final video'];
+    ? ['idea' => 'الفكرة والصوت', 'video' => 'معاينة الفيديو']
+    : ['idea' => 'Idea & voice', 'video' => 'Video preview'];
 $journeyOrder = array_keys($journeySteps);
 ?>
 <!doctype html>
@@ -330,7 +389,7 @@ $journeyOrder = array_keys($journeySteps);
       </li>
       <li data-state="open">
         <span data-i18n="read_direction"><?= $arabic ? 'تجهيز اتجاه الحملة' : 'Preparing the campaign direction' ?></span>
-        <b data-i18n="direction_next"><?= $arabic ? 'يُكتمل في خطوة الاستراتيجية بعد المتابعة.' : 'Completes in the strategy step after you continue.' ?></b>
+        <b data-i18n="direction_next"><?= $arabic ? 'الخطوة التالية: فيديو نهائي بمعاينة ثم اعتماد.' : 'Next: final video preview, then approval.' ?></b>
       </li>
     </ol>
     <form method="post" action="/campaign-new.php">
@@ -386,6 +445,9 @@ $journeyOrder = array_keys($journeySteps);
         <div><dt data-i18n="brief_tone"><?= $arabic ? 'نبرة العلامة' : 'Brand tone' ?></dt><dd><?= e((string) $extract['brand_tone']) ?></dd></div>
       <?php endif; ?>
       <div><dt data-i18n="brief_language"><?= $arabic ? 'اللغة' : 'Language' ?></dt><dd><span data-i18n="<?= e($langKey) ?>"><?= $arabic ? ['ar' => 'العربية', 'en' => 'الإنجليزية', 'bilingual' => 'العربية والإنجليزية', 'auto' => 'خل RATEB يختار'][$language] : ['ar' => 'Arabic', 'en' => 'English', 'bilingual' => 'Arabic and English', 'auto' => 'Let RATEB choose'][$language] ?></span></dd></div>
+      <?php if ($savedVoiceId !== ''): ?>
+        <div><dt><?= $arabic ? 'الصوت' : 'Voice' ?></dt><dd><?= e($voiceLabel !== '' ? $voiceLabel : $savedVoiceId) ?> · <?= e($savedVoiceSource === 'rateb' ? ($arabic ? 'رَتِّب' : 'RATEB') : ($arabic ? 'مزود خارجي' : 'External')) ?> · <?= e($savedVoiceGender === 'female' ? ($arabic ? 'أنثى' : 'Female') : ($arabic ? 'ذكر' : 'Male')) ?></dd></div>
+      <?php endif; ?>
       <?php if ($imageCount > 0 || $videoCount > 0): ?>
         <div><dt data-i18n="brief_files"><?= $arabic ? 'المواد المرفقة' : 'Attached files' ?></dt><dd><?php if ($imageCount > 0): ?><?= $imageCount ?> <span data-i18n="files_photos"><?= $arabic ? 'صور' : 'photos' ?></span><?php endif; ?><?php if ($imageCount > 0 && $videoCount > 0): ?> <span data-i18n="files_and"><?= $arabic ? 'و' : 'and' ?></span> <?php endif; ?><?php if ($videoCount > 0): ?><span data-i18n="files_video"><?= $arabic ? 'فيديو' : 'a video' ?></span><?php endif; ?></dd></div>
       <?php endif; ?>
@@ -439,9 +501,20 @@ $journeyOrder = array_keys($journeySteps);
 <?php else: ?>
   <section class="card idea-card">
     <h1 data-i18n="idea_title"><?= $arabic ? 'وش تبي تسوّق اليوم؟' : 'What do you want to market today?' ?></h1>
-    <p class="muted" data-i18n="idea_lead"><?= $arabic ? 'اكتب فكرتك بطريقتك...' : 'Describe the idea in your own words.' ?></p>
-    <?php if (in_array($error, $errorKeys, true)): ?><p class="idea-error" data-i18n="<?= e($error) ?>"><?= e(rateb_idea_message($error)) ?></p><?php endif; ?>
-    <form id="idea-form" method="post" action="/campaign-new.php" enctype="multipart/form-data"<?= $hasVideo ? ' data-has-video="1"' : '' ?><?= $userId < 1 ? ' data-guest="1"' : '' ?>>
+    <p class="muted" data-i18n="idea_lead"><?= $arabic ? 'اكتب فكرتك، اختر الصوت، والصورة اختيارية — ثم معاينة الفيديو والاعتماد.' : 'Write your idea, choose a voice, optionally add an image — then video preview and approval.' ?></p>
+    <?php if (!$videoCapacityOk): ?>
+      <p class="idea-error" role="alert"><?= e($capacityReason) ?></p>
+    <?php elseif ($error === 'video_capacity_gate'): ?>
+      <p class="idea-error" role="alert" data-i18n="video_capacity_gate"><?= e($capacityReason !== '' ? $capacityReason : rateb_idea_message('video_capacity_gate')) ?></p>
+    <?php elseif (in_array($error, $errorKeys, true)): ?>
+      <p class="idea-error" data-i18n="<?= e($error) ?>"><?= e(rateb_idea_message($error)) ?></p>
+    <?php endif; ?>
+    <form id="idea-form" method="post" action="/campaign-new.php" enctype="multipart/form-data" data-voice-library data-voice-choose="1"
+      data-saved-gender="<?= e($savedVoiceGender) ?>"
+      data-saved-voice="<?= e($savedVoiceId) ?>"
+      data-saved-source="<?= e($savedVoiceSource) ?>"
+      data-csrf="<?= e(csrf_token()) ?>"
+      <?= $hasVideo ? ' data-has-video="1"' : '' ?><?= $userId < 1 ? ' data-guest="1"' : '' ?>>
       <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
       <input type="hidden" name="step" value="understand">
       <textarea class="idea-box" name="idea" required maxlength="2000" data-i18n-placeholder="idea_placeholder" placeholder="<?= $arabic ? 'مثال: عندي عطر جديد وأبغى أطلقه في الرياض وأزيد مبيعات الواتساب.' : 'Example: I have a new fragrance and I want to launch it in Riyadh and increase WhatsApp sales.' ?>"><?= e((string) ($draft['idea'] ?? '')) ?></textarea>
@@ -502,7 +575,23 @@ $journeyOrder = array_keys($journeySteps);
           <?php endforeach; ?>
         </div>
       </div>
-      <button class="primary idea-go" type="submit" data-i18n="idea_submit"><?= $arabic ? '✨ ابنِ حملتي' : '✨ Build my campaign' ?></button>
+      <div class="voice-filters">
+        <fieldset class="voice-source" data-voice-source-group>
+          <legend><?= $arabic ? 'مصدر الصوت' : 'Voice source' ?></legend>
+          <label><input type="radio" name="voice_source" value="rateb" data-voice-source autocomplete="off"<?= $savedVoiceSource === 'rateb' ? ' checked' : '' ?>> <?= $arabic ? 'أصوات رَتِّب المدمجة' : 'RATEB built-in' ?></label>
+          <label><input type="radio" name="voice_source" value="external" data-voice-source autocomplete="off"<?= $savedVoiceSource === 'external' ? ' checked' : '' ?>> <?= $arabic ? 'مزود خارجي' : 'External provider' ?></label>
+        </fieldset>
+        <fieldset class="voice-gender" data-voice-gender-group>
+          <legend><?= $arabic ? 'الجنس' : 'Gender' ?></legend>
+          <label><input type="radio" name="gender" value="female" data-voice-gender autocomplete="off"<?= $savedVoiceGender === 'female' ? ' checked' : '' ?>> <?= $arabic ? 'أنثى' : 'Female' ?></label>
+          <label><input type="radio" name="gender" value="male" data-voice-gender autocomplete="off"<?= $savedVoiceGender === 'male' ? ' checked' : '' ?>> <?= $arabic ? 'ذكر' : 'Male' ?></label>
+        </fieldset>
+        <select data-voice-provider hidden><option value=""><?= $arabic ? 'كل المزودين' : 'All providers' ?></option></select>
+        <input type="search" data-voice-search placeholder="<?= $arabic ? 'ابحث بالاسم' : 'Search by name' ?>">
+      </div>
+      <p class="muted" data-voice-note><?= $arabic ? 'اختر المصدر ثم الجنس، ثم صوتاً جاهزاً فقط. لن نبدّل الصوت أو الجنس تلقائياً.' : 'Choose source, then gender, then a ready voice only. Voice and gender are never changed automatically.' ?></p>
+      <div class="voice-picks" data-voice-picks></div>
+      <button class="primary idea-go" type="submit" data-i18n="idea_submit"<?= $videoCapacityOk ? '' : ' disabled' ?>><?= $arabic ? '✨ ابنِ حملتي' : '✨ Build my campaign' ?></button>
     </form>
     <?php if ($files !== []): ?>
       <div class="server-removes">
@@ -522,6 +611,6 @@ $journeyOrder = array_keys($journeySteps);
   </div>
 </div>
 <?php rateb_auth_dialog('/campaign-new.php'); ?>
-<script src="/public/assets/js/app.js?v=nav82"></script>
+<script src="/public/assets/js/app.js?v=flow-voice1"></script>
 </body>
 </html>

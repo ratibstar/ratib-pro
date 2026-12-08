@@ -1076,7 +1076,7 @@ function rateb_brief_extra(PDO $pdo, int $userId, int $campaignId, array $input)
 {
     $sets = [];
     $values = [];
-    foreach (['location' => 160, 'channels' => 255, 'brand_tone' => 160] as $key => $limit) {
+    foreach (['location' => 160, 'channels' => 255, 'brand_tone' => 160, 'voice_gender' => 16, 'voice_id' => 96, 'voice_source' => 32] as $key => $limit) {
         if (!array_key_exists($key, $input)) {
             continue;
         }

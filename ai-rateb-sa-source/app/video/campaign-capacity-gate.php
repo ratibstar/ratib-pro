@@ -31,8 +31,54 @@ function rateb_campaign_creation_capacity_gate(): array
     ];
 }
 
+/**
+ * Customer-facing explanation for a closed capacity gate. Decision still comes only from
+ * rateb_campaign_creation_capacity_gate(); this maps the gate reason code to UI copy.
+ *
+ * @param array<string,mixed>|null $capacity
+ */
+function rateb_campaign_capacity_customer_reason(?array $capacity = null, ?bool $arabic = null): string
+{
+    $arabic ??= function_exists('ui_language') && ui_language() === 'ar';
+    $capacity ??= rateb_campaign_creation_capacity_gate();
+    if (!empty($capacity['ok'])) {
+        return '';
+    }
+    $reason = (string) ($capacity['reason'] ?? 'snapshot_error');
+    $ar = [
+        'snapshot_missing' => 'توليد الفيديو غير متاح الآن: لا توجد لقطة سعة موثّقة للإنتاج.',
+        'snapshot_malformed' => 'توليد الفيديو غير متاح الآن: لقطة سعة الإنتاج غير صالحة.',
+        'snapshot_untrusted' => 'توليد الفيديو غير متاح الآن: تعذر التحقق من لقطة سعة الإنتاج.',
+        'snapshot_stale' => 'توليد الفيديو غير متاح الآن: لقطة سعة الإنتاج منتهية الصلاحية وتحتاج تحديثاً.',
+        'snapshot_error' => 'توليد الفيديو غير متاح الآن: تعذر قراءة حالة سعة الإنتاج.',
+        'funding_unverified' => 'توليد الفيديو غير متاح الآن: تمويل مزوّدات الفيديو غير موثّق.',
+        'funding_below_threshold' => 'توليد الفيديو غير متاح الآن: تمويل مزوّدات الفيديو أقل من الحد المطلوب.',
+        'insufficient_verified_providers' => 'توليد الفيديو غير متاح الآن: يلزم مزوّد أساسي ونسختان احتياطيتان مستقلتان موثّقتان ومموّلتان قبل التوليد.',
+    ];
+    $en = [
+        'snapshot_missing' => 'Video generation is unavailable: no verified production-capacity snapshot exists.',
+        'snapshot_malformed' => 'Video generation is unavailable: the production-capacity snapshot is invalid.',
+        'snapshot_untrusted' => 'Video generation is unavailable: the production-capacity snapshot could not be verified.',
+        'snapshot_stale' => 'Video generation is unavailable: the production-capacity snapshot is stale and must be refreshed.',
+        'snapshot_error' => 'Video generation is unavailable: production capacity status could not be read.',
+        'funding_unverified' => 'Video generation is unavailable: video-provider funding is not verified.',
+        'funding_below_threshold' => 'Video generation is unavailable: video-provider funding is below the required threshold.',
+        'insufficient_verified_providers' => 'Video generation is unavailable: a primary provider plus two independent funded create-verified backups are required before generation.',
+    ];
+    $map = $arabic ? $ar : $en;
+    if (isset($map[$reason])) {
+        return $map[$reason];
+    }
+
+    return $arabic
+        ? 'لا يمكن فتح حملة جديدة الآن: يلزم مزوّد فيديو أساسي ونسخ احتياطية مستقلة جاهزة ومموّلة قبل إنشاء الحملة.'
+        : 'New campaigns cannot open right now: primary video provider plus two independent funded create-verified backups are required before creation.';
+}
+
 function rateb_campaign_creation_deny_response(bool $json = false): void
 {
+    // Stable deny payload for create endpoints (unchanged contract). Campaign UI uses
+    // rateb_campaign_capacity_customer_reason() for the exact blocking reason.
     $arabic = function_exists('ui_language') && ui_language() === 'ar';
     $msg = $arabic
         ? 'لا يمكن فتح حملة جديدة الآن: يلزم مزوّد فيديو أساسي ونسخ احتياطية مستقلة جاهزة ومموّلة قبل إنشاء الحملة.'

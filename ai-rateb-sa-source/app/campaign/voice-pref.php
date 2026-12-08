@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/../plans.php';
 require_once __DIR__ . '/approval-billing.php';
+require_once __DIR__ . '/../ai/voice-catalog.php';
 require_login();
 
 header('Content-Type: application/json; charset=utf-8');
@@ -38,42 +39,50 @@ if (rateb_campaign_is_closed_for_preview($campaign)) {
     exit;
 }
 
-$gender = strtolower(trim((string) ($_POST['gender'] ?? '')));
-if ($gender === 'f') {
-    $gender = 'female';
-}
-if ($gender === 'm') {
-    $gender = 'male';
-}
-if ($gender !== 'female' && $gender !== 'male') {
+$source = rateb_voice_catalog_normalize_source($_POST['voice_source'] ?? $_POST['source'] ?? '');
+$gender = rateb_voice_catalog_normalize_gender($_POST['gender'] ?? '');
+$voiceId = preg_replace('/[^a-zA-Z0-9_\-.]/', '', (string) ($_POST['voice_id'] ?? '')) ?? '';
+
+// Preference save may keep an unavailable voice as a draft choice, but never remaps it.
+$voice = $voiceId !== '' ? rateb_voice_catalog_find($voiceId, true) : null;
+if ($source === '' || $gender === '' || $voiceId === '' || $voice === null) {
     http_response_code(422);
-    echo json_encode(['ok' => false, 'error' => 'gender'], JSON_UNESCAPED_UNICODE);
+    echo json_encode([
+        'ok' => false,
+        'error' => 'selection',
+        'detail' => ui_language() === 'ar'
+            ? 'اختر المصدر والجنس والصوت. لن نبدّل اختيارك تلقائياً.'
+            : 'Choose source, gender, and voice. Selection will not be changed automatically.',
+    ], JSON_UNESCAPED_UNICODE);
     exit;
 }
-
-$voiceId = preg_replace('/[^a-zA-Z0-9_\-.]/', '', (string) ($_POST['voice_id'] ?? '')) ?? '';
-if ($voiceId === '') {
-    $voiceId = $gender === 'female' ? 'hamsa_ksa_hiba' : 'hamsa_ksa_fahd';
+if ((string) ($voice['source'] ?? '') !== $source) {
+    http_response_code(422);
+    echo json_encode(['ok' => false, 'error' => 'source_mismatch'], JSON_UNESCAPED_UNICODE);
+    exit;
 }
-if ($gender === 'female' && (stripos($voiceId, 'seraj') !== false || stripos($voiceId, 'fahd') !== false)) {
-    $voiceId = 'hamsa_ksa_hiba';
+if (rateb_voice_catalog_normalize_gender($voice['gender'] ?? '') !== $gender) {
+    http_response_code(422);
+    echo json_encode(['ok' => false, 'error' => 'gender_mismatch'], JSON_UNESCAPED_UNICODE);
+    exit;
 }
-if ($gender === 'male' && (stripos($voiceId, 'nouf') !== false || stripos($voiceId, 'hiba') !== false)) {
-    $voiceId = 'hamsa_ksa_fahd';
+if (!(bool) ($voice['enabled'] ?? true) || !(bool) ($voice['customer_visible'] ?? true)) {
+    http_response_code(422);
+    echo json_encode(['ok' => false, 'error' => 'voice_disabled'], JSON_UNESCAPED_UNICODE);
+    exit;
 }
 
 $brief = db()->prepare('SELECT id FROM campaign_briefs WHERE campaign_id = ? AND user_id = ? LIMIT 1');
 $brief->execute([$campaignId, $userId]);
 $row = $brief->fetch();
 if (!$row) {
-    // Ensure prefs can save even if the brief row was never created yet.
-    db()->prepare('INSERT INTO campaign_briefs (campaign_id, user_id, product, description, audience, objective, campaign_language, resolved_language, voice_gender, voice_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        ->execute([$campaignId, $userId, '', '', '', '', 'ar', 'ar', $gender, $voiceId]);
+    db()->prepare('INSERT INTO campaign_briefs (campaign_id, user_id, product, description, audience, objective, campaign_language, resolved_language, voice_gender, voice_id, voice_source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        ->execute([$campaignId, $userId, '', '', '', '', 'ar', 'ar', $gender, $voiceId, $source]);
     $briefId = (int) db()->lastInsertId();
 } else {
     $briefId = (int) $row['id'];
-    db()->prepare('UPDATE campaign_briefs SET voice_gender = ?, voice_id = ?, updated_at = NOW() WHERE id = ? AND user_id = ?')
-        ->execute([$gender, $voiceId, $briefId, $userId]);
+    db()->prepare('UPDATE campaign_briefs SET voice_gender = ?, voice_id = ?, voice_source = ?, updated_at = NOW() WHERE id = ? AND user_id = ?')
+        ->execute([$gender, $voiceId, $source, $briefId, $userId]);
 }
 rateb_campaign_touch_activity(db(), $campaignId, $userId);
 
@@ -81,4 +90,6 @@ echo json_encode([
     'ok' => true,
     'gender' => $gender,
     'voice_id' => $voiceId,
+    'voice_source' => $source,
+    'provider' => (string) ($voice['provider'] ?? ''),
 ], JSON_UNESCAPED_UNICODE);

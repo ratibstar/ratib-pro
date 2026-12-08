@@ -240,6 +240,9 @@ function ensure_campaign_schema(PDO $pdo): void
         if (!isset($briefColumns['voice_id'])) {
             $pdo->exec("ALTER TABLE campaign_briefs ADD COLUMN voice_id VARCHAR(96) NOT NULL DEFAULT ''");
         }
+        if (!isset($briefColumns['voice_source'])) {
+            $pdo->exec("ALTER TABLE campaign_briefs ADD COLUMN voice_source VARCHAR(32) NOT NULL DEFAULT ''");
+        }
     } catch (Throwable) {
     }
 

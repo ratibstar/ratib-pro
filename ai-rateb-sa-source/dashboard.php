@@ -91,19 +91,18 @@ foreach ($pricingPlans as $planRow) {
     <div class="studio-hero-copy">
       <p class="eyebrow" data-i18n="workspace">AI CAMPAIGN WORKSPACE</p>
       <h1 data-i18n="studio_headline">Turn your idea into a complete marketing campaign with AI</h1>
-      <p class="studio-lead" data-i18n="studio_lead">Strategy, ad copy, social posts, images, Saudi Arabic voice, and a content plan — in one creative studio.</p>
+      <p class="studio-lead" data-i18n="studio_lead">Idea, voice selection, optional image — then final video preview and approval.</p>
       <?php if ($user['name'] !== ''): ?><p class="studio-hello"><span data-i18n="welcome">Welcome</span>, <?= e($user['name']) ?></p><?php endif; ?>
       <button type="button" class="button studio-cta" data-campaign-open data-i18n="studio_cta">Start a new campaign</button>
     </div>
     <div>
-      <p class="flow-label" data-i18n="studio_flow_label">How a campaign comes together</p>
+      <p class="flow-label" data-i18n="studio_flow_label">Customer journey</p>
       <ol class="studio-flow">
         <li class="flow-step" data-i18n="flow_idea">Idea</li>
-        <li class="flow-step" data-i18n="flow_copy">Copy</li>
-        <li class="flow-step" data-i18n="flow_images">Images</li>
         <li class="flow-step" data-i18n="flow_voice">Voice</li>
-        <li class="flow-step" data-i18n="flow_video">Video</li>
-        <li class="flow-step" data-i18n="flow_ready">Ready campaign</li>
+        <li class="flow-step" data-i18n="flow_images">Optional image</li>
+        <li class="flow-step" data-i18n="flow_video">Final video preview</li>
+        <li class="flow-step" data-i18n="flow_ready">Approval</li>
       </ol>
     </div>
   </section>

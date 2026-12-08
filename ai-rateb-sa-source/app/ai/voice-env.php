@@ -70,16 +70,31 @@ function rateb_voice_env(string $name): string
     return '';
 }
 
-/** Default auto voice: approved Hamsa gender pair when configured. */
+/**
+ * Soft default when the customer has not chosen a voice yet.
+ * Prefers an available voice matching gender; never remaps a selected ID.
+ */
 function rateb_voice_auto_default_id(?string $gender = null): string
 {
     $gender = $gender !== null ? strtolower(trim($gender)) : '';
-    if (function_exists('rateb_hamsa_configured') && rateb_hamsa_configured()) {
-        if ($gender === 'female') {
-            return 'hamsa_ksa_hiba';
+    if ($gender === 'f') {
+        $gender = 'female';
+    } elseif ($gender === 'm') {
+        $gender = 'male';
+    }
+    if (!function_exists('rateb_voice_catalog_all')) {
+        require_once __DIR__ . '/voice-catalog.php';
+    }
+    if (function_exists('rateb_voice_catalog_all')) {
+        foreach (rateb_voice_catalog_all(false) as $voice) {
+            if (!(bool) ($voice['available'] ?? false)) {
+                continue;
+            }
+            if ($gender !== '' && strtolower((string) ($voice['gender'] ?? '')) !== $gender) {
+                continue;
+            }
+            return (string) ($voice['id'] ?? '');
         }
-        // Male or unspecified → approved male advertising voice.
-        return 'hamsa_ksa_fahd';
     }
     if ($gender === 'female' && function_exists('rateb_easyvoice_configured') && rateb_easyvoice_configured()) {
         return 'ar_f1';
@@ -90,11 +105,15 @@ function rateb_voice_auto_default_id(?string $gender = null): string
     if (function_exists('rateb_easyvoice_configured') && rateb_easyvoice_configured()) {
         return 'ar_m1';
     }
-    return 'hamsa_ksa_fahd';
+
+    return '';
 }
 
-/** Canonical Saudi Najdi Sawtak voice for explicit auto-failover (never silent). */
+/**
+ * Legacy helper retained for CLI probes only — not used for customer voice selection.
+ * Customer TTS must never silently failover to this ID.
+ */
 function rateb_voice_sawtak_auto_fallback_id(): string
 {
-    return 'b3364a6c-e81d-5214-ae2b-972397ed19ec'; // أريج — 🇸🇦 Najdi
+    return 'b3364a6c-e81d-5214-ae2b-972397ed19ec';
 }
