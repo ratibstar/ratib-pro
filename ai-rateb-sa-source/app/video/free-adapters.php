@@ -602,8 +602,62 @@ final class ReplicateVideoProvider implements RatebVideoProvider
     }
 }
 
+/** Minimum usable Runware balance (USD) before a paid owner-proof dispatch. */
+const RATEB_RUNWARE_PAID_MIN_BALANCE_USD = 5.0;
+
+/** Hard acceptance ceiling (USD) for one controlled paid owner-proof render. */
+const RATEB_RUNWARE_PAID_MAX_COST_USD = 0.50;
+
+/**
+ * Owner-only paid Runware dispatch requires paid approval AND one-shot inflight permit.
+ * Paid approval alone must never authorize free-chain / customer generation.
+ */
+function rateb_video_runware_paid_dispatch_allowed(): bool
+{
+    if (!function_exists('rateb_video_paid_backup_approved') || !rateb_video_paid_backup_approved('runware')) {
+        return false;
+    }
+    return function_exists('rateb_video_owner_runware_paid_inflight')
+        && rateb_video_owner_runware_paid_inflight();
+}
+
+function rateb_video_runware_balance_meets_floor(float $balance): bool
+{
+    return $balance >= RATEB_RUNWARE_PAID_MIN_BALANCE_USD;
+}
+
+/**
+ * @return array{ok:bool,code:string,cost?:float}
+ */
+function rateb_video_runware_evaluate_reported_cost(mixed $cost): array
+{
+    if (!is_numeric($cost)) {
+        return ['ok' => false, 'code' => 'missing_cost'];
+    }
+    $value = round((float) $cost, 6);
+    if ($value < 0) {
+        return ['ok' => false, 'code' => 'missing_cost'];
+    }
+    if ($value > RATEB_RUNWARE_PAID_MAX_COST_USD) {
+        return ['ok' => false, 'code' => 'cost_ceiling', 'cost' => $value];
+    }
+    return ['ok' => true, 'code' => '', 'cost' => $value];
+}
+
+/**
+ * Free / non-inflight paths must reject any positive provider cost.
+ * Paid owner-inflight paths use rateb_video_runware_evaluate_reported_cost() instead.
+ */
+function rateb_video_runware_free_path_rejects_billable(mixed $cost): bool
+{
+    return is_numeric($cost) && (float) $cost > 0;
+}
+
 final class RunwareVideoProvider implements RatebVideoProvider
 {
+    /** @var array<string,float> */
+    private static array $observedCosts = [];
+
     public function name(): string
     {
         return 'runware';
@@ -663,6 +717,23 @@ final class RunwareVideoProvider implements RatebVideoProvider
 
     public function generateFromImage(string $imageDataUri, string $prompt, int $seconds, string $ratio): array
     {
+        $paidDispatch = rateb_video_runware_paid_dispatch_allowed();
+        $paidApproved = function_exists('rateb_video_paid_backup_approved')
+            && rateb_video_paid_backup_approved('runware');
+        // Paid flag without owner inflight must never POST a billable job (blocks free-chain).
+        if ($paidApproved && !$paidDispatch) {
+            throw new RuntimeException('rejected_credit');
+        }
+        if ($paidDispatch) {
+            $probe = $this->probeAccount();
+            if (empty($probe['ok'])) {
+                throw new RuntimeException((string) ($probe['error'] ?? 'provider'));
+            }
+            if (!rateb_video_runware_balance_meets_floor((float) ($probe['balance'] ?? 0))) {
+                throw new RuntimeException('insufficient_balance');
+            }
+        }
+
         $seconds = max(5, min(10, $seconds > 0 ? $seconds : 5));
         $taskUUID = $this->uuid();
         $payload = [[
@@ -684,17 +755,41 @@ final class RunwareVideoProvider implements RatebVideoProvider
         if (!is_array($row)) {
             throw new RuntimeException('provider');
         }
-        $cost = $row['cost'] ?? null;
-        if (is_numeric($cost) && (float) $cost > 0) {
-            // Hard stop: never accept a billable Runware video under free-only rules.
-            throw new RuntimeException('rejected_credit');
+        $costRaw = $row['cost'] ?? null;
+        if ($paidDispatch) {
+            $costCheck = rateb_video_runware_evaluate_reported_cost($costRaw);
+            if (empty($costCheck['ok'])) {
+                throw new RuntimeException((string) ($costCheck['code'] ?? 'missing_cost'));
+            }
+            $cost = (float) $costCheck['cost'];
+        } else {
+            // Free path: never accept a billable Runware video.
+            if (rateb_video_runware_free_path_rejects_billable($costRaw)) {
+                throw new RuntimeException('rejected_credit');
+            }
+            $cost = is_numeric($costRaw) ? (float) $costRaw : null;
         }
         $videoUrl = (string) ($row['videoURL'] ?? $row['videoUrl'] ?? '');
         if ($videoUrl !== '' && str_starts_with($videoUrl, 'https://')) {
-            // Sync completion — encode URL into task id for status short-circuit.
-            return ['task_id' => 'done:' . rawurlencode($videoUrl)];
+            $taskId = 'done:' . rawurlencode($videoUrl);
+            if ($cost !== null) {
+                self::$observedCosts[$taskId] = $cost;
+                self::$observedCosts[$taskUUID] = $cost;
+            }
+            $out = ['task_id' => $taskId];
+            if ($cost !== null) {
+                $out['cost'] = $cost;
+            }
+            return $out;
         }
-        return ['task_id' => $taskUUID];
+        if ($cost !== null) {
+            self::$observedCosts[$taskUUID] = $cost;
+        }
+        $out = ['task_id' => $taskUUID];
+        if ($cost !== null) {
+            $out['cost'] = $cost;
+        }
+        return $out;
     }
 
     public function generateFromText(string $prompt, int $seconds, string $ratio): array
@@ -709,17 +804,22 @@ final class RunwareVideoProvider implements RatebVideoProvider
 
     public function getTaskStatus(string $taskId): array
     {
+        $paidDispatch = rateb_video_runware_paid_dispatch_allowed();
         if (str_starts_with($taskId, 'done:')) {
             $url = rawurldecode(substr($taskId, 5));
             if (!str_starts_with($url, 'https://')) {
                 return ['status' => 'failed', 'url' => '', 'error' => 'provider'];
             }
-            return ['status' => 'completed', 'url' => $url, 'error' => ''];
+            $cost = self::$observedCosts[$taskId] ?? null;
+            $out = ['status' => 'completed', 'url' => $url, 'error' => ''];
+            if ($cost !== null) {
+                $out['cost'] = $cost;
+            }
+            return $out;
         }
         if (preg_match('/^[A-Za-z0-9-]{8,80}$/', $taskId) !== 1) {
             return ['status' => 'failed', 'url' => '', 'error' => 'rejected'];
         }
-        // Poll getResponse for async tasks.
         $payload = [[
             'taskType' => 'getResponse',
             'taskUUID' => $taskId,
@@ -736,11 +836,32 @@ final class RunwareVideoProvider implements RatebVideoProvider
         $status = strtolower((string) ($row['status'] ?? ''));
         $videoUrl = (string) ($row['videoURL'] ?? $row['videoUrl'] ?? '');
         if ($videoUrl !== '' && str_starts_with($videoUrl, 'https://')) {
-            $cost = $row['cost'] ?? null;
-            if (is_numeric($cost) && (float) $cost > 0) {
+            $costRaw = $row['cost'] ?? (self::$observedCosts[$taskId] ?? null);
+            if ($paidDispatch) {
+                $costCheck = rateb_video_runware_evaluate_reported_cost($costRaw);
+                if (empty($costCheck['ok'])) {
+                    return [
+                        'status' => 'failed',
+                        'url' => '',
+                        'error' => (string) ($costCheck['code'] ?? 'missing_cost'),
+                        'cost' => isset($costCheck['cost']) ? (float) $costCheck['cost'] : null,
+                    ];
+                }
+                $cost = (float) $costCheck['cost'];
+                self::$observedCosts[$taskId] = $cost;
+                return ['status' => 'completed', 'url' => $videoUrl, 'error' => '', 'cost' => $cost];
+            }
+            if (rateb_video_runware_free_path_rejects_billable($costRaw)) {
                 return ['status' => 'failed', 'url' => '', 'error' => 'rejected_credit'];
             }
-            return ['status' => 'completed', 'url' => $videoUrl, 'error' => ''];
+            if (is_numeric($costRaw)) {
+                self::$observedCosts[$taskId] = (float) $costRaw;
+            }
+            $out = ['status' => 'completed', 'url' => $videoUrl, 'error' => ''];
+            if (is_numeric($costRaw)) {
+                $out['cost'] = (float) $costRaw;
+            }
+            return $out;
         }
         if (in_array($status, ['error', 'failed'], true)) {
             return ['status' => 'failed', 'url' => '', 'error' => 'provider'];

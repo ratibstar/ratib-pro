@@ -12,6 +12,8 @@ admin_require_permission('operations.view');
 
 $proofNotice = '';
 $proofDetail = '';
+$runwareProofNotice = '';
+$runwareProofDetail = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['zhipu_owner_free_proof'])) {
     verify_csrf();
     if (!admin_actor_is_owner($adminActor)) {
@@ -48,6 +50,44 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['zhipu_owner_free_proo
         }
     }
 }
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['runware_owner_paid_proof'])) {
+    verify_csrf();
+    if (!admin_actor_is_owner($adminActor)) {
+        $runwareProofNotice = 'owner_only';
+    } else {
+        $action = (string) ($_POST['runware_owner_paid_proof'] ?? '');
+        if ($action === 'issue_permit') {
+            $issued = rateb_video_owner_paid_proof_issue('runware', $adminActor, 900);
+            if (!empty($issued['ok'])) {
+                $runwareProofNotice = 'permit_issued';
+                $runwareProofDetail = (string) ($issued['expires_at'] ?? '');
+                admin_audit($pdo, $adminActor, 'runware_owner_paid_proof_issue', 'video_provider', 0, 'owner', 'expires=' . $runwareProofDetail);
+            } else {
+                $runwareProofNotice = (string) ($issued['code'] ?? 'issue_failed');
+                $runwareProofDetail = (string) ($issued['detail'] ?? '');
+            }
+        } elseif ($action === 'run_paid_proof') {
+            if (empty($_POST['confirm_runware_paid_create'])) {
+                $runwareProofNotice = 'confirm_required';
+            } else {
+                $ran = rateb_video_owner_paid_proof_execute_runware($adminActor, '');
+                if (!empty($ran['ok'])) {
+                    $runwareProofNotice = 'lab_proof_recorded';
+                    $runwareProofDetail = 'task=' . (string) ($ran['task_id'] ?? '')
+                        . ';cost=' . (string) ($ran['cost'] ?? '')
+                        . ';path=' . (string) ($ran['path'] ?? '')
+                        . ';customer_dispatch=false';
+                    admin_audit($pdo, $adminActor, 'runware_owner_paid_proof_run', 'video_provider', 0, 'owner', $runwareProofDetail);
+                } else {
+                    $runwareProofNotice = (string) ($ran['code'] ?? 'run_failed');
+                    $runwareProofDetail = (string) ($ran['detail'] ?? '');
+                }
+            }
+        } else {
+            $runwareProofNotice = 'invalid';
+        }
+    }
+}
 
 $dash = rateb_production_capacity_dashboard();
 $adminReadiness = rateb_admin_video_readiness_evaluate(
@@ -57,6 +97,9 @@ $adminReadiness = rateb_admin_video_readiness_evaluate(
 );
 $zhipuPermit = rateb_video_owner_free_proof_active('zhipu');
 $zhipuGate = rateb_video_owner_free_proof_zero_cost_gate('zhipu');
+$runwarePermit = rateb_video_owner_free_proof_active('runware');
+// Static gates only on page render — never probe Runware balance on GET.
+$runwarePreflight = rateb_video_owner_paid_proof_static_gates_runware();
 admin_start(admin_t('Production capacity', 'سعة الإنتاج'));
 admin_operations_nav_toolbar($adminActor, admin_actor_is_owner($adminActor) ? [[
     'href' => '/admin/video-commercial-use.php',
@@ -155,6 +198,39 @@ if (admin_actor_is_owner($adminActor)) {
         . admin_h(admin_t('I confirm this is an owner-only cogvideox-flash $0 create-proof with no paid fallback.', 'أؤكد أن هذا إثبات إنشاء $0 للمالك فقط على cogvideox-flash دون مسار مدفوع.'))
         . '</label>';
     echo '<button type="submit" class="btn primary">' . admin_h(admin_t('Run one create-proof now', 'تشغيل إثبات إنشاء واحد الآن')) . '</button>';
+    echo '</form>';
+} else {
+    echo '<p class="note">' . admin_h(admin_t('Owner only.', 'للمالك فقط.')) . '</p>';
+}
+admin_panel_close();
+
+admin_panel_open(admin_t('Runware owner paid lab proof (one-shot)', 'إثبات Runware المدفوع للمالك (مرة واحدة)'));
+echo '<p class="note">' . admin_h(admin_t(
+    'Owner paid lab only (pixverse:1@7, 10s, 720p). Requires RATEB_RUNWARE_PAID_APPROVED, commercial-use verification, balance ≥ $5, and a one-shot permit. Billable generate requires paid flag AND inflight permit — free-chain cannot spend. Success writes lab audit only (not owner_free_proof_accepted) so customer create_verified is not promoted. Cost must be reported and ≤ $0.50. Never automatic.',
+    'مسار مختبر مدفوع للمالك فقط (pixverse:1@7، ١٠ث، 720p). يتطلب RATEB_RUNWARE_PAID_APPROVED وتوثيق الاستخدام التجاري ورصيداً ≥ $5 وتصريح مرة واحدة. التوليد المدفوع يتطلب العلم والتصريح معاً — السلسلة المجانية لا تصرف. النجاح يسجّل تدقيق المختبر فقط دون ترقية create_verified للعملاء. التكلفة يجب أن تُبلَّغ ولا تتجاوز $0.50. غير تلقائي.'
+)) . '</p>';
+if ($runwareProofNotice !== '') {
+    $okRw = in_array($runwareProofNotice, ['permit_issued', 'lab_proof_recorded'], true);
+    echo '<p class="flash ' . ($okRw ? 'ok' : 'bad') . '">' . admin_h($runwareProofNotice . ($runwareProofDetail !== '' ? ' — ' . $runwareProofDetail : '')) . '</p>';
+}
+echo '<ul class="note">';
+echo '<li>' . admin_h(admin_t('Paid preflight', 'فحص مدفوع مسبق') . ': ' . (!empty($runwarePreflight['ok']) ? 'ok' : ('blocked:' . (string) ($runwarePreflight['code'] ?? '')))) . '</li>';
+echo '<li>' . admin_h(admin_t('Active paid permit', 'تصريح مدفوع نشط') . ': ' . ($runwarePermit ? ('yes until ' . (string) ($runwarePermit['expires_at'] ?? '')) : 'no')) . '</li>';
+echo '<li>' . admin_h(admin_t('Customer dispatch', 'إرسال العملاء') . ': never enabled by this lab proof') . '</li>';
+echo '</ul>';
+if (admin_actor_is_owner($adminActor)) {
+    echo '<form method="post" class="stack" style="margin-bottom:12px">';
+    echo '<input type="hidden" name="csrf_token" value="' . admin_h(csrf_token()) . '">';
+    echo '<input type="hidden" name="runware_owner_paid_proof" value="issue_permit">';
+    echo '<button type="submit" class="btn">' . admin_h(admin_t('Issue one-shot paid permit (15 min, no create)', 'إصدار تصريح مدفوع لمرة واحدة (١٥ د، بلا إنشاء)')) . '</button>';
+    echo '</form>';
+    echo '<form method="post" class="stack">';
+    echo '<input type="hidden" name="csrf_token" value="' . admin_h(csrf_token()) . '">';
+    echo '<input type="hidden" name="runware_owner_paid_proof" value="run_paid_proof">';
+    echo '<label><input type="checkbox" name="confirm_runware_paid_create" value="1"> '
+        . admin_h(admin_t('I confirm this is an owner-only Runware paid lab proof (≤ $0.50, no customer dispatch).', 'أؤكد أن هذا إثبات مختبر Runware مدفوع للمالك فقط (≤ $0.50، بلا إرسال للعملاء).'))
+        . '</label>';
+    echo '<button type="submit" class="btn primary">' . admin_h(admin_t('Run one paid lab proof now', 'تشغيل إثبات مختبر مدفوع واحد الآن')) . '</button>';
     echo '</form>';
 } else {
     echo '<p class="note">' . admin_h(admin_t('Owner only.', 'للمالك فقط.')) . '</p>';
