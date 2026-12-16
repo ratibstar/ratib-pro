@@ -137,6 +137,7 @@ jobs:
           echo "TARGET=${TARGET}"
           DEPLOY_ALL=1
           CHANGED_MARKS=""
+          WORKFLOW_TOUCHED=0
           BEFORE="${GITHUB_EVENT_BEFORE:-}"
           if [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ]; then
             DEPLOY_ALL=0
@@ -147,6 +148,9 @@ jobs:
             fi
             while IFS= read -r raw; do
               case "$raw" in
+                .github/workflows/ai-rateb-sa.yml)
+                  WORKFLOW_TOUCHED=1
+                  ;;
                 ai-rateb-sa-source/*)
                   rel="${raw#ai-rateb-sa-source/}"
                   CHANGED_MARKS="${CHANGED_MARKS}|${rel}|"
@@ -319,11 +323,11 @@ jobs:
             UPLOADED_MARKS="${UPLOADED_MARKS}|${rel}|"
           done
           RUNWARE_SYNC=0
-          if [ "$DEPLOY_ALL" -eq 1 ]; then
+          if [ "$DEPLOY_ALL" -eq 1 ] || [ "$WORKFLOW_TOUCHED" -eq 1 ]; then
             RUNWARE_SYNC=1
           else
             case "$CHANGED_MARKS" in
-              *"|app/ai/runware/"*|*"|.github/workflows/ai-rateb-sa.yml"*) RUNWARE_SYNC=1 ;;
+              *"|app/ai/runware/"*) RUNWARE_SYNC=1 ;;
             esac
           fi
           if [ "$RUNWARE_SYNC" -eq 1 ]; then
@@ -349,7 +353,7 @@ jobs:
             ADMIN_SYNC=1
           else
             case "$CHANGED_MARKS" in
-              *"|admin/"*|*"|migrations/"*|*"|.github/workflows/ai-rateb-sa.yml"*) ADMIN_SYNC=1 ;;
+              *"|admin/"*|*"|migrations/"*) ADMIN_SYNC=1 ;;
             esac
           fi
           if [ "$ADMIN_SYNC" -eq 1 ]; then
