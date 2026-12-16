@@ -535,6 +535,65 @@ function rateb_video_owner_paid_proof_issue(string $provider, array $actor, int 
         if (empty($pre['ok'])) {
             return ['ok' => false, 'code' => (string) ($pre['code'] ?? 'preflight_failed'), 'detail' => (string) ($pre['detail'] ?? '')];
         }
+        // Phase 2: freeze scan + permit write must be atomic under the owner-lab freeze lock.
+        require_once dirname(__DIR__) . '/ai/runware/ledger.php';
+        $ttlSeconds = max(60, min(900, $ttlSeconds));
+        $expires = gmdate('c', time() + $ttlSeconds);
+        $gated = rateb_runware_owner_lab_with_freeze_lock(static function () use ($provider, $actor, $expires): array {
+            $freeze = rateb_runware_owner_lab_unresolved_scan();
+            if (!empty($freeze['unresolved'])) {
+                return [
+                    'ok' => false,
+                    'code' => 'unresolved_runware_attempt',
+                    'detail' => (string) ($freeze['detail'] ?? ''),
+                    'message_ar' => (string) ($freeze['message_ar'] ?? ''),
+                    'reason' => (string) ($freeze['reason'] ?? ''),
+                    'request_id' => (string) ($freeze['request_id'] ?? ''),
+                ];
+            }
+            rateb_video_owner_free_proof_with_lock(static function (array $state) use ($provider, $actor, $expires): array {
+                $state['permits'][$provider] = [
+                    'provider' => $provider,
+                    'token' => bin2hex(random_bytes(16)),
+                    'model' => 'pixverse:1@7',
+                    'mode' => 'paid_lab',
+                    'issued_at' => gmdate('c'),
+                    'expires_at' => $expires,
+                    'issued_by_user_id' => (int) ($actor['user_id'] ?? 0),
+                    'issued_by_email' => (string) ($actor['email'] ?? ''),
+                    'used_at' => '',
+                    'used_task_id' => '',
+                    'permanent_entitlement' => false,
+                    'customer_access' => false,
+                    'auto' => false,
+                ];
+                return [true, $state];
+            });
+            return ['ok' => true, 'code' => '', 'expires_at' => $expires];
+        });
+        if (!$gated['ok']) {
+            return [
+                'ok' => false,
+                'code' => (string) $gated['code'],
+                'detail' => (string) ($gated['code'] ?? 'freeze_lock_failed'),
+                'message_ar' => 'تعذر قفل سجل Runware. لا يمكن إصدار تصريح جديد حالياً.',
+            ];
+        }
+        /** @var array{ok:bool,code:string,expires_at?:string,detail?:string,message_ar?:string,reason?:string,request_id?:string} $result */
+        $result = $gated['result'];
+        if (empty($result['ok'])) {
+            return $result;
+        }
+        if (function_exists('rateb_video_free_audit_write')) {
+            rateb_video_free_audit_write([
+                'event' => 'owner_paid_proof_issued',
+                'provider' => $provider,
+                'expires_at' => (string) ($result['expires_at'] ?? $expires),
+                'model' => 'pixverse:1@7',
+                'customer_access' => false,
+            ]);
+        }
+        return ['ok' => true, 'code' => '', 'expires_at' => (string) ($result['expires_at'] ?? $expires)];
     }
     $ttlSeconds = max(60, min(900, $ttlSeconds));
     $expires = gmdate('c', time() + $ttlSeconds);
@@ -721,94 +780,20 @@ function rateb_video_owner_paid_proof_finalize_runware_lab(
 }
 
 /**
- * Owner-invoked Runware paid lab proof. Direct adapter only — no free-chain.
+ * Compatibility wrapper — MUST NOT perform provider HTTP.
+ * Sole spend orchestrator is rateb_runware_owner_video_execute().
  *
  * @param array{type?:string,user_id?:int,email?:string} $actor
- * @return array{ok:bool,code:string,task_id?:string,detail?:string,cost?:float,path?:string}
+ * @return array{ok:bool,code:string,task_id?:string,detail?:array<string,mixed>|string,cost?:float|null,path?:string,request_id?:string}
  */
 function rateb_video_owner_paid_proof_execute_runware(array $actor, string $prompt = '', string $imageDataUri = ''): array
 {
-    if (($actor['type'] ?? '') !== 'owner') {
-        return ['ok' => false, 'code' => 'owner_only'];
-    }
-    if (!rateb_video_owner_free_proof_may_create('runware')) {
-        return ['ok' => false, 'code' => 'permit_required', 'detail' => 'Issue a one-shot paid permit first.'];
-    }
-    $pre = rateb_video_owner_paid_proof_preflight_runware();
-    if (empty($pre['ok'])) {
-        return [
-            'ok' => false,
-            'code' => (string) ($pre['code'] ?? 'preflight_failed'),
-            'detail' => (string) ($pre['detail'] ?? ''),
-        ];
-    }
-    if (!class_exists('RunwareVideoProvider', false)) {
-        require_once __DIR__ . '/free-adapters.php';
-    }
-    $adapter = new RunwareVideoProvider();
-    $prompt = trim($prompt);
-    if ($prompt === '') {
-        $prompt = 'RATEB owner paid-proof only. Static product shot, no text overlay.';
-    }
-    $prompt = mb_substr($prompt, 0, 512);
-    if ($imageDataUri === '') {
-        // 1x1 PNG data URI for controlled I2V lab only.
-        $imageDataUri = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
-    }
-
-    // Atomic consume BEFORE any provider POST (replay / duplicate fail closed).
-    if (!rateb_video_owner_free_proof_consume('runware', 'pending')) {
-        return ['ok' => false, 'code' => 'permit_consume_failed'];
-    }
-
-    $fail = static function (string $code, string $taskId = '', ?float $cost = null): array {
-        if (function_exists('rateb_video_free_audit_write')) {
-            rateb_video_free_audit_write([
-                'event' => 'owner_paid_proof_failure',
-                'provider' => 'runware',
-                'reason' => $code,
-                'task_id' => mb_substr($taskId, 0, 120),
-                'cost_usd' => $cost,
-                'customer_access' => false,
-            ]);
-        }
-        return ['ok' => false, 'code' => $code, 'task_id' => $taskId !== '' ? $taskId : null, 'cost' => $cost];
-    };
-
-    try {
-        $GLOBALS['RATEB_RUNWARE_OWNER_PAID_PROOF_INFLIGHT'] = true;
-        $created = $adapter->generateFromImage($imageDataUri, $prompt, 10, '16:9');
-        $taskId = (string) ($created['task_id'] ?? '');
-        $cost = array_key_exists('cost', $created) && is_numeric($created['cost']) ? (float) $created['cost'] : null;
-        if ($taskId === '') {
-            unset($GLOBALS['RATEB_RUNWARE_OWNER_PAID_PROOF_INFLIGHT']);
-            return $fail('provider');
-        }
-        rateb_video_owner_free_proof_consume_finalize('runware', $taskId);
-
-        $await = rateb_video_owner_paid_proof_await_runware($adapter, $taskId);
-        if (array_key_exists('cost', $await) && is_numeric($await['cost'])) {
-            $cost = (float) $await['cost'];
-        }
-        unset($GLOBALS['RATEB_RUNWARE_OWNER_PAID_PROOF_INFLIGHT']);
-        if (empty($await['ok'])) {
-            return $fail((string) ($await['code'] ?? 'incomplete_output'), $taskId, $cost);
-        }
-        $bytes = (string) ($await['bytes'] ?? '');
-        $final = rateb_video_owner_paid_proof_finalize_runware_lab($taskId, $cost, $bytes, 'image');
-        if (empty($final['ok'])) {
-            return $fail((string) ($final['code'] ?? 'finalize_failed'), $taskId, $cost);
-        }
-        return [
-            'ok' => true,
-            'code' => '',
-            'task_id' => $taskId,
-            'cost' => (float) ($final['cost'] ?? $cost),
-            'path' => (string) ($final['path'] ?? ''),
-        ];
-    } catch (Throwable $e) {
-        unset($GLOBALS['RATEB_RUNWARE_OWNER_PAID_PROOF_INFLIGHT']);
-        $code = $e instanceof RuntimeException ? $e->getMessage() : 'provider';
-        return $fail($code);
-    }
+    require_once dirname(__DIR__) . '/ai/runware/owner-video-adapter.php';
+    // Delegate only — no RunwareVideoProvider, no curl, no permit consume here.
+    return rateb_runware_owner_video_execute($actor, [
+        'prompt' => $prompt,
+        'image_data_uri' => $imageDataUri,
+        'dry_run' => false,
+        // Explicitly omit balance_usd / estimated_usd — adapter ignores them anyway.
+    ], null);
 }

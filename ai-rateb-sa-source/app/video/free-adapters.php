@@ -735,7 +735,51 @@ final class RunwareVideoProvider implements RatebVideoProvider
         }
 
         $seconds = max(5, min(10, $seconds > 0 ? $seconds : 5));
-        $taskUUID = $this->uuid();
+        return $this->videoInferenceSubmit($imageDataUri, $prompt, $seconds, $this->uuid(), $paidDispatch);
+    }
+
+    /**
+     * Owner lab async submit: durable client taskUUID (immutable for the attempt).
+     * Uses the same videoInference + getResponse async path already documented in this adapter.
+     * Does not invent deliveryMethod parameters beyond project-known fields.
+     *
+     * @return array{task_id:string,cost?:float,duplicate_uuid?:bool}
+     */
+    public function generateFromImageWithDurableUuid(string $imageDataUri, string $prompt, int $seconds, string $taskUUID): array
+    {
+        $paidDispatch = rateb_video_runware_paid_dispatch_allowed();
+        $paidApproved = function_exists('rateb_video_paid_backup_approved')
+            && rateb_video_paid_backup_approved('runware');
+        if ($paidApproved && !$paidDispatch) {
+            throw new RuntimeException('rejected_credit');
+        }
+        if ($paidDispatch) {
+            $probe = $this->probeAccount();
+            if (empty($probe['ok'])) {
+                throw new RuntimeException((string) ($probe['error'] ?? 'provider'));
+            }
+            if (!rateb_video_runware_balance_meets_floor((float) ($probe['balance'] ?? 0))) {
+                throw new RuntimeException('insufficient_balance');
+            }
+        }
+        $taskUUID = trim($taskUUID);
+        if ($taskUUID === '' || preg_match('/^[0-9a-fA-F-]{36}$/', $taskUUID) !== 1) {
+            throw new RuntimeException('task_uuid_required');
+        }
+        $seconds = max(5, min(10, $seconds > 0 ? $seconds : 5));
+        return $this->videoInferenceSubmit($imageDataUri, $prompt, $seconds, $taskUUID, $paidDispatch);
+    }
+
+    /**
+     * @return array{task_id:string,cost?:float,duplicate_uuid?:bool}
+     */
+    private function videoInferenceSubmit(
+        string $imageDataUri,
+        string $prompt,
+        int $seconds,
+        string $taskUUID,
+        bool $paidDispatch
+    ): array {
         $payload = [[
             'taskType' => 'videoInference',
             'taskUUID' => $taskUUID,
@@ -750,9 +794,22 @@ final class RunwareVideoProvider implements RatebVideoProvider
                 ],
             ],
         ]];
-        $response = $this->request($payload);
+        try {
+            $response = $this->request($payload);
+        } catch (RuntimeException $e) {
+            $msg = $e->getMessage();
+            if ($msg === 'duplicate_uuid') {
+                return ['task_id' => $taskUUID, 'duplicate_uuid' => true];
+            }
+            throw $e;
+        }
         $row = is_array($response['data'][0] ?? null) ? $response['data'][0] : null;
         if (!is_array($row)) {
+            // Some providers echo errors in errors[] for UUID conflicts.
+            $errBlob = strtolower((string) json_encode($response['errors'] ?? $response['error'] ?? ''));
+            if (str_contains($errBlob, 'uuid') && (str_contains($errBlob, 'exist') || str_contains($errBlob, 'duplicate') || str_contains($errBlob, 'conflict'))) {
+                return ['task_id' => $taskUUID, 'duplicate_uuid' => true];
+            }
             throw new RuntimeException('provider');
         }
         $costRaw = $row['cost'] ?? null;
@@ -894,8 +951,15 @@ final class RunwareVideoProvider implements RatebVideoProvider
             CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
         ]);
         $body = curl_exec($handle);
+        $errno = curl_errno($handle);
         $code = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
         curl_close($handle);
+        if ($errno === 28) {
+            throw new RuntimeException('timeout');
+        }
+        if ($errno !== 0) {
+            throw new RuntimeException('connection_lost');
+        }
         if ($code === 401 || $code === 403) {
             throw new RuntimeException('auth');
         }
@@ -904,6 +968,9 @@ final class RunwareVideoProvider implements RatebVideoProvider
         }
         if (!is_string($body) || $code < 200 || $code >= 300) {
             $blob = is_string($body) ? strtolower($body) : '';
+            if (str_contains($blob, 'uuid') && (str_contains($blob, 'exist') || str_contains($blob, 'duplicate') || str_contains($blob, 'conflict'))) {
+                throw new RuntimeException('duplicate_uuid');
+            }
             if (rateb_video_free_error_is_quota('provider', $blob)) {
                 throw new RuntimeException('rejected_credit');
             }

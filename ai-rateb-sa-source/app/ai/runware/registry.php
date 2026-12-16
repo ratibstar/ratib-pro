@@ -1,0 +1,247 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Runware model registry for RATEB (non-voice modalities only).
+ *
+ * Voice / speech / TTS is hard-excluded. RATEB voice (EasyVoice, Hamsa, Sawtak,
+ * Namaa) remains the only non-Runware AI stack and is not registered here.
+ *
+ * Registry presence ≠ production readiness. Models with verified=false or
+ * pending AIR IDs must fail closed in gateway preflight.
+ */
+
+/** @return list<string> */
+function rateb_runware_registry_modalities(): array
+{
+    return ['image', 'video', 'text', 'music', 'sfx'];
+}
+
+/** @return list<string> */
+function rateb_runware_registry_voice_aliases(): array
+{
+    return [
+        'speech', 'voice', 'tts', 'audio_speech', 'text_to_speech',
+        'narration', 'clone_voice', 'voice_clone', 'voiceover', 'saudi_voice',
+    ];
+}
+
+function rateb_runware_registry_is_voice_modality(string $modality): bool
+{
+    $modality = strtolower(trim($modality));
+    return in_array($modality, rateb_runware_registry_voice_aliases(), true);
+}
+
+/**
+ * Strict AIR / model id shape. Rejects empty, pending, and junk.
+ */
+function rateb_runware_registry_air_id_valid(string $airId): bool
+{
+    $airId = trim($airId);
+    if ($airId === '' || str_starts_with(strtolower($airId), 'pending:')) {
+        return false;
+    }
+    // AIR-like: vendor:name@version or runware:n@n / pixverse:1@7
+    return preg_match('/^[A-Za-z0-9][A-Za-z0-9._:@+\-]{2,120}$/', $airId) === 1;
+}
+
+/**
+ * @return array<string, array<string, array{air_id:string,role:string,hard_ceiling_usd:float,verified:bool,notes:string}>>
+ */
+function rateb_runware_registry_catalog(): array
+{
+    return [
+        'image' => [
+            'default' => [
+                'air_id' => 'bfl:flux@3-image-klein',
+                'role' => 'primary_volume',
+                'hard_ceiling_usd' => 0.05,
+                'verified' => false,
+                'notes' => 'Candidate only — not production-verified in RATEB.',
+            ],
+            'hero' => [
+                'air_id' => 'bfl:flux@3-image',
+                'role' => 'hero_quality',
+                'hard_ceiling_usd' => 0.10,
+                'verified' => false,
+                'notes' => 'Candidate only — not production-verified in RATEB.',
+            ],
+        ],
+        'video' => [
+            'default' => [
+                'air_id' => 'pixverse:1@7',
+                'role' => 'primary_i2v',
+                'hard_ceiling_usd' => 0.50,
+                'verified' => true,
+                'notes' => 'Known AIR used by paid-proof path; customer gateway still flag-gated.',
+            ],
+        ],
+        'text' => [
+            'default' => [
+                'air_id' => 'pending:deepseek-flash',
+                'role' => 'strategy_copy',
+                'hard_ceiling_usd' => 0.05,
+                'verified' => false,
+                'notes' => 'AIR pending Playground confirmation.',
+            ],
+        ],
+        'music' => [
+            'default' => [
+                'air_id' => 'pending:minimax-music-2.6',
+                'role' => 'beds',
+                'hard_ceiling_usd' => 0.20,
+                'verified' => false,
+                'notes' => 'Local audio-beds remain until verified.',
+            ],
+        ],
+        'sfx' => [
+            'default' => [
+                'air_id' => 'mirelo:1@1',
+                'role' => 'synced_sfx',
+                'hard_ceiling_usd' => 0.15,
+                'verified' => false,
+                'notes' => 'Known public AIR; RATEB production verification pending.',
+            ],
+        ],
+    ];
+}
+
+/**
+ * @return array{air_id:string,role:string,hard_ceiling_usd:float,verified:bool,notes:string}|null
+ */
+function rateb_runware_registry_model(string $modality, string $tier = 'default'): ?array
+{
+    $modality = strtolower(trim($modality));
+    $tier = strtolower(trim($tier));
+    if ($tier === '') {
+        $tier = 'default';
+    }
+    if (rateb_runware_registry_is_voice_modality($modality)) {
+        return null;
+    }
+
+    $catalog = rateb_runware_registry_catalog();
+    if (!isset($catalog[$modality]) || !is_array($catalog[$modality])) {
+        return null;
+    }
+    // Unknown tier must NOT silently fall back (fail closed).
+    if (!isset($catalog[$modality][$tier])) {
+        return null;
+    }
+    $row = $catalog[$modality][$tier];
+    if (!is_array($row)) {
+        return null;
+    }
+    $air = trim((string) ($row['air_id'] ?? ''));
+    $ceiling = (float) ($row['hard_ceiling_usd'] ?? 0);
+    $verified = !empty($row['verified']);
+    if ($air === '' || $ceiling <= 0) {
+        return null;
+    }
+    return [
+        'air_id' => $air,
+        'role' => (string) ($row['role'] ?? ''),
+        'hard_ceiling_usd' => $ceiling,
+        'verified' => $verified && rateb_runware_registry_air_id_valid($air),
+        'notes' => (string) ($row['notes'] ?? ''),
+    ];
+}
+
+/**
+ * Reject unknown modality/tier/AIR and unverified models.
+ *
+ * @return array{ok:bool,code:string,model?:array<string,mixed>}
+ */
+function rateb_runware_registry_resolve(string $modality, string $tier = 'default'): array
+{
+    $modality = strtolower(trim($modality));
+    if (rateb_runware_registry_is_voice_modality($modality)) {
+        return ['ok' => false, 'code' => 'voice_reserved'];
+    }
+    if (!in_array($modality, rateb_runware_registry_modalities(), true)) {
+        return ['ok' => false, 'code' => 'unknown_modality'];
+    }
+    $model = rateb_runware_registry_model($modality, $tier);
+    if ($model === null) {
+        return ['ok' => false, 'code' => 'unknown_model'];
+    }
+    if (!rateb_runware_registry_air_id_valid($model['air_id'])) {
+        return ['ok' => false, 'code' => 'invalid_air_id'];
+    }
+    if (empty($model['verified'])) {
+        return ['ok' => false, 'code' => 'model_unverified', 'model' => $model];
+    }
+    if ((float) $model['hard_ceiling_usd'] <= 0) {
+        return ['ok' => false, 'code' => 'ceiling_unset', 'model' => $model];
+    }
+    return ['ok' => true, 'code' => '', 'model' => $model];
+}
+
+/** Customer-facing labels — never expose vendor/model brands. */
+function rateb_runware_registry_public_label(string $modality): string
+{
+    if (rateb_runware_registry_is_voice_modality($modality)) {
+        return 'voice';
+    }
+    return match (strtolower(trim($modality))) {
+        'image' => 'image',
+        'video' => 'video',
+        'text' => 'text',
+        'music' => 'music',
+        'sfx' => 'sound',
+        default => 'media',
+    };
+}
+
+/**
+ * Documented integration points (static map for audits/tests).
+ *
+ * @return array<string, array{customer_entry:list<string>,legacy_provider_code:list<string>,status:string}>
+ */
+function rateb_runware_registry_integration_points(): array
+{
+    return [
+        'image' => [
+            'customer_entry' => ['app/ai/image.php', 'app/ai/image-providers.php'],
+            'legacy_provider_code' => ['app/ai/image-providers.php'],
+            'status' => 'not_wired_to_gateway',
+        ],
+        'video' => [
+            'customer_entry' => ['app/ai/video.php', 'app/video/engine.php', 'app/video/queue.php'],
+            'legacy_provider_code' => [
+                'app/video/free-adapters.php',
+                'app/video/free-manager.php',
+                'app/video/owner-free-proof.php',
+            ],
+            'status' => 'owner_lab_adapter_only_customer_unwired',
+            'owner_lab' => ['app/ai/runware/owner-video-adapter.php'],
+        ],
+        'text' => [
+            'customer_entry' => ['app/ai/generate.php'],
+            'legacy_provider_code' => ['app/ai/generate.php', 'config/ai.php'],
+            'status' => 'not_wired_to_gateway',
+        ],
+        'music' => [
+            'customer_entry' => ['app/video/engine.php (audio-beds compose)'],
+            'legacy_provider_code' => ['public/assets/audio-beds/', 'app/video/engine.php'],
+            'status' => 'local_beds_only',
+        ],
+        'sfx' => [
+            'customer_entry' => ['app/video/engine.php (compose)'],
+            'legacy_provider_code' => ['public/assets/audio-beds/', 'app/video/engine.php'],
+            'status' => 'local_beds_only',
+        ],
+        'voice' => [
+            'customer_entry' => ['app/ai/voice.php', 'app/ai/voice-preview.php', 'app/ai/voices.php'],
+            'legacy_provider_code' => [
+                'app/ai/easyvoice.php',
+                'app/ai/hamsa.php',
+                'app/ai/sawtak.php',
+                'app/ai/namaa.php',
+                'app/ai/voice-catalog.php',
+                'app/ai/voice-env.php',
+            ],
+            'status' => 'protected_rateb_voice_never_runware',
+        ],
+    ];
+}
