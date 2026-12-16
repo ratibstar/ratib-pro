@@ -72,7 +72,7 @@ try {
         '16:9'
     );
 } catch (RuntimeException $e) {
-    $blocked = $e->getMessage() === 'rejected_credit';
+    $blocked = in_array($e->getMessage(), ['owner_paid_proof_only', 'rejected_credit'], true);
 }
 check($blocked, 'paid approval without owner permit rejects before provider POST');
 
@@ -181,7 +181,15 @@ check(rateb_video_runware_paid_dispatch_allowed() === false, 'clearing inflight 
 
 // Balance floor constant wired (no live probe).
 check(RATEB_RUNWARE_PAID_MIN_BALANCE_USD === 5.0, 'balance floor is $5');
-check(RATEB_RUNWARE_PAID_MAX_COST_USD === 0.50, 'hard ceiling is $0.50');
+check(RATEB_RUNWARE_PAID_MAX_COST_USD === 0.50, 'local post-response acceptance ceiling is $0.50');
+$pricingSrc = (string) file_get_contents(__DIR__ . '/../app/video/free-adapters.php');
+check(str_contains($pricingSrc, 'NOT a provider-enforced'), 'ceiling comment denies provider guarantee');
+$adapterSrc = (string) file_get_contents(__DIR__ . '/../app/ai/runware/owner-video-adapter.php');
+check(str_contains($adapterSrc, 'estimate only') || str_contains($adapterSrc, 'policy *estimate*') || str_contains($adapterSrc, 'Estimate'), 'estimate labeled as estimate');
+check(str_contains($adapterSrc, 'provider_presubmit_cap'), 'pricing policy exposes no provider presubmit cap');
+$adminSrc = (string) file_get_contents(__DIR__ . '/../admin/production-capacity.php');
+check(!str_contains($adminSrc, 'guaranteed maximum'), 'admin UI does not claim guaranteed maximum charge');
+check(str_contains($adminSrc, 'not a provider') || str_contains($adminSrc, 'not a provider-enforced'), 'admin UI states ceiling is not provider guarantee');
 check(rateb_video_runware_balance_meets_floor(4.99) === false, 'balance below $5 rejects before dispatch');
 check(rateb_video_runware_balance_meets_floor(5.0) === true, 'balance at $5 meets floor');
 

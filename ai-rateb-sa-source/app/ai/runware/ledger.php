@@ -313,6 +313,53 @@ function rateb_runware_ledger_record_dispatch(int $userId, string $requestId, ar
 }
 
 /**
+ * Record one-shot permit consumption after durable UUID persistence (crash-safe order).
+ * Requires a prepared submission first. Duplicate permit_consume is rejected.
+ *
+ * @param array<string,mixed> $entry
+ * @return array{ok:bool,code:string,row?:array<string,mixed>}
+ */
+function rateb_runware_ledger_record_permit_consume(int $userId, string $requestId, array $entry = []): array
+{
+    $requestId = trim($requestId);
+    if ($userId < 1 || $requestId === '') {
+        return ['ok' => false, 'code' => 'invalid_args'];
+    }
+    $locked = rateb_runware_ledger_with_lock($userId, static function () use ($userId, $requestId, $entry) {
+        if (!rateb_runware_ledger_has_event($userId, $requestId, 'attempt')) {
+            return ['ok' => false, 'code' => 'attempt_required'];
+        }
+        $hasPrepared = false;
+        foreach (rateb_runware_ledger_find_by_request_id($userId, $requestId) as $row) {
+            if (($row['event'] ?? '') === 'submission' && ($row['status'] ?? '') === 'prepared') {
+                $hasPrepared = true;
+                break;
+            }
+        }
+        if (!$hasPrepared) {
+            return ['ok' => false, 'code' => 'uuid_not_prepared'];
+        }
+        if (rateb_runware_ledger_has_event($userId, $requestId, 'permit_consume')) {
+            return ['ok' => false, 'code' => 'duplicate_permit_consume'];
+        }
+        if (rateb_runware_ledger_has_event($userId, $requestId, 'settlement')) {
+            return ['ok' => false, 'code' => 'already_settled'];
+        }
+        $entry['event'] = 'permit_consume';
+        $entry['request_id'] = $requestId;
+        $entry['status'] = (string) ($entry['status'] ?? 'consumed');
+        $entry['modality'] = (string) ($entry['modality'] ?? 'video');
+        return rateb_runware_ledger_append($userId, $entry);
+    });
+    if (!$locked['ok']) {
+        return ['ok' => false, 'code' => (string) $locked['code']];
+    }
+    /** @var array{ok:bool,code:string,row?:array<string,mixed>} $result */
+    $result = $locked['result'];
+    return $result;
+}
+
+/**
  * RFC-4122 v4 UUID for Runware client-supplied taskUUID (matches project image/video helpers).
  */
 function rateb_runware_ledger_new_task_uuid(): string

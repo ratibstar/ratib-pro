@@ -27,7 +27,11 @@ const RATEB_RUNWARE_OWNER_VIDEO_AIR = 'pixverse:1@7';
 const RATEB_RUNWARE_OWNER_VIDEO_DURATION_SEC = 10;
 const RATEB_RUNWARE_OWNER_VIDEO_RESOLUTION = '720p';
 const RATEB_RUNWARE_OWNER_VIDEO_AUDIO = false;
-/** Fixed policy estimate (USD) for the locked lab profile — not caller-supplied. */
+/**
+ * Fixed RATEB policy *estimate* (USD) for the locked lab profile — not caller-supplied.
+ * This is a preflight planning estimate only. It is NOT a provider-enforced charge cap.
+ * There is no documented provider pre-submit hard cost guarantee for this profile.
+ */
 const RATEB_RUNWARE_OWNER_VIDEO_POLICY_ESTIMATE_USD = 0.265;
 const RATEB_RUNWARE_OWNER_VIDEO_PRICING_VERSION = 'pixverse-1@7-10s-720p-noaudio-v1';
 
@@ -43,7 +47,24 @@ function rateb_runware_owner_video_allowed_callers(): array
         'tests/runware-paid-proof.php',
         'tests/runware-permit-freeze.php',
         'tests/runware-async-uuid.php',
+        'tests/runware-free-path-block.php',
+        'tests/runware-crash-safety.php',
     ];
+}
+
+/**
+ * Test/fault-injection checkpoint. Production callables must not be installed.
+ * Injectable via $GLOBALS['RATEB_RUNWARE_OWNER_FAULT_INJECT'] = function(string $name): void.
+ */
+function rateb_runware_owner_video_fault_checkpoint(string $name): void
+{
+    if (!isset($GLOBALS['RATEB_RUNWARE_OWNER_FAULT_INJECT'])
+        || !is_callable($GLOBALS['RATEB_RUNWARE_OWNER_FAULT_INJECT'])) {
+        return;
+    }
+    /** @var callable(string):void $fn */
+    $fn = $GLOBALS['RATEB_RUNWARE_OWNER_FAULT_INJECT'];
+    $fn($name);
 }
 
 /** Arabic admin copy for ambiguous submission (no secrets). */
@@ -126,7 +147,21 @@ function rateb_runware_owner_video_strip_untrusted_cost_params(array $params): a
  * Fixed server-controlled pricing for the locked lab profile.
  * Injectable via $GLOBALS['RATEB_RUNWARE_OWNER_PRICING_POLICY'] for fail-closed tests.
  *
- * @return array{ok:bool,code:string,estimated_usd?:float,ceiling_usd?:float,air_id?:string,pricing_version?:string}
+ * estimated_usd = RATEB policy estimate only (not a guaranteed charge).
+ * ceiling_usd = local post-response acceptance ceiling only (not a provider guarantee).
+ * provider_presubmit_cap = false — no documented provider-enforced pre-submit hard cap.
+ *
+ * @return array{
+ *   ok:bool,
+ *   code:string,
+ *   estimated_usd?:float,
+ *   ceiling_usd?:float,
+ *   estimate_is_policy_only?:bool,
+ *   ceiling_is_local_acceptance_only?:bool,
+ *   provider_presubmit_cap?:bool,
+ *   air_id?:string,
+ *   pricing_version?:string
+ * }
  */
 function rateb_runware_owner_video_pricing_policy(): array
 {
@@ -158,6 +193,10 @@ function rateb_runware_owner_video_pricing_policy(): array
         'code' => '',
         'estimated_usd' => $estimate,
         'ceiling_usd' => $ceiling,
+        // Honest financial controls — never claim a provider hard max charge.
+        'estimate_is_policy_only' => true,
+        'ceiling_is_local_acceptance_only' => true,
+        'provider_presubmit_cap' => false,
         'air_id' => RATEB_RUNWARE_OWNER_VIDEO_AIR,
         'duration_sec' => RATEB_RUNWARE_OWNER_VIDEO_DURATION_SEC,
         'resolution' => RATEB_RUNWARE_OWNER_VIDEO_RESOLUTION,
@@ -670,6 +709,7 @@ function rateb_runware_owner_video_execute(array $actor, array $params = [], ?ca
             ],
         ];
     }
+    rateb_runware_owner_video_fault_checkpoint('after_attempt');
 
     if ($dryRun || (!$useInjected && !$useSealed)) {
         return [
@@ -687,26 +727,9 @@ function rateb_runware_owner_video_execute(array $actor, array $params = [], ?ca
 
     $dispatch = $useInjected ? $transport : 'rateb_runware_owner_video_sealed_transport';
 
-    // Atomic permit consume BEFORE any provider work.
+    // Crash-safe order: durable UUID + prepared submission BEFORE permit consume.
+    // A crash after prepared freezes new permits (Phase 2) and blocks second submit.
     rateb_runware_owner_video_bootstrap_video_helpers();
-    if (!rateb_video_owner_free_proof_consume('runware', 'pending:' . $requestId)) {
-        rateb_runware_ledger_append($userId, [
-            'event' => 'permit_failure',
-            'request_id' => $requestId,
-            'modality' => 'video',
-            'air_id' => RATEB_RUNWARE_OWNER_VIDEO_AIR,
-            'estimated_usd' => $estimate,
-            'status' => 'permit_consume_failed',
-            'provider_code' => 'permit_consume_failed',
-        ]);
-        return [
-            'ok' => false,
-            'code' => 'permit_consume_failed',
-            'request_id' => $requestId,
-        ];
-    }
-
-    // Phase 3: durable UUID + submission intent BEFORE transport (append-only).
     $taskUuid = rateb_runware_ledger_new_task_uuid();
     $createdAt = gmdate('c');
     $prepared = rateb_runware_ledger_record_submission($userId, $requestId, 'prepared', [
@@ -718,7 +741,7 @@ function rateb_runware_owner_video_execute(array $actor, array $params = [], ?ca
         'pricing_version' => RATEB_RUNWARE_OWNER_VIDEO_PRICING_VERSION,
         'created_at' => $createdAt,
         'profile' => 'owner_paid_proof',
-        'provider_code' => 'permit_consumed',
+        'provider_code' => 'uuid_persisted',
     ]);
     if (!$prepared['ok']) {
         return [
@@ -728,6 +751,59 @@ function rateb_runware_owner_video_execute(array $actor, array $params = [], ?ca
             'task_id' => $taskUuid,
         ];
     }
+    rateb_runware_owner_video_fault_checkpoint('after_prepared');
+
+    // Permit consume under platform freeze lock (serialized with issue + scan).
+    // One-shot: consume fails closed if already used; UUID already durable.
+    $consumeGate = rateb_runware_owner_lab_with_freeze_lock(static function () use ($userId, $requestId, $taskUuid, $estimate): array {
+        if (!rateb_video_owner_free_proof_consume('runware', 'pending:' . $requestId)) {
+            return ['ok' => false, 'code' => 'permit_consume_failed'];
+        }
+        $marked = rateb_runware_ledger_record_permit_consume($userId, $requestId, [
+            'task_uuid' => $taskUuid,
+            'estimated_usd' => $estimate,
+            'air_id' => RATEB_RUNWARE_OWNER_VIDEO_AIR,
+            'status' => 'consumed',
+            'provider_code' => 'permit_consumed',
+        ]);
+        if (!$marked['ok']) {
+            return ['ok' => false, 'code' => (string) ($marked['code'] ?? 'permit_consume_ledger_failed')];
+        }
+        return ['ok' => true, 'code' => ''];
+    });
+    if (!$consumeGate['ok']) {
+        return [
+            'ok' => false,
+            'code' => (string) ($consumeGate['code'] ?? 'freeze_lock_failed'),
+            'request_id' => $requestId,
+            'task_id' => $taskUuid,
+            'detail' => [
+                'task_uuid' => $taskUuid,
+                'submission_state' => 'prepared',
+                'unresolved' => true,
+                'resubmit' => false,
+                'permit_consumed' => false,
+            ],
+        ];
+    }
+    /** @var array{ok:bool,code:string} $consumeResult */
+    $consumeResult = $consumeGate['result'];
+    if (empty($consumeResult['ok'])) {
+        return [
+            'ok' => false,
+            'code' => (string) ($consumeResult['code'] ?? 'permit_consume_failed'),
+            'request_id' => $requestId,
+            'task_id' => $taskUuid,
+            'detail' => [
+                'task_uuid' => $taskUuid,
+                'submission_state' => 'prepared',
+                'unresolved' => true,
+                'resubmit' => false,
+                'permit_consumed' => false,
+            ],
+        ];
+    }
+    rateb_runware_owner_video_fault_checkpoint('after_permit_consume');
 
     $submitting = rateb_runware_ledger_record_submission($userId, $requestId, 'submitting', [
         'task_uuid' => $taskUuid,
@@ -743,8 +819,10 @@ function rateb_runware_owner_video_execute(array $actor, array $params = [], ?ca
             'task_id' => $taskUuid,
         ];
     }
+    rateb_runware_owner_video_fault_checkpoint('after_submitting');
 
     $GLOBALS['RATEB_RUNWARE_OWNER_PAID_PROOF_INFLIGHT'] = true;
+    rateb_runware_owner_video_fault_checkpoint('before_transport');
     try {
         $spec = [
             'air_id' => RATEB_RUNWARE_OWNER_VIDEO_AIR,

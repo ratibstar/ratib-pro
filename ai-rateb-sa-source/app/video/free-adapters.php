@@ -605,7 +605,11 @@ final class ReplicateVideoProvider implements RatebVideoProvider
 /** Minimum usable Runware balance (USD) before a paid owner-proof dispatch. */
 const RATEB_RUNWARE_PAID_MIN_BALANCE_USD = 5.0;
 
-/** Hard acceptance ceiling (USD) for one controlled paid owner-proof render. */
+/**
+ * Local post-response acceptance ceiling (USD) for one controlled paid owner-proof render.
+ * This is a RATEB acceptance check after the provider reports cost — NOT a provider-enforced
+ * pre-submit guarantee or hard maximum charge.
+ */
 const RATEB_RUNWARE_PAID_MAX_COST_USD = 0.50;
 
 /**
@@ -627,6 +631,9 @@ function rateb_video_runware_balance_meets_floor(float $balance): bool
 }
 
 /**
+ * Local post-response acceptance check against RATEB_RUNWARE_PAID_MAX_COST_USD.
+ * Not a provider-enforced pre-submit cap or guaranteed maximum charge.
+ *
  * @return array{ok:bool,code:string,cost?:float}
  */
 function rateb_video_runware_evaluate_reported_cost(mixed $cost): array
@@ -715,59 +722,43 @@ final class RunwareVideoProvider implements RatebVideoProvider
         return ['ok' => true, 'http' => $code, 'balance' => (float) $row['balance']];
     }
 
+    /**
+     * Customer / free-chain entry. Must NEVER call Runware videoInference.
+     * Owner paid-proof uses generateFromImageWithDurableUuid via the sealed owner adapter only.
+     */
     public function generateFromImage(string $imageDataUri, string $prompt, int $seconds, string $ratio): array
     {
-        $paidDispatch = rateb_video_runware_paid_dispatch_allowed();
-        $paidApproved = function_exists('rateb_video_paid_backup_approved')
-            && rateb_video_paid_backup_approved('runware');
-        // Paid flag without owner inflight must never POST a billable job (blocks free-chain).
-        if ($paidApproved && !$paidDispatch) {
-            throw new RuntimeException('rejected_credit');
-        }
-        if ($paidDispatch) {
-            $probe = $this->probeAccount();
-            if (empty($probe['ok'])) {
-                throw new RuntimeException((string) ($probe['error'] ?? 'provider'));
-            }
-            if (!rateb_video_runware_balance_meets_floor((float) ($probe['balance'] ?? 0))) {
-                throw new RuntimeException('insufficient_balance');
-            }
-        }
-
-        $seconds = max(5, min(10, $seconds > 0 ? $seconds : 5));
-        return $this->videoInferenceSubmit($imageDataUri, $prompt, $seconds, $this->uuid(), $paidDispatch);
+        // Hard stop: free/customer RatebVideoProvider path cannot submit Runware video.
+        throw new RuntimeException('owner_paid_proof_only');
     }
 
     /**
      * Owner lab async submit: durable client taskUUID (immutable for the attempt).
      * Uses the same videoInference + getResponse async path already documented in this adapter.
+     * Requires owner paid-proof inflight (RATEB_RUNWARE_OWNER_PAID_PROOF_INFLIGHT) + paid approval.
      * Does not invent deliveryMethod parameters beyond project-known fields.
      *
      * @return array{task_id:string,cost?:float,duplicate_uuid?:bool}
      */
     public function generateFromImageWithDurableUuid(string $imageDataUri, string $prompt, int $seconds, string $taskUUID): array
     {
-        $paidDispatch = rateb_video_runware_paid_dispatch_allowed();
-        $paidApproved = function_exists('rateb_video_paid_backup_approved')
-            && rateb_video_paid_backup_approved('runware');
-        if ($paidApproved && !$paidDispatch) {
-            throw new RuntimeException('rejected_credit');
+        // Sole authorized Runware videoInference entry: owner paid-proof inflight only.
+        if (!rateb_video_runware_paid_dispatch_allowed()) {
+            throw new RuntimeException('owner_paid_proof_only');
         }
-        if ($paidDispatch) {
-            $probe = $this->probeAccount();
-            if (empty($probe['ok'])) {
-                throw new RuntimeException((string) ($probe['error'] ?? 'provider'));
-            }
-            if (!rateb_video_runware_balance_meets_floor((float) ($probe['balance'] ?? 0))) {
-                throw new RuntimeException('insufficient_balance');
-            }
+        $probe = $this->probeAccount();
+        if (empty($probe['ok'])) {
+            throw new RuntimeException((string) ($probe['error'] ?? 'provider'));
+        }
+        if (!rateb_video_runware_balance_meets_floor((float) ($probe['balance'] ?? 0))) {
+            throw new RuntimeException('insufficient_balance');
         }
         $taskUUID = trim($taskUUID);
         if ($taskUUID === '' || preg_match('/^[0-9a-fA-F-]{36}$/', $taskUUID) !== 1) {
             throw new RuntimeException('task_uuid_required');
         }
         $seconds = max(5, min(10, $seconds > 0 ? $seconds : 5));
-        return $this->videoInferenceSubmit($imageDataUri, $prompt, $seconds, $taskUUID, $paidDispatch);
+        return $this->videoInferenceSubmit($imageDataUri, $prompt, $seconds, $taskUUID);
     }
 
     /**
@@ -777,9 +768,12 @@ final class RunwareVideoProvider implements RatebVideoProvider
         string $imageDataUri,
         string $prompt,
         int $seconds,
-        string $taskUUID,
-        bool $paidDispatch
+        string $taskUUID
     ): array {
+        // Defense in depth: never POST videoInference outside owner paid-proof inflight.
+        if (!rateb_video_runware_paid_dispatch_allowed()) {
+            throw new RuntimeException('owner_paid_proof_only');
+        }
         $payload = [[
             'taskType' => 'videoInference',
             'taskUUID' => $taskUUID,
@@ -813,19 +807,11 @@ final class RunwareVideoProvider implements RatebVideoProvider
             throw new RuntimeException('provider');
         }
         $costRaw = $row['cost'] ?? null;
-        if ($paidDispatch) {
-            $costCheck = rateb_video_runware_evaluate_reported_cost($costRaw);
-            if (empty($costCheck['ok'])) {
-                throw new RuntimeException((string) ($costCheck['code'] ?? 'missing_cost'));
-            }
-            $cost = (float) $costCheck['cost'];
-        } else {
-            // Free path: never accept a billable Runware video.
-            if (rateb_video_runware_free_path_rejects_billable($costRaw)) {
-                throw new RuntimeException('rejected_credit');
-            }
-            $cost = is_numeric($costRaw) ? (float) $costRaw : null;
+        $costCheck = rateb_video_runware_evaluate_reported_cost($costRaw);
+        if (empty($costCheck['ok'])) {
+            throw new RuntimeException((string) ($costCheck['code'] ?? 'missing_cost'));
         }
+        $cost = (float) $costCheck['cost'];
         $videoUrl = (string) ($row['videoURL'] ?? $row['videoUrl'] ?? '');
         if ($videoUrl !== '' && str_starts_with($videoUrl, 'https://')) {
             $taskId = 'done:' . rawurlencode($videoUrl);

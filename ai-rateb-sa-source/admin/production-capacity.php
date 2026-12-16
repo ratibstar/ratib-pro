@@ -293,8 +293,8 @@ admin_panel_close();
 
 admin_panel_open(admin_t('Runware owner paid lab proof (one-shot)', 'إثبات Runware المدفوع للمالك (مرة واحدة)'));
 echo '<p class="note">' . admin_h(admin_t(
-    'Owner paid lab only (pixverse:1@7, 10s, 720p). Requires RATEB_RUNWARE_PAID_APPROVED, commercial-use verification, balance ≥ $5, and a one-shot permit. Billable generate requires paid flag AND inflight permit — free-chain cannot spend. Success writes lab audit only (not owner_free_proof_accepted) so customer create_verified is not promoted. Cost must be reported and ≤ $0.50. Never automatic.',
-    'مسار مختبر مدفوع للمالك فقط (pixverse:1@7، ١٠ث، 720p). يتطلب RATEB_RUNWARE_PAID_APPROVED وتوثيق الاستخدام التجاري ورصيداً ≥ $5 وتصريح مرة واحدة. التوليد المدفوع يتطلب العلم والتصريح معاً — السلسلة المجانية لا تصرف. النجاح يسجّل تدقيق المختبر فقط دون ترقية create_verified للعملاء. التكلفة يجب أن تُبلَّغ ولا تتجاوز $0.50. غير تلقائي.'
+    'Owner paid lab only (pixverse:1@7, 10s, 720p). Requires RATEB_RUNWARE_PAID_APPROVED, commercial-use verification, balance ≥ $5, and a one-shot permit. Billable generate requires paid flag AND inflight permit — free-chain cannot spend. RATEB policy estimate ≈ $0.265 (estimate only — not a guaranteed charge). Local post-response acceptance ceiling $0.50 (RATEB check after provider reports cost — not a provider-enforced maximum). No documented provider pre-submit hard cost cap. Success writes lab audit only (not owner_free_proof_accepted). Never automatic.',
+    'مسار مختبر مدفوع للمالك فقط (pixverse:1@7، ١٠ث، 720p). يتطلب RATEB_RUNWARE_PAID_APPROVED وتوثيق الاستخدام التجاري ورصيداً ≥ $5 وتصريح مرة واحدة. التوليد المدفوع يتطلب العلم والتصريح معاً — السلسلة المجانية لا تصرف. تقدير سياسة راتب ≈ $0.265 (تقدير فقط وليس ضماناً). سقف قبول محلي بعد الاستجابة $0.50 (فحص راتب بعد إبلاغ المزود بالتكلفة — وليس حداً مفروضاً من المزود قبل الإرسال). لا يوجد سقف تكلفة صارم موثّق من المزود قبل الإرسال. النجاح يسجّل تدقيق المختبر فقط. غير تلقائي.'
 )) . '</p>';
 if ($runwareProofNotice !== '') {
     $okRw = in_array($runwareProofNotice, ['permit_issued', 'lab_proof_recorded'], true);
@@ -350,7 +350,10 @@ if (admin_actor_is_owner($adminActor)) {
         echo '<input type="hidden" name="runware_request_id" value="' . admin_h((string) $runwareOpenAttempt['request_id']) . '">';
     }
     echo '<label><input type="checkbox" name="confirm_runware_paid_create" value="1"> '
-        . admin_h(admin_t('I confirm this is an owner-only Runware paid lab proof (≤ $0.50, no customer dispatch).', 'أؤكد أن هذا إثبات مختبر Runware مدفوع للمالك فقط (≤ $0.50، بلا إرسال للعملاء).'))
+        . admin_h(admin_t(
+            'I confirm this is an owner-only Runware paid lab proof (policy estimate ≈ $0.265; local acceptance ceiling $0.50 is not a provider guarantee; no customer dispatch).',
+            'أؤكد أن هذا إثبات مختبر Runware مدفوع للمالك فقط (تقدير السياسة ≈ $0.265؛ سقف القبول المحلي $0.50 ليس ضماناً من المزود؛ بلا إرسال للعملاء).'
+        ))
         . '</label>';
     $runDisabled = !empty($runwareOpenAttempt['open']);
     echo '<button type="submit" class="btn primary"' . ($runDisabled ? ' disabled title="' . admin_h((string) ($runwareOpenAttempt['message_ar'] ?? '')) . '"' : '') . '>'
