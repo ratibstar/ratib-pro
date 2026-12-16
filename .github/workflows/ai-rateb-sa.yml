@@ -192,6 +192,12 @@ jobs:
             "app/plans.php"
             "app/schema.php"
             "app/ai/generate.php"
+            "app/ai/runware/registry.php"
+            "app/ai/runware/gateway.php"
+            "app/ai/runware/ledger.php"
+            "app/ai/runware/owner-video-adapter.php"
+            "app/ai/runware/recovery.php"
+            "app/ai/runware/reconcile.php"
             "app/idea.php"
             "app/ai/image.php"
             "app/ai/voice.php"
@@ -312,6 +318,32 @@ jobs:
             fi
             UPLOADED_MARKS="${UPLOADED_MARKS}|${rel}|"
           done
+          RUNWARE_SYNC=0
+          if [ "$DEPLOY_ALL" -eq 1 ]; then
+            RUNWARE_SYNC=1
+          else
+            case "$CHANGED_MARKS" in
+              *"|app/ai/runware/"*|*"|.github/workflows/ai-rateb-sa.yml"*) RUNWARE_SYNC=1 ;;
+            esac
+          fi
+          if [ "$RUNWARE_SYNC" -eq 1 ]; then
+            mkdir -p ai-rateb-sa-source/app/ai/runware
+            for local_file in ai-rateb-sa-source/app/ai/runware/*.php; do
+              [ -f "$local_file" ] || continue
+              rel="${local_file#ai-rateb-sa-source/}"
+              case "$UPLOADED_MARKS" in
+                *"|${rel}|"*) continue ;;
+              esac
+              local_sum="$(sha256sum "$local_file" | awk '{print $1}')"
+              "${SSH[@]}" "$REMOTE" "mkdir -p '${TARGET}/$(dirname "$rel")'"
+              scp -i "$KEY" -P "$PORT" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new \
+                "$local_file" "${REMOTE}:${TARGET}/${rel}"
+              echo "FILE=${rel}"
+              echo "LOCAL_SHA256=${local_sum}"
+              echo "REMOTE_SHA256=skip_delta"
+              UPLOADED_MARKS="${UPLOADED_MARKS}|${rel}|"
+            done
+          fi
           ADMIN_SYNC=0
           if [ "$DEPLOY_ALL" -eq 1 ]; then
             ADMIN_SYNC=1
