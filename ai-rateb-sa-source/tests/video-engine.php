@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 
+putenv('RATEB_RUNWARE_CUSTOMER_CUTOVER=1');
 require_once __DIR__ . '/../app/video/engine.php';
 
 $failures = 0;
@@ -13,47 +14,33 @@ function check(bool $ok, string $name): void
     }
 }
 
-putenv('RUNWAY_API_KEY');
+putenv('RUNWARE_API_KEY');
 putenv('RATEB_VIDEO_PROVIDER');
-putenv('RATEB_PRIVATE_VIDEO_URL');
-putenv('RATEB_PRIVATE_VIDEO_TOKEN');
-$provider = new RunwayVideoProvider();
-check($provider->configured() === false, 'missing key is not configured');
-check($provider->name() === 'runway', 'provider name');
-check(rateb_video_provider() instanceof RunwayVideoProvider, 'unset selection stays on runway');
+$provider = rateb_video_provider();
+check($provider instanceof CustomerRunwareVideoProvider, 'customer provider is CustomerRunwareVideoProvider');
+check($provider->name() === 'runware', 'provider name is runware');
+// Cutover-active customer path reports configured even without a key (fail-closed at generate).
+check($provider->configured() === true, 'cutover-active customer provider reports configured');
 
-putenv('RATEB_VIDEO_PROVIDER=runway');
-putenv('RUNWAY_API_KEY=present-for-selection-only');
+putenv('RUNWARE_API_KEY=present-for-selection-only');
 $selected = rateb_video_provider();
-check($selected instanceof RunwayVideoProvider && $selected->configured() === true && $selected->name() === 'runway', 'runway selection stays runway when its key is set');
-putenv('RUNWAY_API_KEY');
+check($selected instanceof CustomerRunwareVideoProvider && $selected->configured() === true, 'Runware key keeps customer provider configured');
+check($selected->name() === 'runware', 'configured provider stays runware');
 
-putenv('RATEB_VIDEO_PROVIDER=private');
-$private = rateb_video_provider();
-check($private instanceof PrivateVideoProvider && $private->configured() === false, 'private provider without url and token is not configured');
-putenv('RATEB_PRIVATE_VIDEO_URL=https://video.internal');
-check(rateb_video_provider()->configured() === false, 'private url alone is not configured');
-putenv('RATEB_PRIVATE_VIDEO_URL');
-putenv('RATEB_PRIVATE_VIDEO_TOKEN=secret-token-value');
-check(rateb_video_provider()->configured() === false, 'private token alone is not configured');
-$offline = rateb_video_provider();
 $offlineError = '';
 try {
-    $offline->generateFromImage('data:image/png;base64,aa', 'motion', 5, '720:1280');
-} catch (RuntimeException $error) {
+    $selected->generateFromImage('data:image/png;base64,aa', 'motion', 5, '720:1280');
+} catch (Throwable $error) {
     $offlineError = $error->getMessage();
 }
-check($offlineError === 'not_configured', 'missing private configuration does not send a generation request');
-check(!str_contains($offlineError, 'secret-token-value'), 'generation error does not contain the token');
-putenv('RATEB_PRIVATE_VIDEO_URL=https://video.internal');
-$ready = rateb_video_provider();
-check($ready->configured() === true && $ready->name() === 'private', 'private provider is selected when url and token are set');
-check(!str_contains((string) json_encode($ready), 'secret-token-value'), 'selected provider does not expose the token');
-putenv('RATEB_PRIVATE_VIDEO_URL=not-a-url');
-check(rateb_video_provider()->configured() === false, 'invalid private url is not configured');
-putenv('RATEB_VIDEO_PROVIDER');
-putenv('RATEB_PRIVATE_VIDEO_URL');
-putenv('RATEB_PRIVATE_VIDEO_TOKEN');
+check($offlineError !== '', 'unready customer generate fails closed without silent success');
+check(!str_contains($offlineError, 'present-for-selection-only'), 'generation error does not contain the API key');
+putenv('RUNWARE_API_KEY');
+
+check(class_exists('RunwareVideoProvider', false) || class_exists('RunwareVideoProvider'), 'owner RunwareVideoProvider class available');
+check(!class_exists('RunwayVideoProvider', false), 'RunwayVideoProvider removed');
+check(!class_exists('PrivateVideoProvider', false), 'PrivateVideoProvider removed');
+check(!class_exists('ZhipuCogVideoXFlashProvider', false), 'Zhipu provider removed');
 
 $images = [['id' => 4], ['id' => 9]];
 $short = rateb_video_storyboard(['id' => 1], ['creative_direction' => 'Quiet premium reveal'], ['headline'], [['id' => 4]], 5);
@@ -67,12 +54,10 @@ check(array_column($three, 'image_id') === [4, 9, 12, 4, 9, 12], 'attached image
 check(max(array_column($three, 'duration')) <= 2, 'slideshow beats stay short for faster switching');
 check(rateb_video_clips_for_images(5, 3) === [1, 1, 1, 1, 1], 'five seconds uses one-second beats across a repeated gallery');
 putenv('RATEB_VIDEO_FREE_ONLY=1');
-putenv('RATEB_VIDEO_PROVIDER=free_chain');
 check(rateb_video_clips_for_images(5, 3) === [5], 'free-only five seconds stays one coherent 5s job');
 $freeShort = rateb_video_storyboard(['id' => 1], ['creative_direction' => 'Modern RATEB office'], ['headline'], [['id' => 4], ['id' => 9]], 5);
 check(count($freeShort) === 1 && $freeShort[0]['duration'] === 5 && $freeShort[0]['ratio'] === '9:16', 'free-only storyboard is one 9:16 five-second scene');
 putenv('RATEB_VIDEO_FREE_ONLY');
-putenv('RATEB_VIDEO_PROVIDER');
 $full = rateb_video_storyboard(['id' => 1], ['core_message' => 'Message'], ['copy'], $images, 30);
 check(count($full) >= 4 && array_sum(array_column($full, 'duration')) === 30, 'thirty seconds still totals thirty with a looping slideshow');
 check(rateb_video_clips(15) === [10, 5], 'fifteen seconds is a ten-second scene plus five');
@@ -82,7 +67,7 @@ check(rateb_video_duration_code($freePlan, 15) === 'video_paid', 'fifteen second
 $growthPlan = ['code' => 'growth', 'price_sar' => '199.00', 'video_max_seconds' => 15];
 check(rateb_video_duration_code($growthPlan, 15) === '' && rateb_video_duration_code($growthPlan, 30) === 'video_paid', 'a paid plan can use its own maximum');
 $none = rateb_video_storyboard(['id' => 1], [], [], [], 30);
-check($none === [], 'no image produces no storyboard');
+check(count($none) === 1 && ($none[0]['mode'] ?? '') === 't2v', 'no image falls back to direct text-to-video storyboard');
 check(rateb_video_ratio() === '720:1280', 'primary ratio is vertical 9:16');
 check(rateb_video_frame_size('1:1') === [1080, 1080], 'local square campaigns encode at 1080 square for readability');
 check(rateb_video_frame_size('9:16') === [1080, 1920], 'local vertical campaigns encode at 1080p');
@@ -112,10 +97,9 @@ check(str_contains($engineSource, 'rateb_video_compose($pdo, $job, $campaign, $s
 check(preg_match('/count\(\$scenes\)\s*===\s*1\s*\?\s*\(rateb_video_single_clip/', $engineSource) !== 1, 'single-scene jobs do not skip audio muxing via the silent clip shortcut');
 check(str_contains(file_get_contents(__DIR__ . '/../app/vision.php'), 'return null;'), 'vision stays disabled without a provider');
 
-$status = (new ReflectionMethod(RunwayVideoProvider::class, 'getTaskStatus'));
-check($status->getNumberOfParameters() === 1, 'status operation exists');
-foreach (['generateFromImage', 'generateFromText', 'generateFromVideo', 'downloadResult'] as $method) {
-    check(method_exists(RunwayVideoProvider::class, $method), $method);
+foreach (['generateFromImage', 'generateFromText', 'generateFromVideo', 'getTaskStatus', 'downloadResult'] as $method) {
+    check(method_exists(CustomerRunwareVideoProvider::class, $method), 'customer ' . $method);
+    check(method_exists(RunwareVideoProvider::class, $method), 'owner ' . $method);
 }
 
 echo $failures === 0 ? "RESULT=PASS\n" : "RESULT=FAIL\n";

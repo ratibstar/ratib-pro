@@ -19,7 +19,7 @@ check(rateb_image_job_active($now - 45, $now), 'image job stays active inside th
 check(rateb_image_job_active($now - rateb_image_job_ttl(), $now), 'image job stays active through the server lifetime');
 check(!rateb_image_job_active($now - rateb_image_job_ttl() - 1, $now), 'image job expires after the server lifetime');
 check(!rateb_image_job_active(0, $now), 'image job without a start time is not active');
-check(rateb_image_job_ttl() === 1200, 'image job lifetime allows a bounded multi-minute Horde wait');
+check(rateb_image_job_ttl() === 1200, 'image job lifetime allows a bounded multi-minute wait');
 
 check(rateb_video_stage_complete(true, false), 'approved generated video completes the stage');
 check(!rateb_video_stage_complete(false, true), 'uploaded video alone does not complete the stage');
@@ -220,7 +220,8 @@ check(rateb_image_reservation_max_age() > rateb_image_job_ttl(), 'the stale-rese
 
 check(rateb_campaign_requirements_met(true, true, true, true, true, true), 'a campaign with every stage done meets the ready rule');
 check(rateb_campaign_requirements_met(true, true, true, false, true, true), 'ready allows optional images stage to be empty');
-foreach (['idea', 'strategy', 'copy', 'audio', 'video'] as $stage) {
+// Direct Campaign-to-Video: only idea + final video are required; strategy/copy/audio are auto-produced.
+foreach (['idea', 'video'] as $stage) {
     $flags = ['idea' => true, 'strategy' => true, 'copy' => true, 'image' => true, 'audio' => true, 'video' => true];
     $flags[$stage] = false;
     check(
@@ -228,6 +229,7 @@ foreach (['idea', 'strategy', 'copy', 'audio', 'video'] as $stage) {
         'a campaign missing the ' . $stage . ' stage does not meet the ready rule'
     );
 }
+check(rateb_campaign_requirements_met(true, false, false, false, false, true), 'ready allows missing strategy/copy/image/audio under direct campaign');
 $edited = rateb_edited_output_state('عرض اليوم', 'عرض الغد', 'approved');
 check($edited === ['status' => 'draft', 'invalidate_ready' => true], 'editing approved copy returns it to draft and invalidates readiness');
 $unchanged = rateb_edited_output_state('{"ar":"عرض","en":"Offer"}', json_encode(['ar' => 'عرض', 'en' => 'Offer'], JSON_UNESCAPED_UNICODE), 'approved');

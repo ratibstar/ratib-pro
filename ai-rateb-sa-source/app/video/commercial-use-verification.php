@@ -8,7 +8,7 @@ const RATEB_VIDEO_COMMERCIAL_USE_SCHEMA = 'rateb.video_commercial_use.v1';
 /** @return list<string> */
 function rateb_video_commercial_use_allowed_providers(): array
 {
-    return ['zhipu', 'agnes', 'magic_hour', 'fal', 'runware', 'replicate'];
+    return ['runware'];
 }
 
 function rateb_video_commercial_use_path(): string

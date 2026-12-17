@@ -4,8 +4,7 @@ declare(strict_types=1);
 /**
  * Production capacity gateway for RATEB AI video generation.
  *
- * Health probes that report "accepting" are NOT proof of create capacity
- * (Agnes has returned HTTP 429 on create while probeHealth said accepting).
+ * Health probes that report "accepting" are NOT proof of create capacity.
  * Create readiness is tracked from real create outcomes + verified funding.
  *
  * Company provider balances stay separate from customer wallet points.
@@ -112,7 +111,6 @@ function rateb_video_production_create_blocked(string $provider): bool
     $state = rateb_video_production_capacity_load();
     $row = is_array($state['providers'][$provider] ?? null) ? $state['providers'][$provider] : [];
     // Temporary create failures (429/503) block only while create_blocked_until is in the future.
-    // A permanent hold until the next success deadlocks free-only sole providers (Agnes).
     // Health "accepting" still never clears an active until timestamp.
     $until = (string) ($row['create_blocked_until'] ?? '');
     if ($until !== '') {
@@ -287,9 +285,6 @@ function rateb_video_production_funded_usd_estimate(): float
  */
 function rateb_production_capacity_dashboard(): array
 {
-    if (!function_exists('rateb_image_cf_configured')) {
-        require_once dirname(__DIR__) . '/ai/image-providers.php';
-    }
     if (!function_exists('rateb_easyvoice_configured')) {
         require_once dirname(__DIR__) . '/ai/voice-env.php';
         require_once dirname(__DIR__) . '/ai/easyvoice.php';
@@ -297,8 +292,8 @@ function rateb_production_capacity_dashboard(): array
         require_once dirname(__DIR__) . '/ai/sawtak.php';
     }
     $video = rateb_video_production_preflight(true);
-    $costVideoPerSec = 0.025; // fal MiniMax H3 Turbo list price (approx)
-    $costImagePaid = 0.04; // OpenAI Images rough floor
+    $costVideoPerSec = 0.0265; // Runware PixVerse 720p no-audio list rate
+    $costImagePaid = 0.05; // Runware image ceiling
     $costVoiceMin = 0.0; // EasyVoice free path
     $targetCampaigns = 100;
     $secPerCampaign = 5;
@@ -321,33 +316,11 @@ function rateb_production_capacity_dashboard(): array
 
     $image = [
         [
-            'provider' => 'cloudflare',
-            'model' => 'flux-1-schnell',
-            'role' => 'free_primary',
-            'configured' => rateb_image_cf_configured(),
-            'cost_per_image_usd' => 0.0,
-        ],
-        [
-            'provider' => 'pollinations',
-            'model' => 'default',
-            'role' => 'free_backup',
-            'configured' => true,
-            'cost_per_image_usd' => 0.0,
-        ],
-        [
-            'provider' => 'horde',
-            'model' => 'community',
-            'role' => 'free_async',
-            'configured' => rateb_image_horde_configured(),
-            'cost_per_image_usd' => 0.0,
-        ],
-        [
-            'provider' => 'openai',
-            'model' => 'images',
-            'role' => 'paid_backup',
-            'configured' => rateb_image_openai_configured(),
+            'provider' => 'runware',
+            'model' => 'bfl:flux@3-image-klein',
+            'role' => 'primary',
+            'configured' => trim((string) getenv('RUNWARE_API_KEY')) !== '',
             'cost_per_image_usd' => $costImagePaid,
-            'paid_approved' => in_array(strtolower(trim((string) getenv('RATEB_IMAGE_PAID_BACKUP_APPROVED'))), ['1', 'on', 'true', 'yes'], true),
         ],
     ];
 
@@ -388,7 +361,7 @@ function rateb_production_capacity_dashboard(): array
             'funded_usd_estimate' => $funded,
             'additional_funding_required_usd' => $additional,
             'auto_topup' => false,
-            'note' => 'Approval required before any provider purchase. fal min top-up ~$1; Runware often $20 minimum.',
+            'note' => 'Approval required before any provider purchase. Runware often $20 minimum.',
         ],
         'policy' => $video['snapshot']['policy'] ?? [],
         'alerts' => $alerts,

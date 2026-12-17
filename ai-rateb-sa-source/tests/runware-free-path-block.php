@@ -126,7 +126,7 @@ try {
 check($blockedInfl && $codeInfl === 'owner_paid_proof_only', 'durable UUID blocked when paid approval off even with inflight');
 unset($GLOBALS['RATEB_RUNWARE_OWNER_PAID_PROOF_INFLIGHT']);
 
-$src = (string) file_get_contents(__DIR__ . '/../app/video/free-adapters.php');
+$src = (string) file_get_contents(__DIR__ . '/../app/video/runware-video-adapter.php');
 $runwareClass = strpos($src, 'final class RunwareVideoProvider');
 $genPos = strpos($src, 'function generateFromImage(string $imageDataUri', $runwareClass !== false ? $runwareClass : 0);
 check($runwareClass !== false && $genPos !== false, 'Runware generateFromImage located');
@@ -135,8 +135,9 @@ check(str_contains($slice, 'owner_paid_proof_only'), 'generateFromImage throws o
 check(!str_contains($slice, 'videoInferenceSubmit'), 'generateFromImage does not call videoInferenceSubmit');
 check(str_contains($src, 'never POST videoInference outside owner paid-proof inflight'), 'videoInferenceSubmit has paid-dispatch gate');
 
-check(str_contains($src, 'class Zhipu') || str_contains($src, 'ZhipuVideoProvider'), 'Zhipu provider still in free-adapters');
-check(rateb_video_owner_free_proof_allowed_providers() === ['zhipu'], 'Zhipu remains sole free-proof provider');
+$shim = (string) file_get_contents(__DIR__ . '/../app/video/free-adapters.php');
+check(!str_contains($shim, 'class Zhipu') && !str_contains($shim, 'ZhipuVideoProvider'), 'Zhipu provider removed from free-adapters shim');
+check(rateb_video_owner_free_proof_allowed_providers() === [], 'legacy free-proof providers removed');
 check(getenv('RATEB_RUNWARE_OWNER_LIVE_DISPATCH') === false || getenv('RATEB_RUNWARE_OWNER_LIVE_DISPATCH') === '', 'live dispatch unset');
 
 echo $passed . ' passed, ' . $failures . ' failed' . PHP_EOL;

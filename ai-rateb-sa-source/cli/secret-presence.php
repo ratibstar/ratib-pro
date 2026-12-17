@@ -30,29 +30,24 @@ if (is_file($secretFile)) {
     echo 'secrets_bytes=' . strlen($raw) . PHP_EOL;
     echo 'secrets_starts_with_php=' . (str_starts_with(ltrim($raw), '<?php') ? 'yes' : 'no') . PHP_EOL;
     foreach ([
-        'DEEPSEEK_API_KEY', 'RATEB_AI_API_KEY', 'HORDE_API_KEY', 'SAWTAK_API_KEY', 'EASYVOICE_API_KEY',
-        'MOYASAR_SECRET_KEY', 'MOYASAR_WEBHOOK_SECRET', 'RUNWAY_API_KEY',
-        'ZHIPU_API_KEY', 'BIGMODEL_API_KEY', 'RATEB_ZHIPU_FREE_ENTITLEMENT',
-        'deepseek_api_key', 'api_key', 'horde_api_key', 'sawtak_api_key', 'easyvoice_api_key',
-        'moyasar_secret_key', 'moyasar_webhook_secret', 'runway_api_key',
-        'zhipu_api_key', 'zhipu_free_entitlement',
+        'RUNWARE_API_KEY', 'SAWTAK_API_KEY', 'EASYVOICE_API_KEY',
+        'MOYASAR_SECRET_KEY', 'MOYASAR_WEBHOOK_SECRET',
+        'runware_api_key', 'sawtak_api_key', 'easyvoice_api_key',
+        'moyasar_secret_key', 'moyasar_webhook_secret',
     ] as $needle) {
         echo 'secrets_mentions.' . $needle . '=' . (str_contains($raw, $needle) ? 'yes' : 'no') . PHP_EOL;
     }
-    // Detect putenv/$_ENV style without printing values.
     echo 'secrets_has_putenv=' . (str_contains($raw, 'putenv') ? 'yes' : 'no') . PHP_EOL;
     echo 'secrets_has_return=' . (preg_match('/\breturn\b/', $raw) === 1 ? 'yes' : 'no') . PHP_EOL;
 }
 
 $ai = require dirname(__DIR__) . '/config/ai.php';
-$show('resolved.text_api_key', $ai['api_key'] ?? '');
-$show('resolved.horde', $ai['horde_api_key'] ?? '');
+$show('resolved.runware', $ai['runware_api_key'] ?? '');
 $show('resolved.sawtak', $ai['sawtak_api_key'] ?? '');
 $show('resolved.easyvoice', $ai['easyvoice_api_key'] ?? '');
 $show('resolved.moyasar_secret', $ai['moyasar_secret_key'] ?? '');
 $show('resolved.moyasar_webhook', $ai['moyasar_webhook_secret'] ?? '');
 echo 'resolved.text_provider=' . (string) ($ai['provider'] ?? '') . PHP_EOL;
-echo 'resolved.text_base=' . (string) ($ai['base_url'] ?? '') . PHP_EOL;
 
 require dirname(__DIR__) . '/config/bootstrap.php';
 require_once dirname(__DIR__) . '/admin/lib.php';

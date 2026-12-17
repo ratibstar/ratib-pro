@@ -1,30 +1,6 @@
 <?php
 declare(strict_types=1);
 
-/** @return array{ok:bool,label:string,detail:string} */
-function rateb_health_probe_wan(string $url, string $token): array
-{
-    $url = rtrim(trim($url), '/');
-    if ($url === '' || $token === '') {
-        return ['ok' => false, 'label' => 'not_configured', 'detail' => 'missing url/token'];
-    }
-    $target = $url . (str_contains($url, '/health') ? '' : '/health');
-    $ch = curl_init($target);
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT => 4,
-        CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $token],
-        CURLOPT_PROTOCOLS => CURLPROTO_HTTPS | CURLPROTO_HTTP,
-    ]);
-    $body = curl_exec($ch);
-    $http = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
-    if ($http >= 200 && $http < 400) {
-        return ['ok' => true, 'label' => 'reachable', 'detail' => 'HTTP ' . $http];
-    }
-    return ['ok' => false, 'label' => 'unreachable', 'detail' => 'HTTP ' . $http . ($body !== false && $body !== '' ? '' : ' (no body)')];
-}
-
 /** @return list<array{operation:string,last_at:?string,count_24h:int}> */
 function rateb_health_usage_24h(PDO $pdo): array
 {

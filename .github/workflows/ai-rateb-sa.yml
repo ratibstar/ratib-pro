@@ -180,8 +180,9 @@ jobs:
             if [ "$DEPLOY_ALL" -eq 1 ]; then
               return 0
             fi
+            # Only real commerce/payment paths — never fire on unrelated cli/ or comment-only plans.php edits.
             case "$CHANGED_MARKS" in
-              *"|cli/"*|*"|migrations/payment"*|*"|migrations/platform"*|*"|app/payment/"*|*"|app/plans.php"*|*"|admin/index.php"*) return 0 ;;
+              *"|migrations/payment"*|*"|migrations/platform"*|*"|app/payment/"*|*"|admin/index.php"*|*"|cli/apply-commerce-schema.php"*|*"|cli/reconcile-pending-payments.php"*|*"|cli/enforce-subscription-expiry.php"*|*"|cli/notify-subscription-reminders.php"*|*"|cli/run-commerce-now.php"*) return 0 ;;
             esac
             return 1
           }
@@ -196,12 +197,18 @@ jobs:
             "app/plans.php"
             "app/schema.php"
             "app/ai/generate.php"
+            "app/ai/image-providers.php"
+            "app/ai/variation.php"
+            "app/vision.php"
             "app/ai/runware/registry.php"
             "app/ai/runware/gateway.php"
             "app/ai/runware/ledger.php"
             "app/ai/runware/owner-video-adapter.php"
             "app/ai/runware/recovery.php"
             "app/ai/runware/reconcile.php"
+            "app/ai/runware/customer.php"
+            "app/ai/runware/cutover.php"
+            "app/ai/runware/transport.php"
             "app/idea.php"
             "app/ai/image.php"
             "app/ai/voice.php"
@@ -214,6 +221,8 @@ jobs:
             "app/ai/video-status.php"
             "app/video/engine.php"
             "app/video/provider.php"
+            "app/video/runware-video-adapter.php"
+            "app/video/customer-runware-provider.php"
             "app/video/free-adapters.php"
             "app/video/free-quota.php"
             "app/video/registry.php"
@@ -223,6 +232,7 @@ jobs:
             "app/video/owner-free-proof.php"
             "app/video/commercial-use-verification.php"
             "app/video/campaign-capacity-gate.php"
+            "app/video/campaign-capacity-snapshot.php"
             "app/video/direct-campaign.php"
             "app/campaign/voice-pref.php"
             "cli/render-videos.php"
@@ -431,56 +441,42 @@ jobs:
             else
             echo "GITHUB_SECRET=not_set"
             fi
-            python3 - << 'PY'
-          import os
-          from pathlib import Path
-          def php(value: str) -> str:
-              return value.replace("\\", "\\\\").replace("'", "\\'")
-          keys = {
-              "deepseek_api_key": os.environ.get("DEEPSEEK_API_KEY", ""),
-              "sawtak_api_key": os.environ.get("SAWTAK_API_KEY", ""),
-              "horde_api_key": os.environ.get("HORDE_API_KEY", ""),
-              "runway_api_key": os.environ.get("RUNWAY_API_KEY", ""),
-              "moyasar_secret_key": os.environ.get("MOYASAR_SECRET_KEY", ""),
-              "moyasar_webhook_secret": os.environ.get("MOYASAR_WEBHOOK_SECRET", ""),
-              "mail_enabled": os.environ.get("RATEB_MAIL_ENABLED", "1"),
-              "mail_from": os.environ.get("RATEB_MAIL_FROM", "noreply@rateb.sa"),
-              "mail_from_name": os.environ.get("RATEB_MAIL_FROM_NAME", "RATEB AI"),
-          }
-          present = {name: value for name, value in keys.items() if value != ""}
-          print("AI_LOCAL_KEYS=" + ",".join(present.keys()))
-          body = "<?php\ndeclare(strict_types=1);\nreturn [\n"
-          for name, value in present.items():
-              body += f"    '{name}' => '{php(value)}',\n"
-          body += "];\n"
-          Path(os.environ["RUNNER_TEMP"], "ai-local.php").write_text(body, encoding="utf-8")
-          PY
-            scp -i "$KEY" -P "$PORT" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new \
-              "${RUNNER_TEMP}/ai-local.php" "${REMOTE}:${TARGET}/config/ai.local.php"
-            echo "AI_LOCAL=written"
-            if [ -z "${RATEB_AI_DB_PASSWORD:-}" ]; then
-              DB_PASS_FROM_SERVER="$("${SSH[@]}" "$REMOTE" 'if [ -f /home/admin/.secrets/rateb_ai_db_password ]; then tr -d "\r\n" < /home/admin/.secrets/rateb_ai_db_password; fi' 2>/dev/null || true)"
-              if [ -n "${DB_PASS_FROM_SERVER:-}" ]; then
-                export RATEB_AI_DB_PASSWORD="${DB_PASS_FROM_SERVER}"
-                echo "DATABASE_LOCAL=from_server_secret_file"
-              fi
+            # Never overwrite production secret locals (server-owned). Presence-only sync for OAuth files above.
+            if "${SSH[@]}" "$REMOTE" "test -f '${TARGET}/config/ai.local.php'"; then
+              echo "AI_LOCAL=preserved_existing"
+            else
+              echo "::warning::config/ai.local.php missing on server — not fabricating legacy provider keys"
+              echo "AI_LOCAL=missing_not_written"
             fi
-            if [ -n "${RATEB_AI_DB_PASSWORD:-}" ]; then
-              python3 - << 'PY'
+            if "${SSH[@]}" "$REMOTE" "test -f '${TARGET}/config/database.local.php'"; then
+              echo "DATABASE_LOCAL=preserved_existing"
+            else
+              if [ -z "${RATEB_AI_DB_PASSWORD:-}" ]; then
+                DB_PASS_FROM_SERVER="$("${SSH[@]}" "$REMOTE" 'if [ -f /home/admin/.secrets/rateb_ai_db_password ]; then tr -d "\r\n" < /home/admin/.secrets/rateb_ai_db_password; fi' 2>/dev/null || true)"
+                if [ -n "${DB_PASS_FROM_SERVER:-}" ]; then
+                  export RATEB_AI_DB_PASSWORD="${DB_PASS_FROM_SERVER}"
+                  echo "DATABASE_LOCAL=from_server_secret_file"
+                fi
+              fi
+              if [ -n "${RATEB_AI_DB_PASSWORD:-}" ]; then
+                python3 - << 'PY'
           import os
           from pathlib import Path
           pwd = os.environ.get("RATEB_AI_DB_PASSWORD", "").replace("\\", "\\\\").replace("'", "\\'")
           body = "<?php\ndeclare(strict_types=1);\nreturn [\n    'password' => '" + pwd + "',\n];\n"
           Path(os.environ["RUNNER_TEMP"], "database.local.php").write_text(body, encoding="utf-8")
           PY
-              scp -i "$KEY" -P "$PORT" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new \
-                "${RUNNER_TEMP}/database.local.php" "${REMOTE}:${TARGET}/config/database.local.php"
-              echo "DATABASE_LOCAL=written"
-            else
-              echo "::warning::RATEB_AI_DB_PASSWORD not set — CLI cron may fail until database.local.php exists on server"
+                scp -i "$KEY" -P "$PORT" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new \
+                  "${RUNNER_TEMP}/database.local.php" "${REMOTE}:${TARGET}/config/database.local.php"
+                echo "DATABASE_LOCAL=written_missing_only"
+              else
+                echo "::warning::RATEB_AI_DB_PASSWORD not set — CLI cron may fail until database.local.php exists on server"
+              fi
             fi
+            # database.php is non-secret structure; safe to sync when config/ changes.
             scp -i "$KEY" -P "$PORT" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new \
               "ai-rateb-sa-source/config/database.php" "${REMOTE}:${TARGET}/config/database.php"
+            echo "DATABASE_PHP=synced"
           else
             echo "SECRETS_SYNC=skip_delta"
           fi
@@ -552,7 +548,6 @@ jobs:
           crontab "${TMP}"
           rm -f "${TMP}"
           echo "VIDEO_CRON=installed"
-          cd "${TARGET}" && ${PHP_BIN} cli/render-videos.php || true
           CRON
           )" || true
           echo "$VIDEO_CRON"

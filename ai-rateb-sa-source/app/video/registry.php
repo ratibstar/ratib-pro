@@ -49,12 +49,7 @@ function rateb_video_registry_save(array $registry): void
 function rateb_video_registry_cooldown_seconds(string $provider, int $streak = 1): int
 {
     $base = match (strtolower($provider)) {
-        'zhipu' => 300,
-        'agnes' => 900,
-        'magic_hour' => 300,
-        'replicate' => 600,
         'runware' => 600,
-        'runway' => 300,
         default => 600,
     };
     return min(7200, $base * (2 ** max(0, min($streak, 4) - 1)));
@@ -156,11 +151,11 @@ function rateb_video_registry_eligible_routes(): array
                         : (empty($status['eligible']) ? 'not_eligible' : 'ok'))),
         ];
     }
-    // Paid Runway only with explicit platform approval — never auto from balance.
+    // Paid Runware only with explicit platform approval — never auto from balance.
     if (rateb_video_registry_paid_approved() && !rateb_video_free_only_mode()) {
-        $cooling = rateb_video_registry_in_cooldown('runway');
+        $cooling = rateb_video_registry_in_cooldown('runware');
         $routes[] = [
-            'provider' => 'runway',
+            'provider' => 'runware',
             'mode' => 'paid',
             'free' => false,
             'eligible' => !$cooling,

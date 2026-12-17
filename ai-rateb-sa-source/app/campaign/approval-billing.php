@@ -245,6 +245,7 @@ function rateb_provider_unit_cost_usd(string $stage, string $provider, ?int $sec
     if ($stageKey === 'image') {
         return match ($providerKey) {
             'openai' => round(0.0400 * $units, 4),
+            // Historical expense labels (no live Gemini provider remains).
             'gemini', 'gemini_nano', 'nanobanana21' => round(0.0390 * $units, 4),
             default => 0.0000,
         };

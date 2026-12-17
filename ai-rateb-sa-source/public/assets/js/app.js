@@ -230,8 +230,8 @@
       image_providers_unavailable: 'All image providers are unavailable right now. Credits were returned — try later, or upload an image from your device.',
       image_timeout: 'Image generation timed out. No new image was saved.',
       image_failed: 'The image could not be generated.',
-      video_provider_required: 'AI video generation requires a video provider. No free video API is available, and the current Groq credential has no video model.',
-      no_free_video_provider: 'No free online video provider is available (or free quotas are exhausted).',
+      video_provider_required: 'AI video generation requires Runware. Configure and verify Runware before generating video.',
+      no_free_video_provider: 'Runware video capacity is not available right now.',
       http_429: 'The provider is busy or rate-limited. Try again later.',
       upload_image: 'Upload image',
       upload_video: 'Upload video',
@@ -678,8 +678,8 @@
       image_providers_unavailable: 'تعذر الوصول إلى جميع مزودي الصور حالياً. أُعيدت النقاط — حاول لاحقاً أو ارفع صورة من جهازك.',
       image_timeout: 'انتهت مهلة توليد الصورة. لم تُحفظ صورة جديدة.',
       image_failed: 'تعذر توليد الصورة.',
-      video_provider_required: 'توليد الفيديو بالذكاء الاصطناعي يحتاج مزود فيديو. لا توجد واجهة فيديو مجانية، وبيانات Groq الحالية لا تتضمن نموذج فيديو.',
-      no_free_video_provider: 'لا يوجد مزوّد فيديو أونلاين مجاني متاح حاليًا (أو انتهت الحصص المجانية).',
+      video_provider_required: 'توليد الفيديو بالذكاء الاصطناعي يعتمد على Runware. اضبط Runware وتحقق منه قبل التوليد.',
+      no_free_video_provider: 'سعة فيديو Runware غير متاحة حالياً.',
       http_429: 'المزوّد مشغول أو تجاوز الحد. جرّب لاحقًا.',
       upload_image: 'رفع صورة',
       upload_video: 'رفع فيديو',
@@ -1327,21 +1327,15 @@
         button.disabled = true;
         button.classList.add('is-busy');
       }
-      var providerSelect = imageForm.querySelector('[name="image_provider"]');
-      var imageProvider = ((providerSelect && providerSelect.value) || 'auto').toLowerCase();
-      var isNanoBanana = imageProvider === 'nanobanana21' || imageProvider === 'gemini_nano' || imageProvider === 'gemini-nano-banana-2.1';
       if (loader) {
         loader.hidden = false;
-        loader.innerHTML = '<span class="loader" aria-hidden="true"></span>' + (isNanoBanana
-          ? (language === 'ar' ? 'جاري التوليد عبر نانو بانانا 2.1' : 'Generating with Nano Banana 2.1')
-          : (language === 'ar' ? 'جاري تجهيز الصورة' : 'Preparing the image'));
+        loader.innerHTML = '<span class="loader" aria-hidden="true"></span>' + (language === 'ar' ? 'جاري تجهيز الصورة' : 'Preparing the image');
       }
       if (status) {
         status.className = 'notice stage-status';
         status.textContent = '';
       }
       var ttl = Number(imageForm.getAttribute('data-job-ttl') || 60);
-      if (isNanoBanana) ttl = Math.max(ttl, 100);
       var deadline = Date.now() + (ttl * 1000);
       var jobId = '';
       try {
@@ -1426,9 +1420,8 @@
     var card = document.createElement('article');
     card.className = 'media-card';
     var badges = '';
-    if (provider === 'nanobanana21' || provider === 'gemini_nano') {
-      badges = '<p class="badge">Nano Banana 2.1</p>';
-      if (model) badges += '<p class="badge">' + String(model).replace(/[<>&"]/g, '') + '</p>';
+    if (provider === 'runware' && model) {
+      badges = '<p class="badge">' + String(model).replace(/[<>&"]/g, '') + '</p>';
     }
     card.innerHTML = '<button type="button" class="image-preview" data-kind="image"><img alt=""></button>'
       + badges
@@ -1504,14 +1497,12 @@
   async function requestImage(form, jobId) {
     var body = new FormData(form);
     if (jobId) body.set('job_id', jobId);
-    var provider = ((form.querySelector('[name="image_provider"]') || {}).value || 'auto').toLowerCase();
-    var isNanoBanana = provider === 'nanobanana21' || provider === 'gemini_nano' || provider === 'gemini-nano-banana-2.1';
-    if (!jobId && !isNanoBanana) {
+    if (!jobId) {
       var poster = await drawAdPoster(form);
       if (poster) body.set('poster', poster, 'ad-poster.png');
     }
     var controller = new AbortController();
-    var timer = setTimeout(function () { controller.abort(); }, isNanoBanana ? 100000 : 30000);
+    var timer = setTimeout(function () { controller.abort(); }, 30000);
     try {
       var response = await fetch('/app/ai/image.php', { method: 'POST', body: body, signal: controller.signal });
       clearTimeout(timer);

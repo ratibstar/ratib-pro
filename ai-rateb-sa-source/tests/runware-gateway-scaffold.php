@@ -116,15 +116,12 @@ assert_eq(rateb_runware_registry_model('video', 'nonexistent_tier'), null, 'unkn
 assert_eq(rateb_runware_registry_resolve('video', 'nonexistent_tier')['code'], 'unknown_model', 'unknown tier → unknown_model');
 
 $textRes = rateb_runware_registry_resolve('text', 'default');
-assert_eq($textRes['ok'], false, 'text pending model not ok');
-assert_true(
-    in_array($textRes['code'], ['invalid_air_id', 'model_unverified'], true),
-    'text pending rejected (' . $textRes['code'] . ')'
-);
+assert_eq($textRes['ok'], true, 'text docs-verified model resolves');
+assert_eq((string) ($textRes['model']['air_id'] ?? ''), 'deepseek:v4.1@flash-1214', 'text AIR deepseek flash-1214');
 
 $imgRes = rateb_runware_registry_resolve('image', 'default');
-assert_eq($imgRes['ok'], false, 'unverified image model rejected');
-assert_eq($imgRes['code'], 'model_unverified', 'image model_unverified');
+assert_eq($imgRes['ok'], true, 'image docs-verified model resolves');
+assert_eq((string) ($imgRes['model']['air_id'] ?? ''), 'bfl:flux@3-image-klein', 'image AIR flux klein');
 
 assert_true(!rateb_runware_registry_air_id_valid(''), 'empty AIR invalid');
 assert_true(!rateb_runware_registry_air_id_valid('pending:foo'), 'pending AIR invalid');
@@ -191,26 +188,28 @@ $r = rateb_runware_gateway_execute('video', ['user_id' => $userA, 'estimated_usd
 assert_eq($r['code'], 'gateway_disabled', 'execute still gateway_disabled with key present');
 
 // ---------------------------------------------------------------------------
-// 7. Flags on + verified model → still no HTTP (dispatch_not_implemented)
+// 7. Flags on + verified model → still no HTTP (customer_dispatch_disarmed)
 // ---------------------------------------------------------------------------
 putenv('RATEB_RUNWARE_GATEWAY_ENABLED=1');
 putenv('RATEB_RUNWARE_VIDEO_ENABLED=1');
+putenv('RATEB_RUNWARE_CUSTOMER_PAID_APPROVED');
+putenv('RATEB_RUNWARE_CUSTOMER_LIVE_DISPATCH');
 assert_true(rateb_runware_gateway_enabled(), 'gateway flag on for test');
 assert_true(rateb_runware_gateway_modality_enabled('video'), 'video flag on for test');
-assert_true(!rateb_runware_gateway_customer_dispatch_allowed('video'), 'customer_dispatch_allowed remains false in scaffold');
+assert_true(!rateb_runware_gateway_customer_dispatch_allowed('video'), 'customer_dispatch_allowed false without paid approval');
 
 $r = rateb_runware_gateway_preflight('video', [
     'user_id' => $userA,
     'estimated_usd' => 0.05,
 ]);
-assert_eq($r['ok'], false, 'preflight still fails in scaffold with flags on');
-assert_eq($r['code'], 'dispatch_not_implemented', 'flags on → dispatch_not_implemented (no HTTP)');
+assert_eq($r['ok'], false, 'preflight still fails with flags on but paid disarmed');
+assert_eq($r['code'], 'customer_dispatch_disarmed', 'flags on → customer_dispatch_disarmed (no HTTP)');
 
 $r = rateb_runware_gateway_execute('video', [
     'user_id' => $userA,
     'estimated_usd' => 0.05,
 ]);
-assert_eq($r['code'], 'dispatch_not_implemented', 'execute never reaches provider');
+assert_eq($r['code'], 'customer_dispatch_disarmed', 'execute never reaches provider without paid approval');
 
 // Over ceiling
 $r = rateb_runware_gateway_preflight('video', [
@@ -219,10 +218,10 @@ $r = rateb_runware_gateway_preflight('video', [
 ]);
 assert_eq($r['code'], 'over_ceiling', 'over_ceiling enforced');
 
-// Unverified image still rejected even with gateway on
+// Image docs-verified but customer paid still disarmed
 putenv('RATEB_RUNWARE_IMAGE_ENABLED=1');
 $r = rateb_runware_gateway_preflight('image', ['user_id' => $userA, 'estimated_usd' => 0.01]);
-assert_eq($r['code'], 'model_unverified', 'unverified image blocked with flags on');
+assert_eq($r['code'], 'customer_dispatch_disarmed', 'image docs-verified still disarmed without paid approval');
 
 // Unknown model with flags on
 $r = rateb_runware_gateway_preflight('video', ['user_id' => $userA, 'tier' => 'nope', 'estimated_usd' => 0.01]);
@@ -241,7 +240,7 @@ putenv('RATEB_RUNWARE_IMAGE_ENABLED');
 putenv('RUNWARE_API_KEY');
 
 // ---------------------------------------------------------------------------
-// 8. Integration points map + customer routes not wired
+// 8. Integration points map + customer cutover wiring (via facade, not raw curl)
 // ---------------------------------------------------------------------------
 $points = rateb_runware_registry_integration_points();
 foreach (['image', 'video', 'text', 'music', 'sfx', 'voice'] as $m) {
@@ -250,31 +249,24 @@ foreach (['image', 'video', 'text', 'music', 'sfx', 'voice'] as $m) {
     assert_true(isset($points[$m]['status']), "status for {$m}");
 }
 assert_eq($points['voice']['status'], 'protected_rateb_voice_never_runware', 'voice protected status');
+assert_true(str_contains((string) $points['text']['status'], 'docs_verified_transport'), 'text transport status');
+assert_true(str_contains((string) $points['image']['status'], 'docs_verified_transport'), 'image transport status');
+assert_true(str_contains((string) $points['video']['status'], 'docs_verified_transport'), 'video transport status');
 
 $gatewayPhp = file_get_contents($root . '/app/ai/runware/gateway.php');
 assert_true(is_string($gatewayPhp) && !str_contains($gatewayPhp, 'curl_'), 'gateway has no curl_');
 assert_true(is_string($gatewayPhp) && !preg_match('/file_get_contents\s*\(\s*[\'"]https?:/', $gatewayPhp), 'gateway has no HTTP file_get_contents');
 
-$customerFiles = [
-    $root . '/app/ai/image.php',
-    $root . '/app/ai/image-providers.php',
-    $root . '/app/ai/generate.php',
-    $root . '/app/ai/video.php',
-    $root . '/app/video/engine.php',
-    $root . '/app/video/queue.php',
+$wiredFacades = [
+    $root . '/app/ai/generate.php' => 'rateb_runware_customer_generate',
+    $root . '/app/ai/image-providers.php' => 'rateb_runware_customer_image_sync',
+    $root . '/app/ai/image.php' => 'rateb_runware_customer_cutover_active',
+    $root . '/app/video/provider.php' => 'CustomerRunwareVideoProvider',
 ];
-foreach ($customerFiles as $cf) {
-    if (!is_file($cf)) {
-        echo "SKIP  missing customer file " . basename($cf) . "\n";
-        continue;
-    }
+foreach ($wiredFacades as $cf => $needle) {
+    assert_true(is_file($cf), 'wired file exists: ' . basename($cf));
     $src = (string) file_get_contents($cf);
-    assert_true(
-        !str_contains($src, 'rateb_runware_gateway_execute')
-        && !str_contains($src, 'rateb_runware_gateway_preflight')
-        && !str_contains($src, '/runware/gateway.php'),
-        'customer route not wired: ' . str_replace($root . DIRECTORY_SEPARATOR, '', $cf)
-    );
+    assert_true(str_contains($src, $needle), 'cutover wire present: ' . basename($cf) . " → {$needle}");
 }
 
 $voiceFiles = [

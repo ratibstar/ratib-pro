@@ -2820,7 +2820,7 @@ function rateb_image_caption_has_creative_outputs(string $caption): bool
         && preg_match('/\b(board|collage|brochures?|flyers?|leaflets?|poster|marketing|storyboard|mockup|desk|table)\b/u', $caption) === 1;
 }
 
-/** Free Horde captions often say "folders/cards on a wooden table" for poster flat-lays. */
+/** Captions sometimes say "folders/cards on a wooden table" for poster flat-lays. */
 function rateb_image_caption_has_printed_desk_materials(string $caption): bool
 {
     $caption = mb_strtolower(trim($caption));
@@ -3090,8 +3090,8 @@ function rateb_image_prompt_clip_list(string $text, int $limit): string
 }
 
 /**
- * Short positive-only prompt for sync providers (Cloudflare / Pollinations).
- * Long ### negative lists are ignored there and cause subject drift.
+ * Short positive-only prompt for sync image generation.
+ * Long ### negative lists are ignored by many models and cause subject drift.
  */
 function rateb_image_sync_prompt(array $plan, array $facts, int $variant = 0): string
 {
@@ -3301,7 +3301,7 @@ function rateb_image_model_preferences(string $category): array
 }
 
 /**
- * Pick up to three online preferred models so Horde can fall back if one worker pool empties.
+ * Pick up to three preferred models ordered by availability.
  *
  * @param array<string,int> $counts
  * @return list<string>
@@ -3432,7 +3432,7 @@ function rateb_image_prompt_log(array $entry): void
 
 function rateb_image_job_ttl(): int
 {
-    // Free Flux Horde queues often need 10–20 minutes; keep FE/backend TTL aligned.
+    // Keep FE/backend image-job TTL aligned (bounded multi-minute wait).
     return 1200;
 }
 

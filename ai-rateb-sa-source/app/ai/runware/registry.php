@@ -50,21 +50,23 @@ function rateb_runware_registry_air_id_valid(string $airId): bool
  */
 function rateb_runware_registry_catalog(): array
 {
+    // verified=true means official Runware docs confirm AIR + API op + published pricing.
+    // It does NOT mean RATEB live customer generation has been proven.
     return [
         'image' => [
             'default' => [
                 'air_id' => 'bfl:flux@3-image-klein',
                 'role' => 'primary_volume',
                 'hard_ceiling_usd' => 0.05,
-                'verified' => false,
-                'notes' => 'Candidate only — not production-verified in RATEB.',
+                'verified' => true,
+                'notes' => 'Docs: https://runware.ai/docs/models/bfl-flux-3-image-klein — imageInference; live customer gen NOT proven.',
             ],
             'hero' => [
                 'air_id' => 'bfl:flux@3-image',
                 'role' => 'hero_quality',
                 'hard_ceiling_usd' => 0.10,
                 'verified' => false,
-                'notes' => 'Candidate only — not production-verified in RATEB.',
+                'notes' => 'Candidate hero tier — not selected for customer default.',
             ],
         ],
         'video' => [
@@ -73,25 +75,25 @@ function rateb_runware_registry_catalog(): array
                 'role' => 'primary_i2v',
                 'hard_ceiling_usd' => 0.50,
                 'verified' => true,
-                'notes' => 'Known AIR used by paid-proof path; customer gateway still flag-gated.',
+                'notes' => 'Docs: https://runware.ai/docs/models/pixverse-v5-6 — videoInference; customer live NOT proven (owner lab separate).',
             ],
         ],
         'text' => [
             'default' => [
-                'air_id' => 'pending:deepseek-flash',
+                'air_id' => 'deepseek:v4.1@flash-1214',
                 'role' => 'strategy_copy',
                 'hard_ceiling_usd' => 0.05,
-                'verified' => false,
-                'notes' => 'AIR pending Playground confirmation.',
+                'verified' => true,
+                'notes' => 'Docs: https://runware.ai/docs/models/deepseek-v4-1-flash-1214 — /v1/chat/completions; live customer gen NOT proven.',
             ],
         ],
         'music' => [
             'default' => [
-                'air_id' => 'pending:minimax-music-2.6',
+                'air_id' => 'minimax:music@2.6',
                 'role' => 'beds',
                 'hard_ceiling_usd' => 0.20,
-                'verified' => false,
-                'notes' => 'Local audio-beds remain until verified.',
+                'verified' => true,
+                'notes' => 'Docs: https://runware.ai/docs/models/minimax-music-2-6 — audioInference; local FFmpeg beds remain default compose path until live proven.',
             ],
         ],
         'sfx' => [
@@ -99,8 +101,8 @@ function rateb_runware_registry_catalog(): array
                 'air_id' => 'mirelo:1@1',
                 'role' => 'synced_sfx',
                 'hard_ceiling_usd' => 0.15,
-                'verified' => false,
-                'notes' => 'Known public AIR; RATEB production verification pending.',
+                'verified' => true,
+                'notes' => 'Docs: https://runware.ai/docs/models/mirelo-sfx-1-5 — audioInference SFX only (not music/speech); live NOT proven.',
             ],
         ],
     ];
@@ -202,35 +204,58 @@ function rateb_runware_registry_integration_points(): array
 {
     return [
         'image' => [
-            'customer_entry' => ['app/ai/image.php', 'app/ai/image-providers.php'],
+            'customer_entry' => [
+                'app/ai/image.php',
+                'app/ai/image-providers.php',
+                'app/ai/runware/customer.php',
+            ],
             'legacy_provider_code' => ['app/ai/image-providers.php'],
-            'status' => 'not_wired_to_gateway',
+            'status' => 'docs_verified_transport_implemented_live_unproven_dispatch_disarmed',
         ],
         'video' => [
-            'customer_entry' => ['app/ai/video.php', 'app/video/engine.php', 'app/video/queue.php'],
+            'customer_entry' => [
+                'app/video/provider.php',
+                'app/video/customer-runware-provider.php',
+                'app/ai/runware/customer.php',
+                'app/ai/runware/transport.php',
+                'app/video/engine.php',
+            ],
             'legacy_provider_code' => [
                 'app/video/free-adapters.php',
                 'app/video/free-manager.php',
                 'app/video/owner-free-proof.php',
             ],
-            'status' => 'owner_lab_adapter_only_customer_unwired',
+            'status' => 'docs_verified_transport_implemented_live_unproven_dispatch_disarmed',
             'owner_lab' => ['app/ai/runware/owner-video-adapter.php'],
         ],
         'text' => [
-            'customer_entry' => ['app/ai/generate.php'],
+            'customer_entry' => [
+                'app/ai/generate.php',
+                'app/ai/runware/customer.php',
+                'app/ai/runware/transport.php',
+            ],
             'legacy_provider_code' => ['app/ai/generate.php', 'config/ai.php'],
-            'status' => 'not_wired_to_gateway',
+            'status' => 'docs_verified_transport_implemented_live_unproven_dispatch_disarmed',
         ],
         'music' => [
-            'customer_entry' => ['app/video/engine.php (audio-beds compose)'],
+            'customer_entry' => [
+                'app/ai/runware/customer.php (ai music)',
+                'app/ai/runware/transport.php',
+                'app/video/engine.php (local_ffmpeg_bed)',
+            ],
             'legacy_provider_code' => ['public/assets/audio-beds/', 'app/video/engine.php'],
-            'status' => 'local_beds_only',
+            'status' => 'docs_verified_transport_implemented_live_unproven_local_beds_default',
         ],
         'sfx' => [
-            'customer_entry' => ['app/video/engine.php (compose)'],
+            'customer_entry' => [
+                'app/ai/runware/customer.php (ai sfx)',
+                'app/ai/runware/transport.php',
+                'app/video/engine.php (local_ffmpeg_bed)',
+            ],
             'legacy_provider_code' => ['public/assets/audio-beds/', 'app/video/engine.php'],
-            'status' => 'local_beds_only',
+            'status' => 'docs_verified_transport_implemented_live_unproven_local_beds_default',
         ],
+
         'voice' => [
             'customer_entry' => ['app/ai/voice.php', 'app/ai/voice-preview.php', 'app/ai/voices.php'],
             'legacy_provider_code' => [

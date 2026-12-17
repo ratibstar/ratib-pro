@@ -5,6 +5,8 @@ require_once __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/../plans.php';
 require_once __DIR__ . '/../idea.php';
 require_once __DIR__ . '/../campaign/approval-billing.php';
+require_once __DIR__ . '/runware/cutover.php';
+require_once __DIR__ . '/runware/customer.php';
 
 if (defined('RATEB_GENERATE_LIB_ONLY') && RATEB_GENERATE_LIB_ONLY) {
     return;
@@ -92,13 +94,12 @@ if ($stage === 'edit') {
     if (!$gate['ok']) {
         rateb_deny((string) $gate['code']);
     }
-    $editHost = strtolower((string) parse_url((string) ($cfg['base_url'] ?? ''), PHP_URL_HOST));
     $GLOBALS['rateb_llm_context'] = [
         'user_id' => $userId,
         'campaign_id' => $id,
         'usage_id' => (int) $gate['id'],
         'stage' => 'edit',
-        'provider' => str_contains($editHost, 'groq') ? 'groq' : (str_contains($editHost, 'openai') ? 'openai' : 'deepseek'),
+        'provider' => 'runware',
     ];
     $prompt = "The user wants to change a campaign brief. Return JSON with English keys title, product, objective, audience, location, channels, brand_tone, description, campaign_language. Use null for every field the user did not explicitly change. Never invent a value. Keep the user's wording. Current facts:\n" . rateb_workspace_facts(db(), $campaign, $brief) . "\nUser request: " . $note;
     $result = rateb_model_json($cfg, 'You are RATEB. Return one JSON object only. Do not invent facts.', $prompt);
@@ -191,14 +192,12 @@ if (!$gate['ok']) {
     rateb_deny((string) $gate['code']);
 }
 // Campaign generation & preview never deducts customer points; every provider HTTP attempt is recorded as a preview expense.
-$llmHost = strtolower((string) parse_url((string) ($cfg['base_url'] ?? ''), PHP_URL_HOST));
-$llmProvider = str_contains($llmHost, 'groq') ? 'groq' : (str_contains($llmHost, 'openai') ? 'openai' : 'deepseek');
 $GLOBALS['rateb_llm_context'] = [
     'user_id' => $userId,
     'campaign_id' => $id,
     'usage_id' => (int) $gate['id'],
     'stage' => $stage,
-    'provider' => $llmProvider,
+    'provider' => 'runware',
 ];
 $decision = rateb_output_language(db(), $campaign);
 $resolved = (string) $decision['resolved'];
@@ -524,11 +523,13 @@ function rateb_fail(int $status, string $code, array $extra = []): void
 
 function rateb_ai_config(): array
 {
-    $cfg = require __DIR__ . '/../../config/ai.php';
-    if (empty($cfg['api_key'])) {
-        rateb_fail(503, 'ai_unconfigured');
-    }
-    return $cfg;
+    // Customer text uses Runware only — no DeepSeek/Groq keys.
+    return [
+        'provider' => 'runware',
+        'base_url' => '',
+        'model' => '',
+        'api_key' => 'runware-customer',
+    ];
 }
 
 function rateb_output_row(int $campaignId, string $type): ?array
@@ -579,65 +580,44 @@ function rateb_model_json(array $cfg, string $system, string $prompt, ?array $sc
 
 function rateb_model_json_once(array $cfg, string $system, string $prompt, ?array $schema): array
 {
+    unset($cfg); // legacy DeepSeek/Groq config removed
     $attemptId = function_exists('rateb_new_provider_attempt_id') ? rateb_new_provider_attempt_id('llm') : ('llm_' . bin2hex(random_bytes(8)));
-    $body = [
-        'model' => $cfg['model'],
-        'messages' => [
-            ['role' => 'system', 'content' => $system],
-            ['role' => 'user', 'content' => $prompt],
-        ],
-        'temperature' => 0.4,
-        'max_tokens' => 2400,
-        'response_format' => is_array($schema)
-            ? ['type' => 'json_schema', 'json_schema' => $schema]
-            : ['type' => 'json_object'],
-    ];
-    $payload = json_encode($body, JSON_UNESCAPED_UNICODE);
-    $ch = curl_init(rtrim((string) $cfg['base_url'], '/') . '/chat/completions');
-    curl_setopt_array($ch, [
-        CURLOPT_POST => true,
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Authorization: Bearer ' . $cfg['api_key']],
-        CURLOPT_POSTFIELDS => $payload,
-        CURLOPT_TIMEOUT => 55,
-        CURLOPT_CONNECTTIMEOUT => 8,
-    ]);
-    $raw = curl_exec($ch);
-    $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    $err = curl_error($ch);
-    curl_close($ch);
-    $httpOk = !$err && $code >= 200 && $code < 300;
     $llmCtx = $GLOBALS['rateb_llm_context'] ?? null;
+    $userId = is_array($llmCtx) ? (int) ($llmCtx['user_id'] ?? 0) : 0;
+    $resp = rateb_runware_customer_generate('text', [
+        'user_id' => $userId,
+        'system' => $system,
+        'prompt' => $prompt,
+        'schema' => $schema,
+        'tier' => 'default',
+    ]);
+    $httpOk = !empty($resp['ok']);
+    $code = $httpOk ? 200 : 503;
     if (is_array($llmCtx) && !empty($llmCtx['campaign_id']) && !empty($llmCtx['user_id']) && function_exists('rateb_record_preview_expense')) {
-        $host = strtolower((string) parse_url((string) ($cfg['base_url'] ?? ''), PHP_URL_HOST));
-        $provider = (string) ($llmCtx['provider'] ?? (str_contains($host, 'groq') ? 'groq' : (str_contains($host, 'openai') ? 'openai' : 'deepseek')));
         rateb_record_preview_expense(db(), [
             'user_id' => (int) $llmCtx['user_id'],
             'campaign_id' => (int) $llmCtx['campaign_id'],
             'usage_id' => isset($llmCtx['usage_id']) ? (int) $llmCtx['usage_id'] : null,
             'stage' => (string) ($llmCtx['stage'] ?? 'campaign_text'),
-            'provider' => $provider,
-            'model' => (string) ($cfg['model'] ?? ''),
+            'provider' => 'runware',
+            'model' => (string) (($resp['detail']['air_id'] ?? '') ?: 'runware'),
             'units' => 1,
             'attempt_status' => $httpOk ? 'succeeded' : 'failed',
             'cost_basis' => 'estimated',
             'idempotency_key' => 'preview_llm:' . (int) $llmCtx['campaign_id'] . ':' . $attemptId,
-            'metadata' => ['http_status' => $code],
+            'metadata' => [
+                'http_status' => $code,
+                'runware_code' => (string) ($resp['code'] ?? ''),
+                'source' => 'runware_customer_gateway',
+            ],
         ]);
     }
     if (!$httpOk) {
-        return ['status' => $code, 'json' => null];
+        return ['status' => $code, 'json' => null, 'runware' => $resp];
     }
-    $data = json_decode((string) $raw, true);
-    if (!is_array($data)) {
-        return ['status' => $code, 'json' => null];
-    }
-    $message = $data['choices'][0]['message'] ?? [];
-    $result = rateb_json_object((string) ($message['content'] ?? ''));
-    if (!is_array($result)) {
-        $result = rateb_json_object((string) ($message['reasoning'] ?? ''));
-    }
-    return ['status' => $code, 'json' => is_array($result) ? $result : null];
+    $result = is_array($resp['result'] ?? null) ? $resp['result'] : null;
+    $json = is_array($result['json'] ?? null) ? $result['json'] : null;
+    return ['status' => $code, 'json' => $json, 'runware' => $resp];
 }
 
 function rateb_replace_outputs(int $campaignId, array $rows): void

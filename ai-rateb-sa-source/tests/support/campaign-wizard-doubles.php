@@ -49,3 +49,61 @@ function rateb_read_idea(string $idea, string $goal = ''): array
     Probe::$sideEffects[] = 'read_idea';
     return ['product' => $idea];
 }
+
+function rateb_voice_catalog_normalize_source(mixed $source): string
+{
+    $s = strtolower(trim((string) $source));
+    if ($s === 'rateb' || $s === 'builtin' || $s === 'built-in' || $s === 'built_in') {
+        return 'rateb';
+    }
+    if ($s === 'external' || $s === 'provider') {
+        return 'external';
+    }
+
+    return '';
+}
+
+function rateb_voice_catalog_normalize_gender(mixed $gender): string
+{
+    $g = strtolower(trim((string) $gender));
+    if ($g === 'm' || $g === 'male') {
+        return 'male';
+    }
+    if ($g === 'f' || $g === 'female') {
+        return 'female';
+    }
+
+    return '';
+}
+
+/** @return array{ok:bool,code:string,voice:?array<string,mixed>,error:string} */
+function rateb_voice_catalog_validate_selection(string $source, string $gender, string $voiceId, bool $includeSawtak = true): array
+{
+    $source = rateb_voice_catalog_normalize_source($source);
+    $gender = rateb_voice_catalog_normalize_gender($gender);
+    $voiceId = preg_replace('/[^a-zA-Z0-9_\-.]/', '', $voiceId) ?? '';
+    if ($source === '' || $gender === '' || $voiceId === '') {
+        return ['ok' => false, 'code' => 'voice', 'voice' => null, 'error' => 'voice_required'];
+    }
+
+    return [
+        'ok' => true,
+        'code' => '',
+        'voice' => [
+            'id' => $voiceId,
+            'source' => $source,
+            'gender' => $gender,
+            'provider' => $source === 'rateb' ? 'namaa' : 'hamsa',
+            'provider_voice_id' => $voiceId,
+            'name' => $voiceId,
+        ],
+        'error' => '',
+    ];
+}
+
+/** @param array<string,mixed> $selection */
+function rateb_store_voice_selection(int $campaignId, array $selection): void
+{
+    Probe::$sideEffects[] = 'store_voice_selection';
+    Probe::$seq[] = 'side';
+}

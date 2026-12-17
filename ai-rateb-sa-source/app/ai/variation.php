@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/../plans.php';
 require_once __DIR__ . '/../campaign/approval-billing.php';
+require_once __DIR__ . '/runware/customer.php';
 require_login();
 header('Content-Type: application/json; charset=utf-8');
 rateb_feature_require('feature_ai_copy');
@@ -33,13 +34,6 @@ if (!$lockCheck['ok']) {
 }
 $campaign = $lockCheck['campaign'];
 
-$cfg = require __DIR__ . '/../../config/ai.php';
-if (!$cfg['api_key']) {
-    http_response_code(503);
-    echo json_encode(['error' => 'AI API key is not configured. Set RATEB_AI_API_KEY on the server.']);
-    exit;
-}
-
 $gate = rateb_usage_begin(db(), $userId, $id, 'variation');
 if (!$gate['ok']) {
     rateb_deny((string) $gate['code']);
@@ -48,41 +42,22 @@ $decision = rateb_output_language(db(), $campaign);
 $languageInstruction = $decision['instruction'];
 $prompt = "Create another marketing variation. Return valid JSON with English keys only: strategy, ad_copy, social_posts, whatsapp, product_description, video_ideas, voiceover, content_plan_7_days. {$languageInstruction} Campaign title: {$campaign['title']}. Product/service: {$campaign['product_name']}. Description: {$campaign['description']}. Price: {$campaign['price']}. Target customer: {$campaign['target_customer']}." . campaign_brand_context(db(), $userId, $campaign) . ' Write a distinct variation. Do not include markdown fences.';
 
-$payload = json_encode([
-    'model' => $cfg['model'],
-    'messages' => [
-        ['role' => 'system', 'content' => 'You are RATEB AI, a professional marketing campaign generator. Return JSON only.'],
-        ['role' => 'user', 'content' => $prompt],
-    ],
-    'temperature' => 0.7,
-    'response_format' => ['type' => 'json_object'],
-], JSON_UNESCAPED_UNICODE);
-
-$varHost = strtolower((string) parse_url((string) ($cfg['base_url'] ?? ''), PHP_URL_HOST));
-$varProvider = str_contains($varHost, 'groq') ? 'groq' : (str_contains($varHost, 'openai') ? 'openai' : 'deepseek');
 $attemptId = rateb_new_provider_attempt_id('variation');
-
-$ch = curl_init(rtrim((string) $cfg['base_url'], '/') . '/chat/completions');
-curl_setopt_array($ch, [
-    CURLOPT_POST => true,
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Authorization: Bearer ' . $cfg['api_key']],
-    CURLOPT_POSTFIELDS => $payload,
-    CURLOPT_TIMEOUT => 90,
+$resp = rateb_runware_customer_generate('text', [
+    'user_id' => $userId,
+    'system' => 'You are RATEB AI, a professional marketing campaign generator. Return JSON only.',
+    'prompt' => $prompt,
+    'tier' => 'default',
 ]);
-$raw = curl_exec($ch);
-$code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-$err = curl_error($ch);
-curl_close($ch);
-$httpOk = !$err && $code >= 200 && $code < 300;
+$httpOk = !empty($resp['ok']);
 
 rateb_record_preview_expense(db(), [
     'user_id' => $userId,
     'campaign_id' => $id,
     'usage_id' => (int) $gate['id'],
     'stage' => 'variation',
-    'provider' => $varProvider,
-    'model' => (string) ($cfg['model'] ?? ''),
+    'provider' => 'runware',
+    'model' => (string) (($resp['detail']['air_id'] ?? '') ?: 'runware'),
     'units' => 1,
     'attempt_status' => $httpOk ? 'succeeded' : 'failed',
     'cost_basis' => 'estimated',
@@ -96,14 +71,17 @@ if (!$httpOk) {
     exit;
 }
 
-$data = json_decode((string) $raw, true);
-$content = $data['choices'][0]['message']['content'] ?? '';
-$result = json_decode((string) $content, true);
-if (!is_array($result) && preg_match('/```(?:json)?\s*(\{.*\})\s*```/s', (string) $content, $fenced) === 1) {
-    $result = json_decode($fenced[1], true);
-}
-if (!is_array($result) && preg_match('/(\{.*\})/s', (string) $content, $braced) === 1) {
-    $result = json_decode($braced[1], true);
+$resultBag = is_array($resp['result'] ?? null) ? $resp['result'] : [];
+$result = is_array($resultBag['json'] ?? null) ? $resultBag['json'] : null;
+$content = is_string($resultBag['text'] ?? null) ? (string) $resultBag['text'] : '';
+if (!is_array($result) && $content !== '') {
+    $result = json_decode($content, true);
+    if (!is_array($result) && preg_match('/```(?:json)?\s*(\{.*\})\s*```/s', $content, $fenced) === 1) {
+        $result = json_decode($fenced[1], true);
+    }
+    if (!is_array($result) && preg_match('/(\{.*\})/s', $content, $braced) === 1) {
+        $result = json_decode($braced[1], true);
+    }
 }
 if (is_array($result) && count($result) === 1) {
     $only = reset($result);
@@ -112,7 +90,7 @@ if (is_array($result) && count($result) === 1) {
     }
 }
 if (!is_array($result)) {
-    $result = ['strategy' => (string) $content];
+    $result = ['strategy' => $content !== '' ? $content : 'unavailable'];
 }
 
 $pdo = db();

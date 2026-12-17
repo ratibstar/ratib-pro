@@ -485,20 +485,12 @@ function admin_secret_present(string $value): bool
 /** @return array<int,array{id:string,label:string,configured:bool,selected:bool,note:string}> */
 function admin_provider_rows(array $cfg): array
 {
-    $deepseek = admin_secret_present((string) ($cfg['deepseek_present'] ?? ''));
-    $groq = admin_secret_present((string) ($cfg['groq_present'] ?? ''));
-    $rows = [
-        ['id' => 'deepseek', 'label' => 'DeepSeek', 'configured' => $deepseek, 'selected' => $deepseek, 'note' => 'Text route when DEEPSEEK_API_KEY is set. Key presence is not a live health check.'],
-        ['id' => 'groq', 'label' => 'Groq', 'configured' => $groq, 'selected' => !$deepseek && $groq, 'note' => 'Text route when DeepSeek is unset. Key presence is not a live health check.'],
-        ['id' => 'horde', 'label' => 'AI Horde', 'configured' => admin_secret_present((string) ($cfg['horde_present'] ?? '')), 'selected' => false, 'note' => 'Image calls require workers at request time. Configuration is not uptime.'],
-        ['id' => 'sawtak', 'label' => 'Sawtak TTS', 'configured' => admin_secret_present((string) ($cfg['sawtak_present'] ?? '')), 'selected' => false, 'note' => 'Arabic speech. Debits RATEB saudi_voice credits when used.'],
-        ['id' => 'easyvoice', 'label' => 'EasyVoice Free TTS', 'configured' => admin_secret_present((string) ($cfg['easyvoice_present'] ?? '')), 'selected' => admin_secret_present((string) ($cfg['easyvoice_present'] ?? '')), 'note' => 'Free Arabic ar_m1/ar_f1. Uses EasyVoice daily character pool only — no RATEB debit.'],
-        ['id' => 'runway', 'label' => 'Runway', 'configured' => admin_secret_present((string) ($cfg['runway_present'] ?? '')), 'selected' => !in_array((string) ($cfg['video_provider'] ?? ''), ['private', 'free', 'free_chain'], true) && (string) ($cfg['video_free_only'] ?? '') !== '1', 'note' => 'Paid default video adapter. Disabled while free-only chain is active.'],
-        ['id' => 'wan', 'label' => 'Private Wan adapter', 'configured' => admin_secret_present((string) ($cfg['wan_url_present'] ?? '')) && admin_secret_present((string) ($cfg['wan_token_present'] ?? '')), 'selected' => (string) ($cfg['video_provider'] ?? '') === 'private', 'note' => 'Separate HTTP process. This panel does not probe it.'],
-        ['id' => 'zhipu', 'label' => 'Zhipu CogVideoX-Flash', 'configured' => admin_secret_present((string) ($cfg['zhipu_present'] ?? '')), 'selected' => false, 'note' => 'Owner review: set ZHIPU_API_KEY in server secrets. FREE_AVAILABLE also needs RATEB_ZHIPU_FREE_ENTITLEMENT=1 after create-verified $0 proof. Key presence alone is not free quota and does not open customer create.'],
-        ['id' => 'free_chain', 'label' => 'Free online chain (Zhipu→Agnes→MH→fal→Runware→Replicate)', 'configured' => admin_secret_present((string) ($cfg['zhipu_present'] ?? '')) || admin_secret_present((string) ($cfg['agnes_present'] ?? '')) || admin_secret_present((string) ($cfg['replicate_present'] ?? '')) || admin_secret_present((string) ($cfg['runware_video_present'] ?? '')), 'selected' => in_array((string) ($cfg['video_provider'] ?? ''), ['free', 'free_chain'], true) || (string) ($cfg['video_free_only'] ?? '') === '1', 'note' => 'FREE_AVAILABLE requires key + verified free entitlement flag. Key presence alone is not free quota.'],
+    $runware = admin_secret_present((string) ($cfg['runware_present'] ?? ''));
+    return [
+        ['id' => 'runware', 'label' => 'Runware', 'configured' => $runware, 'selected' => $runware, 'note' => 'Sole external AI provider for text, image, video, and music. Key presence is not a live health check.'],
+        ['id' => 'sawtak', 'label' => 'Sawtak TTS', 'configured' => admin_secret_present((string) ($cfg['sawtak_present'] ?? '')), 'selected' => false, 'note' => 'RATEB Arabic speech. Debits RATEB saudi_voice credits when used.'],
+        ['id' => 'easyvoice', 'label' => 'EasyVoice Free TTS', 'configured' => admin_secret_present((string) ($cfg['easyvoice_present'] ?? '')), 'selected' => admin_secret_present((string) ($cfg['easyvoice_present'] ?? '')), 'note' => 'RATEB free Arabic ar_m1/ar_f1. Uses EasyVoice daily character pool only — no RATEB debit.'],
     ];
-    return $rows;
 }
 
 function admin_provider_snapshot(): array
@@ -506,26 +498,10 @@ function admin_provider_snapshot(): array
     require_once dirname(__DIR__) . '/app/video/provider.php';
     $ai = require dirname(__DIR__) . '/config/ai.php';
     $flag = static fn (string $value): string => trim($value) !== '' ? '1' : '';
-    $deepseek = $flag((string) getenv('DEEPSEEK_API_KEY'));
-    $groqKey = $flag((string) getenv('RATEB_AI_API_KEY'));
-    if ($groqKey === '' && $deepseek === '') {
-        $groqKey = $flag((string) ($ai['api_key'] ?? ''));
-    }
     return admin_provider_rows([
-        'deepseek_present' => $deepseek,
-        'groq_present' => $groqKey,
-        'horde_present' => $flag((string) ($ai['horde_api_key'] ?? '')),
+        'runware_present' => $flag((string) (rateb_video_env('RUNWARE_API_KEY') ?: ($ai['runware_api_key'] ?? ''))),
         'sawtak_present' => $flag((string) ($ai['sawtak_api_key'] ?? '')),
         'easyvoice_present' => $flag((string) ($ai['easyvoice_api_key'] ?? getenv('EASYVOICE_API_KEY') ?: '')),
-        'runway_present' => $flag((string) rateb_video_env('RUNWAY_API_KEY')),
-        'wan_url_present' => $flag((string) rateb_video_env('RATEB_PRIVATE_VIDEO_URL')),
-        'wan_token_present' => $flag((string) rateb_video_env('RATEB_PRIVATE_VIDEO_TOKEN')),
-        'zhipu_present' => $flag((string) (rateb_video_env('ZHIPU_API_KEY') ?: rateb_video_env('BIGMODEL_API_KEY'))),
-        'agnes_present' => $flag((string) rateb_video_env('AGNES_API_KEY')),
-        'replicate_present' => $flag((string) (rateb_video_env('REPLICATE_API_TOKEN') ?: rateb_video_env('REPLICATE_API_KEY'))),
-        'runware_video_present' => $flag((string) rateb_video_env('RUNWARE_API_KEY')),
-        'video_provider' => strtolower(trim((string) rateb_video_env('RATEB_VIDEO_PROVIDER'))),
-        'video_free_only' => strtolower(trim((string) rateb_video_env('RATEB_VIDEO_FREE_ONLY'))),
     ]);
 }
 

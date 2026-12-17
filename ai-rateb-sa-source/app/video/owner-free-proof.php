@@ -2,16 +2,7 @@
 declare(strict_types=1);
 
 /**
- * Owner-only one-shot $0 create-proof permits.
- *
- * Breaks entitlement⇄proof circularity WITHOUT enabling permanent entitlement
- * or production readiness. Never runs automatically.
- *
- * Billing investigation (code-level): BigModel/Zhipu has no reliable public API
- * that proves cogvideox-flash will bill exactly $0 on a given account before
- * POST /videos/generations. Prepaid "balance" endpoints (community) report
- * spendable cash (paid risk). Coding Plan quota monitors are for coding tokens,
- * not video $0. Model name / docs are NOT proof. Zero-cost gate is FAIL-CLOSED.
+ * Owner permit store + Runware paid lab proof helpers.
  */
 
 function rateb_video_owner_free_proof_path(): string
@@ -83,55 +74,22 @@ function rateb_video_owner_free_proof_with_lock(callable $fn): mixed
 /** @return list<string> */
 function rateb_video_owner_free_proof_allowed_providers(): array
 {
-    return ['zhipu'];
+    return [];
 }
 
 /**
- * Account-level exact $0 guarantee before any videos/generations POST.
- * Model name / docs / key presence are NEVER sufficient.
+ * Legacy free-proof zero-cost gate — permanently removed (no non-Runware providers).
  *
- * @return array{ok:bool,code:string,detail?:string,model?:string}
- */
-function rateb_video_owner_free_proof_zhipu_zero_cost_gate(): array
-{
-    $configuredModel = trim((string) (function_exists('rateb_video_env') ? rateb_video_env('RATEB_ZHIPU_VIDEO_MODEL') : ''));
-    if ($configuredModel !== '' && strtolower($configuredModel) !== 'cogvideox-flash') {
-        return [
-            'ok' => false,
-            'code' => 'non_free_model',
-            'detail' => 'RATEB_ZHIPU_VIDEO_MODEL must be empty or cogvideox-flash.',
-        ];
-    }
-    $key = '';
-    if (function_exists('rateb_video_env')) {
-        $key = trim((string) rateb_video_env('ZHIPU_API_KEY'));
-        if ($key === '') {
-            $key = trim((string) rateb_video_env('BIGMODEL_API_KEY'));
-        }
-    }
-    if ($key === '' || str_starts_with($key, '__') || str_contains($key, 'not_real') || str_contains($key, 'test_key')) {
-        return ['ok' => false, 'code' => 'not_configured', 'detail' => 'ZHIPU_API_KEY missing.'];
-    }
-
-    // FAIL CLOSED — no enforceable pre-POST account $0 proof for video.
-    return [
-        'ok' => false,
-        'code' => 'account_zero_cost_unguaranteed',
-        'detail' => 'No enforceable account-level $0 billing/quota proof for cogvideox-flash before POST. Blocked.',
-        'model' => 'cogvideox-flash',
-    ];
-}
-
-/**
  * @return array{ok:bool,code:string,detail?:string,model?:string}
  */
 function rateb_video_owner_free_proof_zero_cost_gate(string $provider): array
 {
-    $provider = strtolower(trim($provider));
-    if (!in_array($provider, rateb_video_owner_free_proof_allowed_providers(), true)) {
-        return ['ok' => false, 'code' => 'provider_not_allowed', 'detail' => 'Only Zhipu one-shot proof is supported.'];
-    }
-    return rateb_video_owner_free_proof_zhipu_zero_cost_gate();
+    unset($provider);
+    return [
+        'ok' => false,
+        'code' => 'provider_removed',
+        'detail' => 'Legacy free-proof providers permanently removed. Use Runware owner lab only.',
+    ];
 }
 
 /** @return array<string,mixed>|null */
@@ -167,40 +125,10 @@ function rateb_video_owner_free_proof_issue(string $provider, array $actor, int 
         return ['ok' => false, 'code' => 'owner_only'];
     }
     if (!in_array($provider, rateb_video_owner_free_proof_allowed_providers(), true)) {
-        return ['ok' => false, 'code' => 'provider_not_allowed'];
+        return ['ok' => false, 'code' => 'provider_removed', 'detail' => 'Legacy free-proof providers permanently removed.'];
     }
-    $configuredModel = trim((string) (function_exists('rateb_video_env') ? rateb_video_env('RATEB_ZHIPU_VIDEO_MODEL') : ''));
-    if ($configuredModel !== '' && strtolower($configuredModel) !== 'cogvideox-flash') {
-        return ['ok' => false, 'code' => 'non_free_model'];
-    }
-    $ttlSeconds = max(60, min(900, $ttlSeconds));
-    $expires = gmdate('c', time() + $ttlSeconds);
-    rateb_video_owner_free_proof_with_lock(static function (array $state) use ($provider, $actor, $expires): array {
-        $state['permits'][$provider] = [
-            'provider' => $provider,
-            'token' => bin2hex(random_bytes(16)),
-            'model' => 'cogvideox-flash',
-            'issued_at' => gmdate('c'),
-            'expires_at' => $expires,
-            'issued_by_user_id' => (int) ($actor['user_id'] ?? 0),
-            'issued_by_email' => (string) ($actor['email'] ?? ''),
-            'used_at' => '',
-            'used_task_id' => '',
-            'permanent_entitlement' => false,
-            'customer_access' => false,
-            'auto' => false,
-        ];
-        return [true, $state];
-    });
-    if (function_exists('rateb_video_free_audit_write')) {
-        rateb_video_free_audit_write([
-            'event' => 'owner_free_proof_issued',
-            'provider' => $provider,
-            'expires_at' => $expires,
-            'model' => 'cogvideox-flash',
-        ]);
-    }
-    return ['ok' => true, 'code' => '', 'expires_at' => $expires];
+    unset($ttlSeconds);
+    return ['ok' => false, 'code' => 'provider_removed'];
 }
 
 /**
@@ -309,117 +237,9 @@ function rateb_video_owner_free_proof_await_mp4(object $adapter, string $taskId)
     return ['ok' => true, 'code' => '', 'url' => $url, 'bytes' => strlen($bytes)];
 }
 
-/**
- * Owner-invoked Zhipu $0 create-proof. Direct adapter only — no failover.
- *
- * @param array{type?:string,user_id?:int,email?:string} $actor
- * @return array{ok:bool,code:string,task_id?:string,detail?:string}
- */
-function rateb_video_owner_free_proof_execute_zhipu(array $actor, string $prompt = ''): array
-{
-    if (($actor['type'] ?? '') !== 'owner') {
-        return ['ok' => false, 'code' => 'owner_only'];
-    }
-    if (!rateb_video_owner_free_proof_may_create('zhipu')) {
-        return ['ok' => false, 'code' => 'permit_required', 'detail' => 'Issue a one-shot permit first.'];
-    }
-
-    // HARD STOP before consume/POST when exact $0 cannot be guaranteed.
-    $gate = rateb_video_owner_free_proof_zero_cost_gate('zhipu');
-    if (empty($gate['ok'])) {
-        return [
-            'ok' => false,
-            'code' => (string) ($gate['code'] ?? 'account_zero_cost_unguaranteed'),
-            'detail' => (string) ($gate['detail'] ?? ''),
-        ];
-    }
-
-    if (!class_exists('ZhipuCogVideoXFlashProvider', false)) {
-        require_once __DIR__ . '/free-adapters.php';
-    }
-    if (!function_exists('rateb_video_env')) {
-        require_once __DIR__ . '/provider.php';
-    }
-    $adapter = new ZhipuCogVideoXFlashProvider();
-    if (!$adapter->configured()) {
-        return ['ok' => false, 'code' => 'not_configured'];
-    }
-    if (strtolower($adapter->modelId()) !== 'cogvideox-flash') {
-        return ['ok' => false, 'code' => 'non_free_model'];
-    }
-
-    $prompt = trim($prompt);
-    if ($prompt === '') {
-        $prompt = 'RATEB owner free-proof only. Static product shot, no text overlay.';
-    }
-    $prompt = mb_substr($prompt, 0, 512);
-
-    // Atomic consume BEFORE any provider POST.
-    if (!rateb_video_owner_free_proof_consume('zhipu', 'pending')) {
-        return ['ok' => false, 'code' => 'permit_consume_failed'];
-    }
-
-    try {
-        $GLOBALS['RATEB_ZHIPU_OWNER_FREE_PROOF_INFLIGHT'] = true;
-        $created = $adapter->generateFromText($prompt, 5, '9:16');
-        unset($GLOBALS['RATEB_ZHIPU_OWNER_FREE_PROOF_INFLIGHT']);
-        $taskId = (string) ($created['task_id'] ?? '');
-        if ($taskId === '') {
-            if (function_exists('rateb_video_free_audit_write')) {
-                rateb_video_free_audit_write([
-                    'event' => 'owner_free_proof_failure',
-                    'provider' => 'zhipu',
-                    'reason' => 'empty_task_id',
-                    'permanent_entitlement' => false,
-                ]);
-            }
-            return ['ok' => false, 'code' => 'provider'];
-        }
-        rateb_video_owner_free_proof_consume_finalize('zhipu', $taskId);
-
-        // Acceptance is NOT success.
-        $mp4 = rateb_video_owner_free_proof_await_mp4($adapter, $taskId);
-        if (empty($mp4['ok'])) {
-            if (function_exists('rateb_video_free_audit_write')) {
-                rateb_video_free_audit_write([
-                    'event' => 'owner_free_proof_failure',
-                    'provider' => 'zhipu',
-                    'reason' => (string) ($mp4['code'] ?? 'incomplete_output'),
-                    'task_id' => mb_substr($taskId, 0, 120),
-                    'permanent_entitlement' => false,
-                ]);
-            }
-            if (!function_exists('rateb_video_production_mark_create')) {
-                require_once __DIR__ . '/production-capacity.php';
-            }
-            rateb_video_production_mark_create('zhipu', false, 'owner_free_proof_incomplete');
-            return ['ok' => false, 'code' => (string) ($mp4['code'] ?? 'incomplete_output'), 'task_id' => $taskId];
-        }
-
-        rateb_video_owner_free_proof_record_success('zhipu', $taskId, 'text');
-        return ['ok' => true, 'code' => '', 'task_id' => $taskId];
-    } catch (Throwable $e) {
-        unset($GLOBALS['RATEB_ZHIPU_OWNER_FREE_PROOF_INFLIGHT']);
-        $code = $e instanceof RuntimeException ? $e->getMessage() : 'provider';
-        if (function_exists('rateb_video_free_audit_write')) {
-            rateb_video_free_audit_write([
-                'event' => 'owner_free_proof_failure',
-                'provider' => 'zhipu',
-                'reason' => $code,
-                'permanent_entitlement' => false,
-            ]);
-        }
-        if (!function_exists('rateb_video_production_mark_create')) {
-            require_once __DIR__ . '/production-capacity.php';
-        }
-        rateb_video_production_mark_create('zhipu', false, $code === 'http_429' ? 'http_429' : 'owner_free_proof_failed');
-        return ['ok' => false, 'code' => $code];
-    }
-}
-
 function rateb_video_owner_free_proof_inflight(): bool
 {
-    return !empty($GLOBALS['RATEB_ZHIPU_OWNER_FREE_PROOF_INFLIGHT']);
+    return false;
 }
 
 // ---------------------------------------------------------------------------

@@ -492,8 +492,8 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
     <?php if ($strategyDoc === null): ?>
       <p class="empty" data-i18n="no_strategy"><?= $arabic ? 'ما فيه استراتيجية بعد. ابنِها من ملخص الحملة.' : 'No strategy yet. Build it from the campaign brief.' ?></p>
       <p class="muted notice" data-stage-dep="strategy"><?= $arabic
-        ? 'توليد الاستراتيجية والنص يعتمد على مزود النص المدفوع (DeepSeek أو Groq عبر /app/ai/generate.php) ويخصم 5 نقاط بعد نجاح التوليد. التعديل والاعتماد يظهران فقط بعد وجود مخرجات محفوظة.'
-        : 'Strategy and copy generation require the paid text provider (DeepSeek or Groq via /app/ai/generate.php) and deduct 5 points after a successful run. Edit and approve appear only after saved outputs exist.' ?></p>
+        ? 'توليد الاستراتيجية والنص يعتمد على مزود Runware عبر /app/ai/generate.php ويخصم 5 نقاط بعد نجاح التوليد. التعديل والاعتماد يظهران فقط بعد وجود مخرجات محفوظة.'
+        : 'Strategy and copy generation use the Runware provider via /app/ai/generate.php and deduct 5 points after a successful run. Edit and approve appear only after saved outputs exist.' ?></p>
     <?php else: ?>
       <article class="strategy-card">
         <?php if ($strategyApproved): ?><p class="badge" data-i18n="strategy_approved"><?= $arabic ? 'معتمدة' : 'Approved' ?></p><?php endif; ?>
@@ -719,9 +719,6 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
               $origName = (string) ($item['original_name'] ?? '');
               if (preg_match('/ratio-(1x1|4x5|9x16)/', $origName, $ratioMatch)): ?>
               <p class="badge"><?= e(str_replace('x', ':', $ratioMatch[1])) ?></p>
-            <?php endif;
-              if (str_contains($origName, 'nanobanana21')): ?>
-              <p class="badge">Nano Banana 2.1</p>
             <?php endif; ?>
             <form method="post" action="/app/media/delete.php">
               <input type="hidden" name="csrf" value="<?= $csrf ?>">

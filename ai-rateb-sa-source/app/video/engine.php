@@ -13,7 +13,7 @@ function rateb_video_ratio(): string
 }
 
 /**
- * Local slideshow output size. Keep Runway prompts at 720x1280, but encode local
+ * Local slideshow output size. Keep provider prompts at 720x1280, but encode local
  * videos sharper and in the campaign aspect so square creatives stay readable.
  *
  * @return array{0:int,1:int}
@@ -86,8 +86,7 @@ function rateb_video_clips_for_images(int $seconds, int $imageCount): array
     if ($base === []) {
         return [];
     }
-    // Free online providers (Agnes etc.): one coherent provider job per duration.
-    // Never slice a 5s free clip into five 1-second API creates.
+    // Free-only local path: one coherent job per duration (no multi-beat API creates).
     if (function_exists('rateb_video_free_only_mode') && rateb_video_free_only_mode()) {
         return $base;
     }
@@ -523,33 +522,11 @@ function rateb_video_start(PDO $pdo, array $campaign, array $strategyRow, array 
     $campaign = $lockCheck['campaign'];
     $provider = rateb_video_provider();
     // Free-only product path: render locally in seconds (Ken Burns + voiceover).
-    // Online free providers (Agnes/Replicate/Magic Hour) are queue-bound and feel broken to customers.
+    // Online AI video is Runware-only (CustomerRunwareVideoProvider).
     if (rateb_video_free_only_mode()) {
         $providerName = 'local';
-    } elseif ($provider instanceof FreeOnlineVideoManager) {
-        // Immediate dispatch only — never accept a soft waiting-queue job while cooling.
-        if (!rateb_video_registry_has_configured_free()) {
-            return ['ok' => false, 'code' => 'no_free_video_provider', 'job_id' => 0, 'status' => 'failed'];
-        }
-        // Capacity preflight: health "accepting" is not create proof. Refuse before any charge.
-        if (!function_exists('rateb_video_production_preflight')) {
-            require_once __DIR__ . '/production-capacity.php';
-        }
-        $preflight = rateb_video_production_preflight(false);
-        $open = rateb_video_production_campaign_open_allowed(false);
-        // Direct path: refuse before charge unless primary + 2 backups are create-verified.
-        if (!$preflight['ok'] || empty($open['ok']) || count($open['ready'] ?? []) < 3) {
-            return [
-                'ok' => false,
-                'code' => 'no_verified_video_capacity',
-                'job_id' => 0,
-                'status' => 'failed',
-                'capacity' => $preflight['snapshot'],
-            ];
-        }
-        $providerName = 'free_chain';
     } else {
-        if (!rateb_video_registry_paid_approved() && $provider->name() !== 'private') {
+        if (!rateb_video_registry_paid_approved() && $provider->name() !== 'runware') {
             return ['ok' => false, 'code' => 'no_free_video_provider', 'job_id' => 0, 'status' => 'failed'];
         }
         $providerName = $provider->configured() ? $provider->name() : 'local';
@@ -618,9 +595,8 @@ function rateb_video_start(PDO $pdo, array $campaign, array $strategyRow, array 
     foreach ($scenes as $scene) {
         $seconds += (int) $scene['duration'];
     }
-    // Free-only (local instant) and verified free online jobs skip RATEB reserve/charge.
-    if (($providerName === 'local' && rateb_video_free_only_mode())
-        || ($providerName === 'free_chain' && rateb_video_free_agnes_no_credit())) {
+    // Free-only local Ken Burns skips RATEB reserve/charge.
+    if ($providerName === 'local' && rateb_video_free_only_mode()) {
         $gate = [
             'ok' => true,
             'code' => '',
@@ -632,88 +608,6 @@ function rateb_video_start(PDO $pdo, array $campaign, array $strategyRow, array 
         if (!$gate['ok']) {
             return ['ok' => false, 'code' => (string) $gate['code'], 'job_id' => 0, 'status' => 'failed'];
         }
-    }
-
-    // Free chain: dispatch provider create NOW. Record EVERY provider attempt (failed failover & accepted) BEFORE inserting video_jobs.
-    if ($providerName === 'free_chain' && $provider instanceof FreeOnlineVideoManager) {
-        $dispatch = rateb_video_dispatch_free_immediate($pdo, $campaign, $provider, $scenes);
-        $drained = $provider->drainAttempts();
-        $acceptedExpenseId = 0;
-        foreach ($drained as $vAtt) {
-            $expId = rateb_record_preview_expense($pdo, [
-                'user_id' => (int) $campaign['user_id'],
-                'campaign_id' => (int) $campaign['id'],
-                'usage_id' => (int) ($gate['id'] ?? 0) > 0 ? (int) $gate['id'] : null,
-                'stage' => 'video',
-                'provider' => (string) ($vAtt['provider'] ?? $providerName),
-                'model' => $providerName,
-                'units' => 1,
-                'seconds' => (int) ($vAtt['seconds'] ?? $seconds),
-                'attempt_status' => !empty($vAtt['ok']) ? 'succeeded' : 'failed',
-                'cost_basis' => 'estimated',
-                'idempotency_key' => 'preview_video:' . (int) $campaign['id'] . ':' . (string) $vAtt['attempt_id'],
-            ]);
-            if (!empty($vAtt['ok']) && $expId > 0) {
-                $acceptedExpenseId = $expId;
-            }
-        }
-        if (!$dispatch['ok']) {
-            $usageId = (int) ($gate['id'] ?? 0);
-            if ($usageId > 0) {
-                rateb_reservation_settle($pdo, $usageId, (int) $campaign['user_id'], 'failed', 'video_storyboard');
-            }
-            return [
-                'ok' => false,
-                'code' => (string) $dispatch['code'],
-                'job_id' => 0,
-                'status' => 'failed',
-                'dispatch_ms' => (int) ($dispatch['dispatch_ms'] ?? 0),
-            ];
-        }
-        $scenes = $dispatch['scenes'];
-        $insert = $pdo->prepare(
-            "INSERT INTO video_jobs (campaign_id, user_id, status, provider, storyboard, usage_id, watermark, approval_status, error_code)
-             VALUES (?, ?, 'processing', ?, ?, ?, ?, 'draft', '')"
-        );
-        $insert->execute([
-            (int) $campaign['id'],
-            (int) $campaign['user_id'],
-            $providerName,
-            json_encode($scenes, JSON_UNESCAPED_UNICODE),
-            (int) $gate['id'],
-            !empty($gate['watermark']) ? 1 : 0,
-        ]);
-        $newJobId = (int) $pdo->lastInsertId();
-        if ($acceptedExpenseId > 0 && $newJobId > 0) {
-            try {
-                $pdo->prepare('UPDATE campaign_preview_expenses SET video_job_id = ? WHERE id = ?')->execute([$newJobId, $acceptedExpenseId]);
-            } catch (Throwable) {
-            }
-        } elseif ($drained === []) {
-            $firstTask = (string) ($scenes[0]['task_id'] ?? '');
-            $taskProvider = str_contains($firstTask, ':') ? strtolower(explode(':', $firstTask, 2)[0]) : $providerName;
-            rateb_record_preview_expense($pdo, [
-                'user_id' => (int) $campaign['user_id'],
-                'campaign_id' => (int) $campaign['id'],
-                'usage_id' => (int) $gate['id'] > 0 ? (int) $gate['id'] : null,
-                'video_job_id' => $newJobId,
-                'stage' => 'video',
-                'provider' => $taskProvider,
-                'model' => $providerName,
-                'units' => 1,
-                'seconds' => $seconds,
-                'attempt_status' => 'succeeded',
-                'cost_basis' => 'estimated',
-                'idempotency_key' => 'preview_video:' . (int) $campaign['id'] . ':' . $newJobId . ':' . ($firstTask !== '' ? $firstTask : 'scene0'),
-            ]);
-        }
-        return [
-            'ok' => true,
-            'code' => '',
-            'job_id' => $newJobId,
-            'status' => 'processing',
-            'dispatch_ms' => (int) ($dispatch['dispatch_ms'] ?? 0),
-        ];
     }
 
     $initialStatus = ($providerName === 'local' && rateb_video_free_only_mode()) ? 'processing' : 'queued';
@@ -750,74 +644,6 @@ function rateb_video_start(PDO $pdo, array $campaign, array $strategyRow, array 
     return ['ok' => true, 'code' => '', 'job_id' => $jobId, 'status' => $initialStatus];
 }
 
-/**
- * Call verified-free providers immediately (same request failover on 429).
- *
- * @param array<int,array<string,mixed>> $scenes
- * @return array{ok:bool,code:string,scenes:array<int,array<string,mixed>>,dispatch_ms:int}
- */
-function rateb_video_dispatch_free_immediate(PDO $pdo, array $campaign, FreeOnlineVideoManager $provider, array $scenes): array
-{
-    $started = hrtime(true);
-    if ($scenes === [] || !is_array($scenes[0] ?? null)) {
-        return ['ok' => false, 'code' => 'invalid', 'scenes' => $scenes, 'dispatch_ms' => 0];
-    }
-    $scene = $scenes[0];
-    $t2v = ((string) ($scene['mode'] ?? '') === 't2v') || (int) ($scene['image_id'] ?? 0) < 1;
-    try {
-        if ($t2v) {
-            $created = $provider->generateFromText(
-                (string) ($scene['prompt'] ?? ''),
-                (int) ($scene['duration'] ?? 10),
-                (string) ($scene['ratio'] ?? rateb_video_ratio()),
-                true
-            );
-        } else {
-            $image = $pdo->prepare('SELECT * FROM campaign_media WHERE id = ? AND campaign_id = ? AND user_id = ? AND kind = \'image\'');
-            $image->execute([(int) ($scene['image_id'] ?? 0), (int) $campaign['id'], (int) $campaign['user_id']]);
-            $row = $image->fetch(PDO::FETCH_ASSOC);
-            if (!$row) {
-                return ['ok' => false, 'code' => 'missing_image', 'scenes' => $scenes, 'dispatch_ms' => 0];
-            }
-            $created = $provider->generateFromImage(
-                rateb_video_image_data_uri($row),
-                (string) ($scene['prompt'] ?? ''),
-                (int) ($scene['duration'] ?? 5),
-                rateb_video_ratio(),
-                true
-            );
-        }
-        $taskId = (string) ($created['task_id'] ?? '');
-        if ($taskId === '') {
-            throw new RuntimeException('provider');
-        }
-        $scenes[0]['task_id'] = $taskId;
-        $scenes[0]['status'] = 'processing';
-        if ($t2v) {
-            $scenes[0]['mode'] = 't2v';
-        }
-        return [
-            'ok' => true,
-            'code' => '',
-            'scenes' => $scenes,
-            'dispatch_ms' => (int) ((hrtime(true) - $started) / 1_000_000),
-        ];
-    } catch (RuntimeException $error) {
-        $code = $error->getMessage();
-        if ($code === 'http_429' || $code === 'provider_busy') {
-            $code = 'provider_busy';
-        } elseif (!in_array($code, ['not_configured', 'auth', 'rejected', 'rejected_image', 'rejected_model', 'rejected_credit', 'timeout', 'provider', 'invalid', 'missing_image', 'no_free_video_provider'], true)) {
-            $code = 'provider';
-        }
-        return [
-            'ok' => false,
-            'code' => $code,
-            'scenes' => $scenes,
-            'dispatch_ms' => (int) ((hrtime(true) - $started) / 1_000_000),
-        ];
-    }
-}
-
 function rateb_video_fail(PDO $pdo, array $job, string $code): void
 {
     $update = $pdo->prepare("UPDATE video_jobs SET status = 'failed', error_code = ?, lock_token = NULL WHERE id = ? AND user_id = ? AND status <> 'failed'");
@@ -845,7 +671,7 @@ function rateb_video_defer_busy(PDO $pdo, array $job, string $code = 'provider_b
         $job['error_code'] = $code === 'http_429' ? 'provider_busy' : $code;
         return $job;
     }
-    $backoff = rateb_video_registry_cooldown_seconds('agnes', $attempts + 1);
+    $backoff = rateb_video_registry_cooldown_seconds('runware', $attempts + 1);
     rateb_video_queue_defer($pdo, $job, $code === 'http_429' ? 'provider_busy' : $code, $backoff);
     $job['status'] = 'queued';
     $job['error_code'] = $code === 'http_429' ? 'provider_busy' : $code;
@@ -884,6 +710,14 @@ function rateb_video_advance(PDO $pdo, array $job, array $campaign): array
         return $job;
     }
     $provider = rateb_video_provider();
+    $jobProviderEarly = strtolower(trim((string) ($job['provider'] ?? '')));
+    // Obsolete experimental provider jobs: fail closed (no legacy adapters remain).
+    if (in_array($jobProviderEarly, ['free_chain', 'free', 'agnes', 'zhipu', 'magic_hour', 'fal', 'replicate', 'runway', 'private', 'wan'], true)) {
+        rateb_video_fail($pdo, $job, 'provider_removed');
+        $job['status'] = 'failed';
+        $job['error_code'] = 'provider_removed';
+        return $job;
+    }
     $localFrame = null;
     try {
         foreach ($scenes as $index => $scene) {
@@ -907,42 +741,8 @@ function rateb_video_advance(PDO $pdo, array $job, array $campaign): array
                 if ($t2v && ($jobProvider === 'local' || $jobProvider === '')) {
                     throw new RuntimeException('no_verified_video_capacity');
                 }
-                if ($jobProvider === 'free_chain') {
-                    if (!$provider instanceof FreeOnlineVideoManager || !$provider->configured()) {
-                        throw new RuntimeException(
-                            rateb_video_registry_all_cooling_or_unavailable()
-                                ? 'http_429'
-                                : 'no_free_video_provider'
-                        );
-                    }
-                }
                 $singleAttemptId = rateb_new_provider_attempt_id('video_scene' . $index);
-                $recordManagerAttempts = static function () use ($provider, $pdo, $campaign, $job, $jobProvider, $scene): bool {
-                    if (!$provider instanceof FreeOnlineVideoManager) {
-                        return false;
-                    }
-                    $drained = $provider->drainAttempts();
-                    if ($drained === []) {
-                        return false;
-                    }
-                    foreach ($drained as $vAtt) {
-                        rateb_record_preview_expense($pdo, [
-                            'user_id' => (int) $campaign['user_id'],
-                            'campaign_id' => (int) $campaign['id'],
-                            'usage_id' => (int) ($job['usage_id'] ?? 0) > 0 ? (int) $job['usage_id'] : null,
-                            'video_job_id' => (int) $job['id'],
-                            'stage' => 'video',
-                            'provider' => (string) ($vAtt['provider'] ?? $jobProvider),
-                            'model' => $jobProvider,
-                            'units' => 1,
-                            'seconds' => (int) ($vAtt['seconds'] ?? ($scene['duration'] ?? 5)),
-                            'attempt_status' => !empty($vAtt['ok']) ? 'succeeded' : 'failed',
-                            'cost_basis' => 'estimated',
-                            'idempotency_key' => 'preview_video:' . (int) $campaign['id'] . ':' . (string) $vAtt['attempt_id'],
-                        ]);
-                    }
-                    return true;
-                };
+                $recordedViaManager = false;
                 if ($t2v) {
                     try {
                         $created = $provider->generateFromText(
@@ -950,24 +750,21 @@ function rateb_video_advance(PDO $pdo, array $job, array $campaign): array
                             (int) $scene['duration'],
                             rateb_video_ratio()
                         );
-                        $recordedViaManager = $recordManagerAttempts();
                     } catch (RuntimeException $t2vErr) {
-                        if (!$recordManagerAttempts()) {
-                            rateb_record_preview_expense($pdo, [
-                                'user_id' => (int) $campaign['user_id'],
-                                'campaign_id' => (int) $campaign['id'],
-                                'usage_id' => (int) ($job['usage_id'] ?? 0) > 0 ? (int) $job['usage_id'] : null,
-                                'video_job_id' => (int) $job['id'],
-                                'stage' => 'video',
-                                'provider' => $jobProvider !== '' ? $jobProvider : $provider->name(),
-                                'model' => $jobProvider,
-                                'units' => 1,
-                                'seconds' => (int) ($scene['duration'] ?? 5),
-                                'attempt_status' => 'failed',
-                                'cost_basis' => 'estimated',
-                                'idempotency_key' => 'preview_video:' . (int) $campaign['id'] . ':' . $singleAttemptId,
-                            ]);
-                        }
+                        rateb_record_preview_expense($pdo, [
+                            'user_id' => (int) $campaign['user_id'],
+                            'campaign_id' => (int) $campaign['id'],
+                            'usage_id' => (int) ($job['usage_id'] ?? 0) > 0 ? (int) $job['usage_id'] : null,
+                            'video_job_id' => (int) $job['id'],
+                            'stage' => 'video',
+                            'provider' => $jobProvider !== '' ? $jobProvider : $provider->name(),
+                            'model' => $jobProvider,
+                            'units' => 1,
+                            'seconds' => (int) ($scene['duration'] ?? 5),
+                            'attempt_status' => 'failed',
+                            'cost_basis' => 'estimated',
+                            'idempotency_key' => 'preview_video:' . (int) $campaign['id'] . ':' . $singleAttemptId,
+                        ]);
                         throw $t2vErr;
                     }
                     $scenes[$index]['mode'] = 't2v';
@@ -978,8 +775,8 @@ function rateb_video_advance(PDO $pdo, array $job, array $campaign): array
                     if (!$row) {
                         throw new RuntimeException('missing_image');
                     }
-                    // Local jobs (free-only instant path) always Ken Burns. Online free_chain stays online-only.
-                    if ($jobProvider === 'local' || (!$provider->configured() && $jobProvider !== 'free_chain')) {
+                    // Local free-only path: Ken Burns. Online path is Runware-only.
+                    if ($jobProvider === 'local' || !$provider->configured()) {
                         $localFrame = rateb_video_local_clip($campaign, $job, $index, $row, (int) $scene['duration'], $sceneRatio, $localFrame);
                         $scenes[$index]['status'] = 'ready';
                         $scenes[$index]['local'] = true;
@@ -996,36 +793,23 @@ function rateb_video_advance(PDO $pdo, array $job, array $campaign): array
                             (int) $scene['duration'],
                             rateb_video_ratio()
                         );
-                        $recordedViaManager = $recordManagerAttempts();
                     } catch (RuntimeException $providerError) {
-                        if (!$recordManagerAttempts()) {
-                            rateb_record_preview_expense($pdo, [
-                                'user_id' => (int) $campaign['user_id'],
-                                'campaign_id' => (int) $campaign['id'],
-                                'usage_id' => (int) ($job['usage_id'] ?? 0) > 0 ? (int) $job['usage_id'] : null,
-                                'video_job_id' => (int) $job['id'],
-                                'stage' => 'video',
-                                'provider' => $jobProvider !== '' ? $jobProvider : $provider->name(),
-                                'model' => $jobProvider,
-                                'units' => 1,
-                                'seconds' => (int) ($scene['duration'] ?? 5),
-                                'attempt_status' => 'failed',
-                                'cost_basis' => 'estimated',
-                                'idempotency_key' => 'preview_video:' . (int) $campaign['id'] . ':' . $singleAttemptId,
-                            ]);
-                        }
-                        // Direct / free_chain: never silent local fallback.
-                        if ($jobProvider === 'free_chain' || $providerError->getMessage() !== 'rejected_credit') {
-                            throw $providerError;
-                        }
-                        $localFrame = rateb_video_local_clip($campaign, $job, $index, $row, (int) $scene['duration'], $sceneRatio, $localFrame);
-                        $scenes[$index]['status'] = 'ready';
-                        $scenes[$index]['local'] = true;
-                        $pdo->prepare("UPDATE video_jobs SET status = 'processing', storyboard = ? WHERE id = ?")->execute([
-                            json_encode($scenes, JSON_UNESCAPED_UNICODE),
-                            (int) $job['id'],
+                        rateb_record_preview_expense($pdo, [
+                            'user_id' => (int) $campaign['user_id'],
+                            'campaign_id' => (int) $campaign['id'],
+                            'usage_id' => (int) ($job['usage_id'] ?? 0) > 0 ? (int) $job['usage_id'] : null,
+                            'video_job_id' => (int) $job['id'],
+                            'stage' => 'video',
+                            'provider' => $jobProvider !== '' ? $jobProvider : $provider->name(),
+                            'model' => $jobProvider,
+                            'units' => 1,
+                            'seconds' => (int) ($scene['duration'] ?? 5),
+                            'attempt_status' => 'failed',
+                            'cost_basis' => 'estimated',
+                            'idempotency_key' => 'preview_video:' . (int) $campaign['id'] . ':' . $singleAttemptId,
                         ]);
-                        continue;
+                        // Never silent local fallback for online Runware failures.
+                        throw $providerError;
                     }
                 }
                 $scenes[$index]['task_id'] = $created['task_id'];
@@ -1136,15 +920,7 @@ function rateb_video_advance(PDO $pdo, array $job, array $campaign): array
             $job['error_code'] = '';
             return $job;
         }
-        // Free-chain: never soft-queue for later retries. Fail immediately (zero waiting queue).
-        if ((string) ($job['provider'] ?? '') === 'free_chain'
-            && ($code === 'http_429' || $code === 'provider_busy' || $code === 'no_free_video_provider')) {
-            rateb_video_fail($pdo, $job, $code === 'http_429' ? 'provider_busy' : $code);
-            $job['status'] = 'failed';
-            $job['error_code'] = $code === 'http_429' ? 'provider_busy' : $code;
-            return $job;
-        }
-        // Non-free providers may still soft-defer (legacy paid path only).
+        // Soft-defer only for transient Runware busy responses.
         if ($code === 'http_429' || $code === 'provider_busy') {
             return rateb_video_defer_busy($pdo, $job, $code);
         }
@@ -1195,7 +971,7 @@ function rateb_video_notify_ready(PDO $pdo, array $job, array $campaign): void
 function rateb_video_local_clip(array $campaign, array $job, int $index, array $imageRow, int $seconds, string $ratio = '9:16', ?array $forcedFrame = null): array
 {
     // Encode from the original campaign file. Do not reuse rateb_video_prompt_jpeg()
-    // here — that helper shrinks to 720x1280 for Runway and ruins local sharpness.
+    // here — that helper shrinks to 720x1280 for provider prompts and ruins local sharpness.
     $source = media_absolute_path($imageRow);
     if (!is_file($source)) {
         throw new RuntimeException('rejected_image');
@@ -1253,8 +1029,9 @@ function rateb_video_local_clip(array $campaign, array $job, int $index, array $
 
 /**
  * Local royalty-free beds (ffmpeg-synthesized). No paid purchase.
+ * NOT AI music/SFX — distinct from Runware AI audio (unverified → unavailable).
  *
- * @return array{music:string,sfx:string}
+ * @return array{music:string,sfx:string,audio_kind:string,local_ffmpeg_bed:bool,ai_generation:bool,provider:string}
  */
 function rateb_video_audio_bed_paths(): array
 {
@@ -1290,6 +1067,10 @@ function rateb_video_audio_bed_paths(): array
     return [
         'music' => is_file($music) ? $music : '',
         'sfx' => is_file($sfx) ? $sfx : '',
+        'audio_kind' => 'local_ffmpeg_bed',
+        'local_ffmpeg_bed' => true,
+        'ai_generation' => false,
+        'provider' => 'local_ffmpeg',
     ];
 }
 

@@ -18,20 +18,19 @@ if (is_readable($ini)) {
 }
 
 foreach ([
-    'RATEB_AI_API_KEY',
-    'DEEPSEEK_API_KEY',
-    'HORDE_API_KEY',
+    'RUNWARE_API_KEY',
     'SAWTAK_API_KEY',
+    'EASYVOICE_API_KEY',
     'MOYASAR_SECRET_KEY',
     'MOYASAR_PUBLISHABLE_KEY',
     'MOYASAR_WEBHOOK_SECRET',
-    'RUNWAY_API_KEY',
 ] as $key) {
     $value = getenv($key);
     echo $key . '=' . (is_string($value) && trim($value) !== '' ? 'present' : 'absent') . PHP_EOL;
 }
 
 $ai = require dirname(__DIR__) . '/config/ai.php';
-echo 'resolved.text=' . (trim((string) ($ai['api_key'] ?? '')) !== '' ? 'present' : 'absent') . PHP_EOL;
+echo 'resolved.provider=' . (string) ($ai['provider'] ?? '') . PHP_EOL;
+echo 'resolved.runware=' . (trim((string) ($ai['runware_api_key'] ?? '')) !== '' ? 'present' : 'absent') . PHP_EOL;
 echo 'resolved.moyasar_secret=' . (trim((string) ($ai['moyasar_secret_key'] ?? '')) !== '' ? 'present' : 'absent') . PHP_EOL;
 echo 'resolved.moyasar_webhook=' . (trim((string) ($ai['moyasar_webhook_secret'] ?? '')) !== '' ? 'present' : 'absent') . PHP_EOL;

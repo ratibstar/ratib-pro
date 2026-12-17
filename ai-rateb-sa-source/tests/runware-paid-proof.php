@@ -76,10 +76,10 @@ try {
 }
 check($blocked, 'paid approval without owner permit rejects before provider POST');
 
-// --- Zhipu path unchanged ---
-check(rateb_video_owner_free_proof_allowed_providers() === ['zhipu'], 'Zhipu remains sole free-proof provider');
-check(rateb_video_owner_free_proof_zero_cost_gate('zhipu')['ok'] === false, 'Zhipu zero-cost gate still fail-closed');
-check(rateb_video_owner_free_proof_zero_cost_gate('runware')['code'] === 'provider_not_allowed', 'Runware not on Zhipu zero-cost gate');
+// --- Legacy free-proof path removed ---
+check(rateb_video_owner_free_proof_allowed_providers() === [], 'legacy free-proof providers removed');
+check(rateb_video_owner_free_proof_zero_cost_gate('zhipu')['code'] === 'provider_removed', 'Zhipu zero-cost gate removed');
+check(rateb_video_owner_free_proof_zero_cost_gate('runware')['code'] === 'provider_removed', 'Runware not on free-proof gate');
 
 // --- Commercial-use fixture ---
 $actor = ['type' => 'owner', 'user_id' => 9, 'email' => 'owner@example.test', 'name' => 'Owner'];
@@ -158,16 +158,9 @@ foreach (preg_split("/\n/", $auditBlob) ?: [] as $line) {
 }
 check($labWroteFreeAccepted === false, 'lab success does not write owner_free_proof_accepted for runware');
 
-// Ensure a forged owner_free_proof_accepted WOULD promote — proving why we must not write it.
-rateb_video_free_audit_write([
-    'event' => 'owner_free_proof_accepted',
-    'provider' => 'agnes',
-    'task_id' => 'agnes-demo',
-    'mp4_validated' => true,
-    'ts' => gmdate('c'),
-]);
-$agnesEv = rateb_video_render_evidence();
-check(($agnesEv['agnes']['create_verified'] ?? false) === true, 'owner_free_proof_accepted still promotes other providers unchanged');
+// Evidence map is Runware-only after cleanup.
+$legacyEv = rateb_video_render_evidence();
+check(array_keys($legacyEv) === ['runware'], 'render evidence map is Runware-only');
 
 // Customer dispatch policy still requires create_verified — runware stays false.
 $policy = rateb_video_eligibility_policy(true, true, true, rateb_video_create_success_proven('runware'));
@@ -182,8 +175,8 @@ check(rateb_video_runware_paid_dispatch_allowed() === false, 'clearing inflight 
 // Balance floor constant wired (no live probe).
 check(RATEB_RUNWARE_PAID_MIN_BALANCE_USD === 5.0, 'balance floor is $5');
 check(RATEB_RUNWARE_PAID_MAX_COST_USD === 0.50, 'local post-response acceptance ceiling is $0.50');
-$pricingSrc = (string) file_get_contents(__DIR__ . '/../app/video/free-adapters.php');
-check(str_contains($pricingSrc, 'NOT a provider-enforced'), 'ceiling comment denies provider guarantee');
+$pricingSrc = (string) file_get_contents(__DIR__ . '/../app/video/runware-video-adapter.php');
+check(str_contains($pricingSrc, 'NOT a provider-enforced') || str_contains($pricingSrc, 'not a provider-enforced') || str_contains($pricingSrc, 'local post-response'), 'ceiling comment denies provider guarantee');
 $adapterSrc = (string) file_get_contents(__DIR__ . '/../app/ai/runware/owner-video-adapter.php');
 check(str_contains($adapterSrc, 'estimate only') || str_contains($adapterSrc, 'policy *estimate*') || str_contains($adapterSrc, 'Estimate'), 'estimate labeled as estimate');
 check(str_contains($adapterSrc, 'provider_presubmit_cap'), 'pricing policy exposes no provider presubmit cap');

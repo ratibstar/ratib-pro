@@ -42,10 +42,10 @@ function proof(int $ageSeconds = 3600, string $kind = 'completed_video_job'): ar
     return ['create_verified' => true, 'evidence' => ['kind' => $kind, 'ref' => 'video_job:' . random_int(1, 99999), 'at' => iso(time() - $ageSeconds)], 'exhausted' => false, 'blocked_until' => ''];
 }
 
-/** Ready snapshot data (3 independent groups, funded, fresh) with optional overrides. */
+/** Ready snapshot data (Runware-only independent group, funded, fresh) with optional overrides. */
 function snapshot_data(array $providers = [], array $override = []): array
 {
-    $providers = $providers !== [] ? $providers : ['agnes' => proof(), 'magic_hour' => proof(), 'runware' => proof()];
+    $providers = $providers !== [] ? $providers : ['runware' => proof()];
     return array_replace([
         'schema' => RATEB_CAPACITY_SNAPSHOT_SCHEMA,
         'generator' => RATEB_CAPACITY_SNAPSHOT_GENERATOR,
@@ -145,7 +145,7 @@ const USER = 41;
 const OTHER = 77;
 const TOKEN = 'csrf-test-token-0123456789';
 $session = ['user_id' => USER, 'csrf_token' => TOKEN];
-$deny = snapshot_raw(snapshot_data(['agnes' => proof(), 'replicate' => proof()], ['funding' => ['usd' => 0.05, 'verified_at' => iso(time() - 60), 'source' => 'runware_account']]));
+$deny = snapshot_raw(snapshot_data(['runware' => proof()], ['funding' => ['usd' => 0.05, 'verified_at' => iso(time() - 60), 'source' => 'runware_account']]));
 $allow = snapshot_raw(snapshot_data());
 $savePost = ['csrf_token' => TOKEN, 'title' => 'Perfume launch', 'product_name' => 'Oud', 'description' => 'Luxury', 'status' => 'draft'];
 $denyMsgEn = 'New campaigns cannot open right now';
@@ -200,7 +200,7 @@ $gateFn = substr($gateFile, at_pos($gateFile, 'function rateb_campaign_creation_
 check(preg_match('/\$_(POST|GET|REQUEST|COOKIE|SERVER)\b/', $gateFn) !== 1, 'gate decision reads no client input (POST/GET/REQUEST/COOKIE/SERVER)');
 check(preg_match('/\$_(POST|GET|REQUEST|COOKIE)\b/', src('app/video/production-capacity.php')) !== 1, 'production-capacity decision reads no client input');
 $snapSrc = src('app/video/campaign-capacity-snapshot.php');
-check(str_contains($gateFn, 'rateb_campaign_capacity_snapshot_decide()') && str_contains($snapSrc, 'const RATEB_CAPACITY_MIN_INDEPENDENT = 3;') && str_contains($snapSrc, 'const RATEB_CAPACITY_MIN_FUNDED_USD = 1.0;'), 'gate decides from the local snapshot: 3 independent providers + $1 funding');
+check(str_contains($gateFn, 'rateb_campaign_capacity_snapshot_decide()') && str_contains($snapSrc, 'const RATEB_CAPACITY_MIN_INDEPENDENT = 1;') && str_contains($snapSrc, 'const RATEB_CAPACITY_MIN_FUNDED_USD = 1.0;'), 'gate decides from the local snapshot: 1 independent provider + $1 funding');
 
 $guard = src('config/guard.php');
 check((bool) preg_match('/function verify_csrf\(\): void\s*\{.*?http_response_code\(419\);\s*exit/s', $guard), 'guard.php CSRF failure still returns 419 and exits');
@@ -231,7 +231,7 @@ $r = run_case(['endpoint' => 'campaign-save.php', 'session' => $session + ['vide
 check($r['http'] === 503 && nothing_written($r), 'save deny: forged client capacity fields/headers/session flags are ignored');
 
 foreach ([
-    'only 2 ready providers' => snapshot_raw(snapshot_data(['agnes' => proof(), 'magic_hour' => proof()])),
+    'no ready providers' => snapshot_raw(snapshot_data(['agnes' => proof(), 'magic_hour' => proof()])),
     'funded below $1' => snapshot_raw(snapshot_data([], ['funding' => ['usd' => 0.5, 'verified_at' => iso(time() - 60), 'source' => 'runware_account']])),
     'malformed snapshot (fail closed)' => '{not json',
 ] as $label => $signal) {
@@ -282,7 +282,15 @@ $r = run_case(['endpoint' => 'campaign-copy.php', 'session' => $session, 'post' 
 check($r['http'] === 419 && $r['gate_calls'] === 0 && nothing_written($r), 'copy bad CSRF: 419 before gate/DB');
 
 // ---- rateb_idea_commit (campaign-new.php confirm) --------------------------------------
-$draft = ['idea' => 'عطر عود فاخر', 'extract' => ['product' => 'عطر عود', 'audience' => 'رجال', 'objective' => 'مبيعات'], 'files' => [], 'language' => 'ar'];
+$draft = [
+    'idea' => 'عطر عود فاخر',
+    'extract' => ['product' => 'عطر عود', 'audience' => 'رجال', 'objective' => 'مبيعات'],
+    'files' => [],
+    'language' => 'ar',
+    'voice_source' => 'external',
+    'voice_gender' => 'male',
+    'voice_id' => 'hamsa_ksa_fahd',
+];
 $r = run_case(['endpoint' => 'idea_commit', 'session' => $session, 'draft' => $draft, 'signal' => $deny]);
 check($r['thrown'] === 'video_capacity_gate' && $r['returned'] === null && nothing_written($r), 'idea commit deny: throws video_capacity_gate, nothing written');
 
@@ -294,7 +302,15 @@ check($r['thrown'] === '' && $r['returned'] === 9001 && inserts($r, 'campaigns')
 
 // ---- campaign-new.php wizard first step (Vision / upload processing) -------------------
 $images = ['files' => ['name' => ['a.png', 'b.png'], 'type' => ['image/png', 'image/png'], 'tmp_name' => ['/tmp/x1', '/tmp/x2'], 'error' => [0, 0], 'size' => [10, 10]]];
-$wizardPost = ['csrf_token' => TOKEN, 'step' => 'understand', 'idea' => 'عطر عود فاخر للرجال', 'campaign_language' => 'ar'];
+$wizardPost = [
+    'csrf_token' => TOKEN,
+    'step' => 'understand',
+    'idea' => 'عطر عود فاخر للرجال',
+    'campaign_language' => 'ar',
+    'voice_source' => 'external',
+    'gender' => 'male',
+    'voice' => 'hamsa_ksa_fahd',
+];
 $staleRaw = snapshot_raw(snapshot_data([], ['generated_at' => iso(time() - 901), 'funding' => ['usd' => 5.0, 'verified_at' => iso(time() - 901), 'source' => 'runware_account']]));
 foreach ([
     'missing snapshot' => null,
@@ -342,14 +358,14 @@ check(substr_count($wizard, 'rateb_idea_accept_files(') === 1 && substr_count(sr
 $now = time();
 $eval = static fn (mixed $data, string $secret = SECRET): array => rateb_campaign_capacity_snapshot_evaluate($data, $secret, $now);
 $signed = static fn (array $data): array => rateb_campaign_capacity_snapshot_sign($data, SECRET);
-check($eval($signed(snapshot_data()))['ok'] === true, 'rule: signed, fresh, funded, 3 independent providers -> accept');
+check($eval($signed(snapshot_data()))['ok'] === true, 'rule: signed, fresh, funded, Runware-ready -> accept');
 check($eval(null)['code'] === 'snapshot_missing', 'rule: missing snapshot denies');
 check($eval(false)['code'] === 'snapshot_malformed' && $eval([1, 2])['code'] === 'snapshot_malformed' && $eval('x')['code'] === 'snapshot_malformed', 'rule: malformed snapshot denies');
 check($eval($signed(snapshot_data()), '')['code'] === 'snapshot_untrusted', 'rule: no signing secret configured denies');
 check($eval(rateb_campaign_capacity_snapshot_sign(snapshot_data(), str_repeat('z', 40)))['code'] === 'snapshot_untrusted', 'rule: signature from another key denies');
 check($eval(snapshot_data())['code'] === 'snapshot_untrusted', 'rule: unsigned snapshot denies');
-$tampered = $signed(snapshot_data(['agnes' => proof(), 'magic_hour' => proof()]));
-$tampered['providers']['runware'] = proof();
+$tampered = $signed(snapshot_data([]));
+$tampered['providers']['agnes'] = proof();
 check($eval($tampered)['code'] === 'snapshot_untrusted', 'rule: provider added after signing denies');
 $tampered = $signed(snapshot_data([], ['funding' => ['usd' => 0.05, 'verified_at' => iso($now - 60), 'source' => 'runware_account']]));
 $tampered['funding']['usd'] = 999.0;
@@ -366,7 +382,7 @@ check($eval($signed(snapshot_data([], ['funding' => ['usd' => '5', 'verified_at'
 check($eval($signed(snapshot_data([], ['funding' => ['usd' => 0.99, 'verified_at' => iso($now), 'source' => 'runware_account']])))['code'] === 'funding_below_threshold', 'rule: funding below $1 denies');
 check($eval($signed(snapshot_data([], ['providers' => 'all'])))['code'] === 'snapshot_malformed', 'rule: incomplete providers section denies');
 
-$withOne = static fn (array $row): array => $signed(snapshot_data(['agnes' => proof(), 'magic_hour' => proof(), 'runware' => $row]));
+$withOne = static fn (array $row): array => $signed(snapshot_data(['runware' => $row]));
 foreach ([
     'create_verified as string' => ['create_verified' => 'true'] + proof(),
     'provider "accepted" response as evidence' => array_replace(proof(), ['evidence' => ['kind' => 'accepted', 'ref' => 'x', 'at' => iso($now)]]),
@@ -383,23 +399,21 @@ foreach ([
     'block state missing' => array_diff_key(proof(), ['blocked_until' => 1]),
 ] as $label => $row) {
     $d = $eval($withOne($row));
-    check($d['ok'] === false && $d['code'] === 'insufficient_verified_providers', 'rule: third provider not counted when ' . $label);
+    check($d['ok'] === false && $d['code'] === 'insufficient_verified_providers', 'rule: Runware not counted when ' . $label);
 }
 check($eval($withOne(array_replace(proof(), ['blocked_until' => iso($now - 60)])))['ok'] === true, 'rule: expired create block no longer excludes a provider');
-check($eval($signed(snapshot_data(['agnes' => proof(), 'fal' => proof(), 'replicate' => proof()])))['code'] === 'insufficient_verified_providers', 'rule: fal + Replicate share MiniMax upstream and count once');
-check($eval($signed(snapshot_data(['agnes' => proof(), 'magic_hour' => proof(), 'fal' => proof(), 'replicate' => proof()])))['ok'] === true, 'rule: 3 distinct independence groups accept');
-check($eval($signed(snapshot_data(['runway' => proof(), 'local' => proof(), 'free_chain' => proof(), 'agnes' => proof()])))['code'] === 'insufficient_verified_providers', 'rule: unknown/local/aggregate providers never count');
-check($eval($signed(snapshot_data(['agnes' => proof(3600, 'owner_free_proof_mp4'), 'magic_hour' => proof(), 'zhipu' => proof()])))['ok'] === true, 'rule: MP4-validated owner proof is valid create evidence');
+check($eval($signed(snapshot_data(['agnes' => proof(), 'fal' => proof(), 'replicate' => proof()])))['code'] === 'insufficient_verified_providers', 'rule: legacy providers never count');
+check($eval($signed(snapshot_data(['runway' => proof(), 'local' => proof(), 'free_chain' => proof()])))['code'] === 'insufficient_verified_providers', 'rule: unknown/local/aggregate providers never count');
+check($eval($signed(snapshot_data(['runware' => proof(3600, 'owner_free_proof_mp4')])))['ok'] === true, 'rule: MP4-validated owner proof is valid create evidence');
 
 // ---- File-level decision, env flags, local-only proof ----------------------------------
 $snapPath = rateb_campaign_capacity_snapshot_path();
 putenv('RATEB_CAPACITY_SNAPSHOT_SECRET=' . SECRET);
 @unlink($snapPath);
-foreach (['RATEB_VIDEO_FREE_ONLY', 'RATEB_AGNES_FREE_ENTITLEMENT', 'RATEB_MAGIC_HOUR_FREE_ENTITLEMENT', 'RATEB_REPLICATE_FREE_ENTITLEMENT', 'RATEB_RUNWARE_FREE_ENTITLEMENT', 'RATEB_ZHIPU_FREE_ENTITLEMENT', 'RATEB_VIDEO_PAID_APPROVED', 'RATEB_FAL_PAID_APPROVED', 'RATEB_RUNWARE_PAID_APPROVED'] as $flag) {
+foreach (['RATEB_VIDEO_FREE_ONLY', 'RATEB_VIDEO_PAID_APPROVED', 'RATEB_RUNWARE_PAID_APPROVED'] as $flag) {
     putenv($flag . '=1');
 }
 putenv('RUNWARE_API_KEY=test-key');
-putenv('MAGIC_HOUR_API_KEY=test-key');
 check(rateb_campaign_capacity_snapshot_decide()['code'] === 'snapshot_missing', 'env entitlement/paid-approval flags and API keys never substitute for a snapshot');
 file_put_contents($snapPath, str_repeat(' ', RATEB_CAPACITY_SNAPSHOT_MAX_BYTES + 1));
 check(rateb_campaign_capacity_snapshot_decide()['code'] === 'snapshot_malformed', 'oversized snapshot file denies');

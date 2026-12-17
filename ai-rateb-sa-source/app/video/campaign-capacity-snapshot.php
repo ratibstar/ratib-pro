@@ -23,24 +23,18 @@ const RATEB_CAPACITY_SNAPSHOT_MAX_SKEW = 120;
 const RATEB_CAPACITY_SNAPSHOT_MAX_BYTES = 65536;
 const RATEB_CAPACITY_EVIDENCE_MAX_AGE = 2592000;
 const RATEB_CAPACITY_MIN_FUNDED_USD = 1.0;
-const RATEB_CAPACITY_MIN_INDEPENDENT = 3;
+const RATEB_CAPACITY_MIN_INDEPENDENT = 1;
 const RATEB_CAPACITY_EVIDENCE_KINDS = ['completed_video_job', 'owner_free_proof_mp4'];
 
 /**
- * Independence groups for the AI video chain. fal and Replicate both default to the
- * upstream MiniMax video-01 model, so together they count as one independent provider.
+ * Independence groups for the AI video chain (Runware-only).
  *
  * @return array<string,string>
  */
 function rateb_campaign_capacity_independence_groups(): array
 {
     return [
-        'zhipu' => 'zhipu_cogvideox',
-        'agnes' => 'agnes',
-        'magic_hour' => 'magic_hour_ltx',
         'runware' => 'runware_pixverse',
-        'fal' => 'minimax',
-        'replicate' => 'minimax',
     ];
 }
 

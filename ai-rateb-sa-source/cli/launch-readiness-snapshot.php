@@ -32,13 +32,11 @@ echo "PHP=" . PHP_VERSION . PHP_EOL;
 echo "features=" . json_encode(rateb_features(db()), JSON_UNESCAPED_UNICODE) . PHP_EOL;
 echo "public_site=" . (platform_setting_bool(db(), 'public_site_enabled', true) ? '1' : '0') . PHP_EOL;
 echo "maintenance=" . (platform_setting_bool(db(), 'maintenance_mode', false) ? '1' : '0') . PHP_EOL;
-echo $presence('text_api_key', $ai['api_key'] ?? '') . PHP_EOL;
 echo 'text_provider=' . (string) ($ai['provider'] ?? 'unset') . PHP_EOL;
-echo 'text_base=' . (string) ($ai['base_url'] ?? '') . PHP_EOL;
-echo $presence('ai_horde', $ai['horde_api_key'] ?? '') . PHP_EOL;
+echo $presence('runware', $ai['runware_api_key'] ?? getenv('RUNWARE_API_KEY') ?: '') . PHP_EOL;
 echo $presence('sawtak', $ai['sawtak_api_key'] ?? '') . PHP_EOL;
-echo $presence('runway', getenv('RUNWAY_API_KEY') ?: ($ai['runway_api_key'] ?? '')) . PHP_EOL;
-echo 'video_provider_env=' . (string) (getenv('RATEB_VIDEO_PROVIDER') ?: 'unset') . PHP_EOL;
+echo $presence('easyvoice', $ai['easyvoice_api_key'] ?? '') . PHP_EOL;
+echo 'video_provider=runware' . PHP_EOL;
 
 $q = static function (string $sql) {
     return (int) db()->query($sql)->fetchColumn();

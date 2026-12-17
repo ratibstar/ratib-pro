@@ -13,48 +13,10 @@ require_once __DIR__ . '/video-provider-readiness.php';
 
 admin_require_permission('operations.view');
 
-$proofNotice = '';
-$proofDetail = '';
 $runwareProofNotice = '';
 $runwareProofDetail = '';
 $runwareRecoveryNotice = '';
 $runwareRecoveryDetail = '';
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['zhipu_owner_free_proof'])) {
-    verify_csrf();
-    if (!admin_actor_is_owner($adminActor)) {
-        $proofNotice = 'owner_only';
-    } else {
-        $action = (string) ($_POST['zhipu_owner_free_proof'] ?? '');
-        if ($action === 'issue_permit') {
-            $issued = rateb_video_owner_free_proof_issue('zhipu', $adminActor, 900);
-            if (!empty($issued['ok'])) {
-                $proofNotice = 'permit_issued';
-                $proofDetail = (string) ($issued['expires_at'] ?? '');
-                admin_audit($pdo, $adminActor, 'zhipu_owner_free_proof_issue', 'video_provider', 0, 'owner', 'expires=' . $proofDetail);
-            } else {
-                $proofNotice = (string) ($issued['code'] ?? 'issue_failed');
-                $proofDetail = (string) ($issued['detail'] ?? '');
-            }
-        } elseif ($action === 'run_create_proof') {
-            // Explicit owner POST only — never automatic. Requires confirm checkbox + active permit.
-            if (empty($_POST['confirm_zero_cost_create'])) {
-                $proofNotice = 'confirm_required';
-            } else {
-                $ran = rateb_video_owner_free_proof_execute_zhipu($adminActor, '');
-                if (!empty($ran['ok'])) {
-                    $proofNotice = 'proof_recorded';
-                    $proofDetail = (string) ($ran['task_id'] ?? '');
-                    admin_audit($pdo, $adminActor, 'zhipu_owner_free_proof_run', 'video_provider', 0, 'owner', 'task=' . $proofDetail . ';entitlement=unchanged');
-                } else {
-                    $proofNotice = (string) ($ran['code'] ?? 'run_failed');
-                    $proofDetail = (string) ($ran['detail'] ?? '');
-                }
-            }
-        } else {
-            $proofNotice = 'invalid';
-        }
-    }
-}
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['runware_owner_paid_proof'])) {
     verify_csrf();
     if (!admin_actor_is_owner($adminActor)) {
@@ -176,8 +138,6 @@ $adminReadiness = rateb_admin_video_readiness_evaluate(
     is_array($dash['video']['snapshot']['providers'] ?? null) ? $dash['video']['snapshot']['providers'] : [],
     (float) ($dash['funding']['funded_usd_estimate'] ?? 0)
 );
-$zhipuPermit = rateb_video_owner_free_proof_active('zhipu');
-$zhipuGate = rateb_video_owner_free_proof_zero_cost_gate('zhipu');
 $runwarePermit = rateb_video_owner_free_proof_active('runware');
 // Static gates only on page render — never probe Runware balance on GET.
 $runwarePreflight = rateb_video_owner_paid_proof_static_gates_runware();
@@ -236,7 +196,7 @@ echo '<tr>'
     . '<th>' . admin_h(admin_t('Readiness reason', 'سبب عدم الجاهزية')) . '</th>'
     . '<th>' . admin_h(admin_t('Provider notes', 'ملاحظات المزوّد')) . '</th>'
     . '</tr>';
-$roles = ['zhipu' => 'primary_candidate', 'agnes' => 'primary', 'magic_hour' => 'free_backup', 'fal' => 'paid_backup', 'runware' => 'paid_backup', 'replicate' => 'backup'];
+$roles = ['runware' => 'sole_external_ai'];
 $pill = static function (bool $ok): string {
     return '<span class="pill ' . ($ok ? 'ok' : 'warn') . '">' . admin_h($ok ? 'yes' : 'no') . '</span>';
 };
@@ -258,43 +218,10 @@ foreach (($adminReadiness['rows'] ?? []) as $row) {
 admin_table_close();
 admin_panel_close();
 
-admin_panel_open(admin_t('Zhipu owner $0 create-proof (one-shot)', 'إثبات إنشاء Zhipu بـ $0 (مرة واحدة للمالك)'));
-echo '<p class="note">' . admin_h(admin_t(
-    'Owner one-shot path only. Create POST is blocked unless account-level exact $0 can be guaranteed (model name/docs are not enough). Success requires polled SUCCESS + validated MP4. Does not set entitlement, customer access, or production-ready. Never automatic.',
-    'مسار المالك لمرة واحدة فقط. إنشاء POST محظور ما لم تُضمن تكلفة $0 على مستوى الحساب (اسم النموذج/التوثيق لا يكفيان). النجاح يتطلب SUCCESS مع MP4 موثّق. لا يفعّل الصلاحية أو وصول العملاء أو الجاهزية. غير تلقائي.'
-)) . '</p>';
-if ($proofNotice !== '') {
-    $okNotice = in_array($proofNotice, ['permit_issued', 'proof_recorded'], true);
-    echo '<p class="flash ' . ($okNotice ? 'ok' : 'bad') . '">' . admin_h($proofNotice . ($proofDetail !== '' ? ' — ' . $proofDetail : '')) . '</p>';
-}
-echo '<ul class="note">';
-echo '<li>' . admin_h(admin_t('Zero-cost gate', 'بوابة التكلفة الصفرية') . ': ' . (!empty($zhipuGate['ok']) ? 'ok' : ('blocked:' . (string) ($zhipuGate['code'] ?? '')))) . '</li>';
-echo '<li>' . admin_h(admin_t('Active permit', 'تصريح نشط') . ': ' . ($zhipuPermit ? ('yes until ' . (string) ($zhipuPermit['expires_at'] ?? '')) : 'no')) . '</li>';
-echo '<li>' . admin_h(admin_t('Permanent entitlement', 'صلاحية دائمة') . ': unchanged by this panel') . '</li>';
-echo '</ul>';
-if (admin_actor_is_owner($adminActor)) {
-    echo '<form method="post" class="stack" style="margin-bottom:12px">';
-    echo '<input type="hidden" name="csrf_token" value="' . admin_h(csrf_token()) . '">';
-    echo '<input type="hidden" name="zhipu_owner_free_proof" value="issue_permit">';
-    echo '<button type="submit" class="btn">' . admin_h(admin_t('Issue one-shot permit (15 min, no create)', 'إصدار تصريح لمرة واحدة (١٥ د، بلا إنشاء)')) . '</button>';
-    echo '</form>';
-    echo '<form method="post" class="stack">';
-    echo '<input type="hidden" name="csrf_token" value="' . admin_h(csrf_token()) . '">';
-    echo '<input type="hidden" name="zhipu_owner_free_proof" value="run_create_proof">';
-    echo '<label><input type="checkbox" name="confirm_zero_cost_create" value="1"> '
-        . admin_h(admin_t('I confirm this is an owner-only cogvideox-flash $0 create-proof with no paid fallback.', 'أؤكد أن هذا إثبات إنشاء $0 للمالك فقط على cogvideox-flash دون مسار مدفوع.'))
-        . '</label>';
-    echo '<button type="submit" class="btn primary">' . admin_h(admin_t('Run one create-proof now', 'تشغيل إثبات إنشاء واحد الآن')) . '</button>';
-    echo '</form>';
-} else {
-    echo '<p class="note">' . admin_h(admin_t('Owner only.', 'للمالك فقط.')) . '</p>';
-}
-admin_panel_close();
-
 admin_panel_open(admin_t('Runware owner paid lab proof (one-shot)', 'إثبات Runware المدفوع للمالك (مرة واحدة)'));
 echo '<p class="note">' . admin_h(admin_t(
-    'Owner paid lab only (pixverse:1@7, 10s, 720p). Requires RATEB_RUNWARE_PAID_APPROVED, commercial-use verification, balance ≥ $5, and a one-shot permit. Billable generate requires paid flag AND inflight permit — free-chain cannot spend. RATEB policy estimate ≈ $0.265 (estimate only — not a guaranteed charge). Local post-response acceptance ceiling $0.50 (RATEB check after provider reports cost — not a provider-enforced maximum). No documented provider pre-submit hard cost cap. Success writes lab audit only (not owner_free_proof_accepted). Never automatic.',
-    'مسار مختبر مدفوع للمالك فقط (pixverse:1@7، ١٠ث، 720p). يتطلب RATEB_RUNWARE_PAID_APPROVED وتوثيق الاستخدام التجاري ورصيداً ≥ $5 وتصريح مرة واحدة. التوليد المدفوع يتطلب العلم والتصريح معاً — السلسلة المجانية لا تصرف. تقدير سياسة راتب ≈ $0.265 (تقدير فقط وليس ضماناً). سقف قبول محلي بعد الاستجابة $0.50 (فحص راتب بعد إبلاغ المزود بالتكلفة — وليس حداً مفروضاً من المزود قبل الإرسال). لا يوجد سقف تكلفة صارم موثّق من المزود قبل الإرسال. النجاح يسجّل تدقيق المختبر فقط. غير تلقائي.'
+    'Owner paid lab only (pixverse:1@7, 10s, 720p). Requires RATEB_RUNWARE_PAID_APPROVED, commercial-use verification, balance ≥ $5, and a one-shot permit. Billable generate requires paid flag AND inflight permit — customer live dispatch stays off by default. RATEB policy estimate ≈ $0.265 (estimate only — not a guaranteed charge). Local post-response acceptance ceiling $0.50 (RATEB check after provider reports cost — not a provider-enforced maximum). No documented provider pre-submit hard cost cap. Success writes lab audit only (not owner_free_proof_accepted). Never automatic.',
+    'مسار مختبر مدفوع للمالك فقط (pixverse:1@7، ١٠ث، 720p). يتطلب RATEB_RUNWARE_PAID_APPROVED وتوثيق الاستخدام التجاري ورصيداً ≥ $5 وتصريح مرة واحدة. التوليد المدفوع يتطلب العلم والتصريح معاً — إرسال العملاء المباشر يبقى مغلقاً افتراضياً. تقدير سياسة راتب ≈ $0.265 (تقدير فقط وليس ضماناً). سقف قبول محلي بعد الاستجابة $0.50 (فحص راتب بعد إبلاغ المزود بالتكلفة — وليس حداً مفروضاً من المزود قبل الإرسال). لا يوجد سقف تكلفة صارم موثّق من المزود قبل الإرسال. النجاح يسجّل تدقيق المختبر فقط. غير تلقائي.'
 )) . '</p>';
 if ($runwareProofNotice !== '') {
     $okRw = in_array($runwareProofNotice, ['permit_issued', 'lab_proof_recorded'], true);

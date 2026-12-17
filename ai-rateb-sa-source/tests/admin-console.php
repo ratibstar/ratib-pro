@@ -26,32 +26,23 @@ $check(admin_role_allowed('admin') === false, 'unknown role is refused');
 $check(csrf_matches('abc', 'abc') === true, 'csrf match');
 $check(csrf_matches('abc', 'abd') === false, 'csrf mismatch');
 $check(csrf_matches('', 'abc') === false, 'empty csrf rejected');
-$check(admin_offset(1) === 0 && admin_offset(2) === 25 && admin_page() === 1, 'pagination offset');
+$check(admin_offset(1) === 0 && admin_offset(2) === admin_per_page() && admin_page() === 1, 'pagination offset');
 $check(admin_like('100%_off') === '%100\\%\\_off%', 'search wildcards are escaped');
 $check(admin_halalas_to_sar(9900) === '99.00' && admin_halalas_to_sar(24900) === '249.00', 'receipt halalas convert to SAR');
 $check(admin_known_payment_credits('starter') === 500 && admin_known_payment_credits('pro') === 2500 && admin_known_payment_credits('growth') === null, 'payment credit map matches webhook');
 
 $secret = 'sk-live-should-not-appear';
 $rows = admin_provider_rows([
-    'deepseek_present' => '1',
-    'groq_present' => '',
-    'horde_present' => $secret,
-    'sawtak_present' => '',
-    'runway_present' => '',
-    'wan_url_present' => '',
-    'wan_token_present' => '',
-    'video_provider' => '',
+    'runware_present' => '1',
+    'sawtak_present' => $secret,
+    'easyvoice_present' => '',
 ]);
 $encoded = json_encode($rows);
 $check(is_string($encoded) && !str_contains($encoded, $secret), 'provider rows omit secret values');
-$horde = null;
-foreach ($rows as $row) {
-    if ($row['id'] === 'horde') {
-        $horde = $row;
-    }
-}
-$check($horde !== null && $horde['configured'] === true && $horde['selected'] === false, 'horde key does not mark the provider selected or healthy');
-$check($rows[0]['selected'] === true && str_contains($rows[0]['note'], 'not a live health check'), 'deepseek selection is configuration only');
+$ids = array_column($rows, 'id');
+$check($ids === ['runware', 'sawtak', 'easyvoice'], 'admin provider rows are Runware + RATEB voice only');
+$check($rows[0]['id'] === 'runware' && $rows[0]['selected'] === true && str_contains($rows[0]['note'], 'not a live health check'), 'Runware selection is configuration only');
+$check(!in_array('deepseek', $ids, true) && !in_array('horde', $ids, true) && !in_array('runway', $ids, true), 'legacy AI providers absent from admin rows');
 
 $pdo = new class {
     public array $users = [1 => ['role' => 'owner', 'credits_balance' => 50, 'disabled_at' => null], 2 => ['role' => 'user', 'credits_balance' => 40, 'disabled_at' => null], 3 => ['role' => 'owner', 'credits_balance' => 10, 'disabled_at' => null]];

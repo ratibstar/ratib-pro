@@ -49,13 +49,10 @@ admin_table_close();
 
 $usage24 = rateb_health_usage_24h($pdo);
 $videoHealth = rateb_health_video_summary($pdo);
-$wanUrl = trim((string) getenv('RATEB_PRIVATE_VIDEO_URL'));
-$wanTok = trim((string) getenv('RATEB_PRIVATE_VIDEO_TOKEN'));
-$wanProbe = rateb_health_probe_wan($wanUrl, $wanTok);
 
 admin_panel_open(admin_t('Live signals (24h)', 'إشارات حيّة (٢٤ ساعة)'), admin_t(
-    'Recent successful usage rows and optional Wan /health probe. Not a SLA dashboard.',
-    'آخر عمليات ناجحة + فحص Wan اختياري. ليس لوحة اتفاقية مستوى خدمة.'
+    'Recent successful usage rows. Not a SLA dashboard.',
+    'آخر عمليات ناجحة. ليس لوحة اتفاقية مستوى خدمة.'
 ));
 admin_table_open();
 echo '<tr><th>' . admin_h(admin_t('Signal', 'إشارة')) . '</th><th>' . admin_h(admin_t('Last success', 'آخر نجاح')) . '</th><th>' . admin_h(admin_t('Count 24h', 'عدد ٢٤ س')) . '</th><th>' . admin_h(admin_t('Status', 'الحالة')) . '</th></tr>';
@@ -64,7 +61,6 @@ foreach ($usage24 as $row) {
     echo '<tr><td>' . admin_h((string) $row['operation']) . '</td><td>' . admin_h((string) ($row['last_at'] ?? '—')) . '</td><td>' . (int) $row['count_24h'] . '</td>';
     echo '<td><span class="pill ' . ($ok ? 'ok' : 'warn') . '">' . admin_h($ok ? admin_t('Active', 'نشط') : admin_t('Quiet', 'هادئ')) . '</span></td></tr>';
 }
-echo '<tr><td>Wan /health</td><td>—</td><td>—</td><td><span class="pill ' . ($wanProbe['ok'] ? 'ok' : 'warn') . '">' . admin_h($wanProbe['label']) . '</span> ' . admin_h($wanProbe['detail']) . '</td></tr>';
 if ($videoHealth['last_completed']) {
     echo '<tr><td>video_jobs completed</td><td>' . admin_h((string) $videoHealth['last_completed']) . '</td><td>—</td><td><span class="pill ok">ok</span></td></tr>';
 }
