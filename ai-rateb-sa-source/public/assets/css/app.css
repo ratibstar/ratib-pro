@@ -86,6 +86,10 @@ body.page-campaign .ready-checklist li.is-missing{border-color:color-mix(in srgb
 body.page-campaign .ready-checklist li.is-optional{color:var(--muted)}
 body.page-campaign .flow-continue{margin-top:16px;gap:10px}
 body.page-campaign .produce-estimate{display:grid;gap:8px;margin:0 0 14px;padding:12px 14px;border-radius:14px;border:1px solid color-mix(in srgb,#0f766e 35%,var(--border));background:color-mix(in srgb,#ccfbf1 35%,var(--surface))}
+body.page-campaign .sfx-cues{display:grid;gap:8px;margin:12px 0;padding:12px 14px;border:1px solid var(--border);border-radius:12px}
+body.page-campaign .sfx-cues legend{padding:0 6px;font-weight:700}
+body.page-campaign .sfx-cue-row{display:grid;gap:4px}
+body.page-campaign .sfx-cue-row input{width:100%}
 body.page-campaign .campaign-produce-total{margin:0;font-weight:800}
 body.page-campaign .build-stages.flow-stages{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;overflow:visible}
 body.page-campaign .build-stages.flow-stages li{flex:1 1 0;min-width:0}

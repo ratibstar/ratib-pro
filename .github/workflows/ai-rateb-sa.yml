@@ -210,6 +210,8 @@ jobs:
             "app/ai/runware/cutover.php"
             "app/ai/runware/transport.php"
             "app/ai/runware/tts.php"
+            "app/ai/runware/music.php"
+            "app/ai/runware/sfx.php"
             "app/idea.php"
             "app/ai/image.php"
             "app/ai/voice.php"
@@ -236,6 +238,9 @@ jobs:
             "app/video/campaign-capacity-snapshot.php"
             "app/video/campaign-capacity-monitor.php"
             "app/video/campaign-tts.php"
+            "app/video/campaign-music.php"
+            "app/video/campaign-sfx.php"
+            "app/video/campaign-audio.php"
             "app/video/direct-campaign.php"
             "app/campaign/voice-pref.php"
             "cli/render-videos.php"
@@ -246,6 +251,7 @@ jobs:
             "public/assets/image-seeds/branding-desk.jpg"
             "app/media/upload.php"
             "app/media/library.php"
+            "app/media/root.php"
             "app/media/approve.php"
             "campaign.php"
             "dashboard.php"
@@ -311,6 +317,89 @@ jobs:
             "app/content/approve.php"
             "app/nav.php"
           )
+          BACKUP_STAMP="$(date -u +%Y%m%d-%H%M%S)"
+          BACKUP_DIR="${TARGET}/storage/backup-deploy-${GITHUB_SHA:0:12}-${BACKUP_STAMP}"
+          BACKUP_LIST="${RUNNER_TEMP}/ai-backup-rels.txt"
+          : > "$BACKUP_LIST"
+          add_backup_rel() {
+            printf '%s\n' "$1" >> "$BACKUP_LIST"
+          }
+          for rel in "${files[@]}"; do
+            if should_deploy "$rel"; then
+              add_backup_rel "$rel"
+            fi
+          done
+          RUNWARE_SYNC_PRE=0
+          if [ "$DEPLOY_ALL" -eq 1 ] || [ "$WORKFLOW_TOUCHED" -eq 1 ]; then
+            RUNWARE_SYNC_PRE=1
+          else
+            case "$CHANGED_MARKS" in
+              *"|app/ai/runware/"*) RUNWARE_SYNC_PRE=1 ;;
+            esac
+          fi
+          if [ "$RUNWARE_SYNC_PRE" -eq 1 ]; then
+            for local_file in ai-rateb-sa-source/app/ai/runware/*.php; do
+              [ -f "$local_file" ] || continue
+              rel="${local_file#ai-rateb-sa-source/}"
+              if [ "$DEPLOY_ALL" -eq 1 ] || should_deploy "$rel"; then
+                add_backup_rel "$rel"
+              fi
+            done
+          fi
+          ADMIN_SYNC_PRE=0
+          if [ "$DEPLOY_ALL" -eq 1 ]; then
+            ADMIN_SYNC_PRE=1
+          else
+            case "$CHANGED_MARKS" in
+              *"|admin/"*|*"|migrations/"*) ADMIN_SYNC_PRE=1 ;;
+            esac
+          fi
+          if [ "$ADMIN_SYNC_PRE" -eq 1 ]; then
+            for local_file in ai-rateb-sa-source/admin/*.php ai-rateb-sa-source/migrations/*.php; do
+              [ -f "$local_file" ] || continue
+              rel="${local_file#ai-rateb-sa-source/}"
+              add_backup_rel "$rel"
+            done
+          fi
+          add_backup_rel "public/ai-build.txt"
+          sort -u "$BACKUP_LIST" -o "$BACKUP_LIST"
+          scp -i "$KEY" -P "$PORT" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new \
+            "$BACKUP_LIST" "${REMOTE}:/tmp/ai-backup-rels-${GITHUB_RUN_ID}.txt"
+          BACKUP_OUT="$("${SSH[@]}" "$REMOTE" "BACKUP_DIR='${BACKUP_DIR}' TARGET='${TARGET}' RELS='/tmp/ai-backup-rels-${GITHUB_RUN_ID}.txt' bash -s" <<'BACKUP'
+          set -euo pipefail
+          mkdir -p "$BACKUP_DIR"
+          manifest="${BACKUP_DIR}/MANIFEST.txt"
+          : > "$manifest"
+          while IFS= read -r rel || [ -n "$rel" ]; do
+            [ -n "$rel" ] || continue
+            src="${TARGET}/${rel}"
+            if [ -f "$src" ]; then
+              mkdir -p "${BACKUP_DIR}/$(dirname "$rel")"
+              cp -a "$src" "${BACKUP_DIR}/${rel}"
+              h1="$(sha256sum "$src" | awk '{print $1}')"
+              h2="$(sha256sum "${BACKUP_DIR}/${rel}" | awk '{print $1}')"
+              if [ "$h1" != "$h2" ]; then
+                echo "BACKUP_MISMATCH=${rel}"
+                exit 1
+              fi
+              echo "BACKED_UP=${rel} ${h1}" | tee -a "$manifest"
+            else
+              echo "BACKUP_NEW=${rel}" | tee -a "$manifest"
+            fi
+          done < "$RELS"
+          rm -f "$RELS"
+          test -s "$manifest"
+          echo "BACKUP_DIR=${BACKUP_DIR}"
+          BACKUP
+          )"
+          echo "$BACKUP_OUT"
+          echo "$BACKUP_OUT" | grep -q '^BACKUP_DIR='
+          if echo "$BACKUP_OUT" | grep -q 'BACKUP_MISMATCH='; then
+            echo "::error::Production backup verification failed"
+            rm -f "$KEY"
+            exit 1
+          fi
+          echo "PRODUCTION_BACKUP=${BACKUP_DIR}"
           for rel in "${files[@]}"; do
             if ! should_deploy "$rel"; then
               echo "SKIP=${rel}"
@@ -352,6 +441,10 @@ jobs:
               case "$UPLOADED_MARKS" in
                 *"|${rel}|"*) continue ;;
               esac
+              if [ "$DEPLOY_ALL" -ne 1 ] && ! should_deploy "$rel"; then
+                echo "SKIP_RUNWARE_SYNC=${rel}"
+                continue
+              fi
               local_sum="$(sha256sum "$local_file" | awk '{print $1}')"
               "${SSH[@]}" "$REMOTE" "mkdir -p '${TARGET}/$(dirname "$rel")'"
               scp -i "$KEY" -P "$PORT" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new \

@@ -5,6 +5,7 @@ require_once __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/../plans.php';
 require_once __DIR__ . '/../media/library.php';
 require_once __DIR__ . '/../video/direct-campaign.php';
+require_once __DIR__ . '/../video/campaign-sfx.php';
 require_login();
 rateb_feature_require('feature_ai_video');
 
@@ -115,7 +116,24 @@ if ($refId > 0) {
     }
 }
 
-$result = rateb_direct_produce_start(db(), $campaign, $images, $seconds, $voiceSource, $voiceGender, $voiceId);
+$sceneCount = count(rateb_video_provider_scene_seconds($seconds));
+$cuePack = rateb_campaign_sfx_parse_request_cues($_POST['sfx_cue'] ?? [], max(1, $sceneCount));
+if (empty($cuePack['ok'])) {
+    http_response_code(422);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode([
+        'ok' => false,
+        'job_id' => 0,
+        'status' => 'failed',
+        'code' => 'invalid_sfx_cue',
+        'error' => $arabic
+            ? 'مؤثر المشهد غير صالح. اترك الحقل فارغاً أو اكتب وصفاً بين حرفين و3000 حرف.'
+            : 'The scene sound-effect cue is invalid. Leave it empty or enter 2 to 3000 characters.',
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+$result = rateb_direct_produce_start(db(), $campaign, $images, $seconds, $voiceSource, $voiceGender, $voiceId, $cuePack['cues']);
 $status = (string) ($result['status'] ?? ($result['ok'] ? 'processing' : 'failed'));
 $errorText = !empty($result['ok'])
     ? ''

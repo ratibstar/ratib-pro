@@ -9,6 +9,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/campaign-capacity-gate.php';
 require_once __DIR__ . '/engine.php';
 require_once __DIR__ . '/campaign-tts.php';
+require_once __DIR__ . '/campaign-audio.php';
 require_once __DIR__ . '/../campaign/approval-billing.php';
 
 /**
@@ -135,7 +136,8 @@ function rateb_direct_produce_start(
     int $seconds = 0,
     string $voiceSource = '',
     string $voiceGender = '',
-    string $voiceId = ''
+    string $voiceId = '',
+    array $sfxCues = []
 ): array {
     $durationPack = rateb_video_parse_campaign_seconds($seconds);
     if (empty($durationPack['ok'])) {
@@ -192,10 +194,13 @@ function rateb_direct_produce_start(
             'error' => 'Runware TTS failed. Campaign production stopped with no voice fallback.',
         ];
     }
-    $started = rateb_video_start($pdo, $campaign, $brief['strategy'], $brief['copy'], $images, $seconds);
+    $started = rateb_video_start($pdo, $campaign, $brief['strategy'], $brief['copy'], $images, $seconds, $sfxCues);
     $jobId = (int) ($started['job_id'] ?? 0);
     if ($jobId > 0) {
         rateb_campaign_tts_bind_job((int) $campaign['id'], $jobId);
+        if (function_exists('rateb_campaign_audio_bind_job')) {
+            rateb_campaign_audio_bind_job((int) $campaign['id'], $jobId);
+        }
     }
     return $started;
 }

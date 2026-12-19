@@ -5,6 +5,7 @@ require_once __DIR__ . '/app/video/engine.php';
 require_once __DIR__ . '/app/video/campaign-capacity-gate.php';
 require_once __DIR__ . '/app/campaign/approval-billing.php';
 require_once __DIR__ . '/app/ai/runware/tts.php';
+require_once __DIR__ . '/app/video/campaign-sfx.php';
 require_once __DIR__ . '/app/nav.php';
 require_login();
 
@@ -315,7 +316,7 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
 <title><?= $arabic ? 'رَتِّب إيه آي — الحملة' : 'RATEB AI — Campaign' ?></title>
 <link rel="icon" href="/favicon.ico">
 <link rel="stylesheet" href="/public/assets/css/theme.css">
-<link rel="stylesheet" href="/public/assets/css/app.css?v=flow-voice1">
+<link rel="stylesheet" href="/public/assets/css/app.css?v=phase3-audio1">
 <style>.social-tabs{display:grid;gap:12px}.social-card{padding:12px;border:1px solid var(--border);border-radius:16px}.goal-pick{display:grid;gap:6px;margin:12px 0}.goal-pick select{border-radius:12px;padding:10px}</style>
 </head>
 <body class="studio page-campaign">
@@ -853,6 +854,34 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
           : 'A default voice can be configured without enabling generation here.' ?></p>
       <?php endif; ?>
       <?php rateb_campaign_duration_select($videoDurations, $arabic); ?>
+      <?php
+        $savedSfxCues = [];
+        foreach ($board as $boardScene) {
+            if (!is_array($boardScene)) {
+                continue;
+            }
+            $sceneNo = (int) ($boardScene['scene'] ?? 0);
+            $savedCue = function_exists('rateb_campaign_sfx_sanitize_cue')
+                ? rateb_campaign_sfx_sanitize_cue($boardScene['sfx_cue'] ?? '')
+                : ['ok' => true, 'cue' => ''];
+            if ($sceneNo > 0 && !empty($savedCue['ok']) && (string) ($savedCue['cue'] ?? '') !== '') {
+                $savedSfxCues[$sceneNo] = (string) $savedCue['cue'];
+            }
+        }
+        $defaultSceneCount = count(rateb_video_provider_scene_seconds(10));
+      ?>
+      <fieldset class="sfx-cues" data-sfx-cues>
+        <legend><?= $arabic ? 'مؤثرات صوتية اختيارية لكل مشهد' : 'Optional sound-effect cue per scene' ?></legend>
+        <p class="muted"><?= $arabic
+          ? 'اترك الحقل فارغاً إذا لم يرد مشهد مؤثراً. لن يُولَّد مؤثر إلا للمشاهد ذات وصف صريح.'
+          : 'Leave a scene empty if it should have no sound effect. Effects are generated only for scenes with an explicit cue.' ?></p>
+        <?php for ($sceneNo = 1; $sceneNo <= 3; $sceneNo++): ?>
+          <label class="muted sfx-cue-row" data-sfx-scene="<?= $sceneNo ?>"<?= $sceneNo > $defaultSceneCount ? ' hidden' : '' ?>>
+            <span><?= $arabic ? ('مشهد ' . $sceneNo) : ('Scene ' . $sceneNo) ?></span>
+            <input type="text" name="sfx_cue[<?= $sceneNo ?>]" maxlength="3000" value="<?= e((string) ($savedSfxCues[$sceneNo] ?? '')) ?>" placeholder="<?= e($arabic ? 'مثال: نقرة زجاج خفيفة، بلا كلام' : 'Example: soft glass clink, no speech') ?>"<?= $sceneNo > $defaultSceneCount ? ' disabled' : '' ?>>
+          </label>
+        <?php endfor; ?>
+      </fieldset>
       <label class="muted">
         <span><?= $arabic ? 'صورة اختيارية — إن لم ترفع، يولّد رَتِّب المرئيات تلقائياً' : 'Optional image — if omitted, RATEB generates visuals automatically' ?></span>
         <input type="file" name="reference_image" accept="image/jpeg,image/png,image/webp">
@@ -1068,6 +1097,6 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
   </form>
   <div id="demo-stage"></div>
 </dialog>
-<script src="/public/assets/js/app.js?v=flow-voice1"></script>
+<script src="/public/assets/js/app.js?v=phase3-audio1"></script>
 </body>
 </html>

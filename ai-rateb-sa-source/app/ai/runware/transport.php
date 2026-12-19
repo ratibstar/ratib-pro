@@ -21,6 +21,8 @@ require_once __DIR__ . '/cutover.php';
 require_once __DIR__ . '/registry.php';
 require_once __DIR__ . '/ledger.php';
 require_once __DIR__ . '/tts.php';
+require_once __DIR__ . '/music.php';
+require_once __DIR__ . '/sfx.php';
 // Do not require gateway.php here (gateway requires transport — avoid cycles).
 
 const RATEB_RUNWARE_API_BASE = 'https://api.runware.ai/v1';
@@ -56,13 +58,13 @@ function rateb_runware_transport_docs_provenance(): array
             'air_id' => 'minimax:music@2.6',
             'task_type' => 'audioInference',
             'docs_url' => 'https://runware.ai/docs/models/minimax-music-2-6',
-            'pricing_note' => '$0.15 per audio clip (official)',
+            'pricing_note' => '$0.15 per audio clip (official schema)',
         ],
         'sfx' => [
             'air_id' => 'mirelo:1@1',
             'task_type' => 'audioInference',
             'docs_url' => 'https://runware.ai/docs/models/mirelo-sfx-1-5',
-            'pricing_note' => 'SFX only (not music/speech); ~$0.01/s class per official page',
+            'pricing_note' => '$0.01 per second (official schema); text-to-audio duration 1-10s',
         ],
         'tts' => [
             'air_id' => 'xai:tts@0',
@@ -408,23 +410,33 @@ function rateb_runware_transport_build_video(array $params, array $model): array
  */
 function rateb_runware_transport_build_music(array $params, array $model): array
 {
-    $prompt = trim((string) ($params['prompt'] ?? $params['positivePrompt'] ?? ''));
-    if ($prompt === '') {
-        $prompt = 'Soft cinematic instrumental bed, no vocals, advertising background music';
+    $normalized = rateb_runware_music_normalize_request($params);
+    if (empty($normalized['ok'])) {
+        return ['ok' => false, 'code' => (string) ($normalized['code'] ?? 'build_failed')];
     }
     $taskUUID = trim((string) ($params['task_uuid'] ?? ''));
     if ($taskUUID === '' || preg_match('/^[0-9a-fA-F-]{36}$/', $taskUUID) !== 1) {
         $taskUUID = rateb_runware_transport_new_uuid();
     }
+    $settings = [
+        'instrumental' => !empty($normalized['instrumental']),
+    ];
+    if (empty($normalized['instrumental']) && (string) ($normalized['lyrics'] ?? '') !== '') {
+        $settings['lyrics'] = (string) $normalized['lyrics'];
+    }
+    if (empty($normalized['instrumental']) && !empty($normalized['lyrics_optimizer'])) {
+        $settings['lyricsOptimizer'] = true;
+    }
     $task = [
         'taskType' => 'audioInference',
         'taskUUID' => $taskUUID,
         'model' => $model['air_id'],
-        'positivePrompt' => mb_substr($prompt, 0, 2000),
+        'positivePrompt' => (string) $normalized['prompt'],
         'includeCost' => true,
-        'settings' => [
-            'instrumental' => true,
-        ],
+        'outputType' => 'base64Data',
+        'outputFormat' => (string) $normalized['format'],
+        'deliveryMethod' => 'sync',
+        'settings' => $settings,
     ];
     return ['ok' => true, 'code' => '', 'payload' => [$task], 'task_uuid' => $taskUUID];
 }
@@ -436,16 +448,9 @@ function rateb_runware_transport_build_music(array $params, array $model): array
  */
 function rateb_runware_transport_build_sfx(array $params, array $model): array
 {
-    $prompt = trim((string) ($params['prompt'] ?? $params['positivePrompt'] ?? ''));
-    if ($prompt === '') {
-        $prompt = 'Subtle whoosh transition sound effect, no speech, no music';
-    }
-    $duration = (float) ($params['duration'] ?? 3);
-    if ($duration < 1) {
-        $duration = 1.0;
-    }
-    if ($duration > 10) {
-        $duration = 10.0;
+    $normalized = rateb_runware_sfx_normalize_request($params);
+    if (empty($normalized['ok'])) {
+        return ['ok' => false, 'code' => (string) ($normalized['code'] ?? 'build_failed')];
     }
     $taskUUID = trim((string) ($params['task_uuid'] ?? ''));
     if ($taskUUID === '' || preg_match('/^[0-9a-fA-F-]{36}$/', $taskUUID) !== 1) {
@@ -455,11 +460,12 @@ function rateb_runware_transport_build_sfx(array $params, array $model): array
         'taskType' => 'audioInference',
         'taskUUID' => $taskUUID,
         'model' => $model['air_id'],
-        'positivePrompt' => mb_substr($prompt, 0, 3000),
-        'duration' => $duration,
+        'positivePrompt' => (string) $normalized['prompt'],
+        'duration' => (float) $normalized['duration'],
         'includeCost' => true,
         'outputType' => 'base64Data',
-        'outputFormat' => 'MP3',
+        'outputFormat' => (string) $normalized['format'],
+        'deliveryMethod' => 'sync',
     ];
     return ['ok' => true, 'code' => '', 'payload' => [$task], 'task_uuid' => $taskUUID];
 }
@@ -626,7 +632,7 @@ function rateb_runware_customer_transport_dispatch(string $modality, array $para
     if ($modality === 'text') {
         $http = rateb_runware_transport_post_chat((array) $built['payload'], 90);
     } else {
-        $timeout = $modality === 'video' ? 150 : (($modality === 'music' || $modality === 'tts') ? 150 : 120);
+        $timeout = $modality === 'video' ? 150 : (($modality === 'music') ? 180 : (($modality === 'tts') ? 150 : 120));
         $http = rateb_runware_transport_post_tasks((array) $built['payload'], $timeout);
     }
 
@@ -734,6 +740,14 @@ function rateb_runware_transport_parse_result(string $modality, array $json, str
         $err0 = is_array($errors[0] ?? null) ? $errors[0] : [];
         return ['ok' => false, 'code' => rateb_runware_tts_map_provider_error($err0)];
     }
+    if ($modality === 'music' && $errors !== []) {
+        $err0 = is_array($errors[0] ?? null) ? $errors[0] : [];
+        return ['ok' => false, 'code' => rateb_runware_music_map_provider_error($err0)];
+    }
+    if ($modality === 'sfx' && $errors !== []) {
+        $err0 = is_array($errors[0] ?? null) ? $errors[0] : [];
+        return ['ok' => false, 'code' => rateb_runware_sfx_map_provider_error($err0)];
+    }
     if ($modality === 'video' && $errors !== []) {
         $err0 = is_array($errors[0] ?? null) ? $errors[0] : [];
         $errCode = strtolower((string) ($err0['code'] ?? ''));
@@ -769,6 +783,15 @@ function rateb_runware_transport_parse_result(string $modality, array $json, str
         && empty($row['videoURL'])
         && empty($row['videoUrl'])
         && (string) ($row['taskUUID'] ?? $taskUuid) !== '';
+    if (in_array($modality, ['music', 'sfx'], true)) {
+        $audioStatus = strtolower((string) ($row['status'] ?? ''));
+        $hasAudioPayload = trim((string) ($row['audioBase64Data'] ?? '')) !== ''
+            || trim((string) ($row['audioDataURI'] ?? '')) !== ''
+            || trim((string) ($row['audioURL'] ?? '')) !== '';
+        if (!$hasAudioPayload && in_array($audioStatus, ['processing', 'pending', 'queued', ''], true)) {
+            $asyncOnly = true;
+        }
+    }
 
     if (!$asyncOnly && empty($costCheck['ok'])) {
         return ['ok' => false, 'code' => (string) $costCheck['code']];
@@ -886,6 +909,8 @@ function rateb_runware_transport_parse_result(string $modality, array $json, str
     }
 
     if ($modality === 'music' || $modality === 'sfx') {
+        $status = strtolower((string) ($row['status'] ?? ''));
+        $format = strtoupper((string) ($row['outputFormat'] ?? 'MP3'));
         $url = (string) ($row['audioURL'] ?? '');
         $b64 = (string) ($row['audioBase64Data'] ?? '');
         if ($b64 === '' && is_string($row['audioDataURI'] ?? null)) {
@@ -894,19 +919,44 @@ function rateb_runware_transport_parse_result(string $modality, array $json, str
                 $b64 = $m[1];
             }
         }
-        if ($url === '' && $b64 === '') {
+        if ($b64 === '' && $url === '' && in_array($status, ['processing', 'pending', 'queued'], true)) {
+            return ['ok' => false, 'code' => 'provider_uncertain'];
+        }
+        $bytes = '';
+        if ($b64 !== '') {
+            $decoded = base64_decode($b64, true);
+            $bytes = is_string($decoded) ? $decoded : '';
+        } elseif ($url !== '') {
+            try {
+                $bytes = rateb_runware_transport_download_audio($url);
+            } catch (Throwable $e) {
+                $code = $e->getMessage();
+                return ['ok' => false, 'code' => $code !== '' ? $code : 'provider'];
+            }
+        }
+        if ($bytes === '') {
             return ['ok' => false, 'code' => 'empty_audio'];
+        }
+        $valid = $modality === 'music'
+            ? rateb_runware_music_validate_audio_bytes($bytes, $format)
+            : rateb_runware_sfx_validate_audio_bytes($bytes, $format);
+        if (empty($valid['ok'])) {
+            return ['ok' => false, 'code' => 'invalid_audio'];
         }
         return [
             'ok' => true,
             'code' => '',
             'result' => [
+                'bytes' => $bytes,
+                'mime' => (string) ($valid['mime'] ?? 'audio/mpeg'),
+                'format' => (string) ($valid['format'] ?? $format),
+                'audio_uuid' => (string) ($row['audioUUID'] ?? ''),
                 'audio_url' => $url,
-                'audio_base64' => $b64,
                 'cost_usd' => $costCheck['cost'] ?? null,
                 'task_uuid' => (string) ($row['taskUUID'] ?? $taskUuid),
-                'audio_kind' => 'ai',
+                'audio_kind' => $modality,
                 'local_ffmpeg_bed' => false,
+                'model' => (string) ($row['model'] ?? ''),
             ],
         ];
     }
@@ -1091,6 +1141,155 @@ function rateb_runware_transport_poll_tts(string $taskId, float $ceiling = 0.10)
     }
     $json = is_array($http['json'] ?? null) ? $http['json'] : [];
     return rateb_runware_transport_parse_tts_poll($json, $taskId, $ceiling);
+}
+
+/**
+ * Map a Music/SFX getResponse payload. Never resubmits audioInference.
+ *
+ * @param array<string,mixed> $json
+ * @return array{status:string,code:string,result?:array<string,mixed>}
+ */
+function rateb_runware_transport_parse_audio_poll(string $modality, array $json, string $taskUuid, float $ceiling): array
+{
+    $modality = $modality === 'sfx' ? 'sfx' : 'music';
+    $errors = is_array($json['errors'] ?? null) ? $json['errors'] : [];
+    foreach ($errors as $err) {
+        if (!is_array($err)) {
+            continue;
+        }
+        $errUuid = (string) ($err['taskUUID'] ?? $taskUuid);
+        if ($taskUuid !== '' && $errUuid !== '' && strcasecmp($errUuid, $taskUuid) !== 0) {
+            continue;
+        }
+        $mapped = $modality === 'sfx'
+            ? rateb_runware_sfx_map_provider_error($err)
+            : rateb_runware_music_map_provider_error($err);
+        if (in_array($mapped, ['timeout'], true)) {
+            return ['status' => 'processing', 'code' => ''];
+        }
+        return ['status' => 'failed', 'code' => $mapped !== '' ? $mapped : 'provider'];
+    }
+
+    $row = null;
+    foreach (is_array($json['data'] ?? null) ? $json['data'] : [] as $candidate) {
+        if (!is_array($candidate)) {
+            continue;
+        }
+        $rowUuid = (string) ($candidate['taskUUID'] ?? '');
+        if ($taskUuid === '' || $rowUuid === '' || strcasecmp($rowUuid, $taskUuid) === 0) {
+            $row = $candidate;
+            break;
+        }
+    }
+    if (!is_array($row)) {
+        return ['status' => 'processing', 'code' => ''];
+    }
+
+    $status = strtolower((string) ($row['status'] ?? ''));
+    if (in_array($status, ['error', 'failed'], true)) {
+        return ['status' => 'failed', 'code' => 'provider'];
+    }
+    if (in_array($status, ['expired'], true)) {
+        return ['status' => 'failed', 'code' => 'expired'];
+    }
+
+    $hasAudio = trim((string) ($row['audioBase64Data'] ?? '')) !== ''
+        || trim((string) ($row['audioDataURI'] ?? '')) !== ''
+        || trim((string) ($row['audioURL'] ?? '')) !== '';
+    if ($hasAudio) {
+        $parsed = rateb_runware_transport_parse_result($modality, ['data' => [$row]], $taskUuid, $ceiling);
+        if (empty($parsed['ok'])) {
+            $code = (string) ($parsed['code'] ?? 'invalid_audio');
+            if ($code === 'provider_uncertain') {
+                return ['status' => 'processing', 'code' => ''];
+            }
+            return ['status' => 'failed', 'code' => $code];
+        }
+        return ['status' => 'completed', 'code' => '', 'result' => $parsed['result']];
+    }
+    return ['status' => 'processing', 'code' => ''];
+}
+
+/**
+ * Poll an existing Music or SFX task via documented getResponse. Never submits a new paid task.
+ *
+ * @return array{status:string,code:string,result?:array<string,mixed>}
+ */
+function rateb_runware_transport_poll_audio(string $modality, string $taskId, float $ceiling): array
+{
+    $taskId = trim($taskId);
+    if (preg_match('/^[0-9a-fA-F-]{36}$/', $taskId) !== 1) {
+        return ['status' => 'failed', 'code' => 'rejected'];
+    }
+    if (!rateb_runware_customer_video_io_allowed()) {
+        return ['status' => 'failed', 'code' => 'customer_live_dispatch_disarmed'];
+    }
+    $http = rateb_runware_transport_post_tasks([
+        [
+            'taskType' => 'getResponse',
+            'taskUUID' => $taskId,
+        ],
+    ], 30);
+    if (empty($http['ok'])) {
+        $code = (string) ($http['code'] ?? 'provider');
+        if (in_array($code, ['timeout', 'connection_lost'], true)) {
+            return ['status' => 'processing', 'code' => ''];
+        }
+        return ['status' => 'failed', 'code' => $code === 'auth' ? 'auth' : 'provider'];
+    }
+    $json = is_array($http['json'] ?? null) ? $http['json'] : [];
+    return rateb_runware_transport_parse_audio_poll($modality, $json, $taskId, $ceiling);
+}
+
+/**
+ * Download a completed Runware audio URL from an allowlisted host.
+ */
+function rateb_runware_transport_download_audio(string $url): string
+{
+    if (!rateb_runware_customer_video_io_allowed()
+        && !(isset($GLOBALS['RATEB_RUNWARE_TRANSPORT_DOWNLOAD']) && is_callable($GLOBALS['RATEB_RUNWARE_TRANSPORT_DOWNLOAD']))) {
+        throw new RuntimeException('customer_live_dispatch_disarmed');
+    }
+    if (isset($GLOBALS['RATEB_RUNWARE_TRANSPORT_DOWNLOAD']) && is_callable($GLOBALS['RATEB_RUNWARE_TRANSPORT_DOWNLOAD'])) {
+        /** @var callable $fn */
+        $fn = $GLOBALS['RATEB_RUNWARE_TRANSPORT_DOWNLOAD'];
+        $bytes = $fn($url);
+        if (!is_string($bytes) || $bytes === '') {
+            throw new RuntimeException('provider');
+        }
+        return $bytes;
+    }
+
+    $parts = parse_url($url);
+    $host = strtolower((string) ($parts['host'] ?? ''));
+    if (($parts['scheme'] ?? '') !== 'https' || $host === '' || filter_var($host, FILTER_VALIDATE_IP)) {
+        throw new RuntimeException('rejected');
+    }
+    $okHost = $host === 'runware.ai' || str_ends_with($host, '.runware.ai');
+    if (!$okHost) {
+        throw new RuntimeException('rejected');
+    }
+    $handle = curl_init($url);
+    curl_setopt_array($handle, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_TIMEOUT => 90,
+        CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+    ]);
+    $body = curl_exec($handle);
+    $errno = curl_errno($handle);
+    $code = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
+    curl_close($handle);
+    if ($errno === 28) {
+        throw new RuntimeException('timeout');
+    }
+    if (in_array($code, [403, 404, 410], true)) {
+        throw new RuntimeException('expired');
+    }
+    if (!is_string($body) || $code < 200 || $code >= 300 || strlen($body) < 16) {
+        throw new RuntimeException('provider');
+    }
+    return $body;
 }
 
 /**

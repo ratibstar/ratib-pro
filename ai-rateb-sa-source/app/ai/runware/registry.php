@@ -94,7 +94,7 @@ function rateb_runware_registry_catalog(): array
                 'role' => 'beds',
                 'hard_ceiling_usd' => 0.20,
                 'verified' => true,
-                'notes' => 'Docs: https://runware.ai/docs/models/minimax-music-2-6 — audioInference; local FFmpeg beds remain default compose path until live proven.',
+                'notes' => 'Docs: https://runware.ai/docs/models/minimax-music-2-6/schema.json — live AIR minimax:music@2.6; $0.15/clip; campaign Music flag default OFF.',
             ],
         ],
         'sfx' => [
@@ -103,7 +103,7 @@ function rateb_runware_registry_catalog(): array
                 'role' => 'synced_sfx',
                 'hard_ceiling_usd' => 0.15,
                 'verified' => true,
-                'notes' => 'Docs: https://runware.ai/docs/models/mirelo-sfx-1-5 — audioInference SFX only (not music/speech); live NOT proven.',
+                'notes' => 'Docs: https://runware.ai/docs/models/mirelo-sfx-1-5/schema.json — live AIR mirelo:1@1; $0.01/s; duration 1-10s; campaign SFX flag default OFF.',
             ],
         ],
         'tts' => [

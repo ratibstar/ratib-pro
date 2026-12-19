@@ -564,7 +564,7 @@ function rateb_video_ensure_default_image(PDO $pdo, array $campaign, array $imag
 /**
  * @return array{ok:bool,code:string,job_id:int,status?:string,dispatch_ms?:int}
  */
-function rateb_video_start(PDO $pdo, array $campaign, array $strategyRow, array $copyRows, array $images, int $seconds = 0): array
+function rateb_video_start(PDO $pdo, array $campaign, array $strategyRow, array $copyRows, array $images, int $seconds = 0, array $sfxCues = []): array
 {
     $durationPack = rateb_video_parse_campaign_seconds($seconds);
     if (empty($durationPack['ok'])) {
@@ -643,6 +643,34 @@ function rateb_video_start(PDO $pdo, array $campaign, array $strategyRow, array 
     if ($scenes === []) {
         return ['ok' => false, 'code' => 'invalid', 'job_id' => 0, 'status' => 'failed'];
     }
+    if (!function_exists('rateb_campaign_sfx_apply_explicit_cues')) {
+        require_once __DIR__ . '/campaign-sfx.php';
+    }
+    $cuePack = rateb_campaign_sfx_parse_request_cues($sfxCues, max(1, count($scenes)));
+    if (empty($cuePack['ok'])) {
+        return ['ok' => false, 'code' => 'invalid_sfx_cue', 'job_id' => 0, 'status' => 'failed'];
+    }
+    $sfxCues = is_array($cuePack['cues'] ?? null) ? $cuePack['cues'] : [];
+    if ($sfxCues !== []) {
+        $campaignWithCues = $campaign;
+        $campaignWithCues['sfx_cues'] = $sfxCues;
+        $scenes = rateb_campaign_sfx_apply_explicit_cues($scenes, $campaignWithCues);
+    } else {
+        $scenes = rateb_campaign_sfx_apply_explicit_cues($scenes, $campaign);
+    }
+    if (!function_exists('rateb_campaign_audio_prepare_production')) {
+        require_once __DIR__ . '/campaign-audio.php';
+    }
+    $audioPrep = rateb_campaign_audio_prepare_production($pdo, $campaign, $scenes);
+    if (empty($audioPrep['ok'])) {
+        return [
+            'ok' => false,
+            'code' => (string) ($audioPrep['code'] ?? 'provider'),
+            'job_id' => 0,
+            'status' => 'failed',
+        ];
+    }
+    $scenes = is_array($audioPrep['scenes'] ?? null) ? $audioPrep['scenes'] : $scenes;
     // Local Ken Burns is not Direct T2V — refuse free-only local for text-only jobs.
     if ($directT2v && $providerName === 'local') {
         return ['ok' => false, 'code' => 'no_verified_video_capacity', 'job_id' => 0, 'status' => 'failed'];
@@ -678,6 +706,9 @@ function rateb_video_start(PDO $pdo, array $campaign, array $strategyRow, array 
         !empty($gate['watermark']) ? 1 : 0,
     ]);
     $jobId = (int) $pdo->lastInsertId();
+    if ($jobId > 0 && function_exists('rateb_campaign_audio_bind_job')) {
+        rateb_campaign_audio_bind_job((int) $campaign['id'], $jobId);
+    }
     // Instant local path: finish in this request so the customer never waits on a queue.
     if ($providerName === 'local' && rateb_video_free_only_mode()) {
         @set_time_limit(180);
@@ -1421,43 +1452,50 @@ function rateb_video_compose(PDO $pdo, array $job, array $campaign, array $scene
     if (empty($voPolicy['ok'])) {
         throw new RuntimeException((string) ($voPolicy['code'] !== '' ? $voPolicy['code'] : 'duration_unverified'));
     }
-    $beds = rateb_video_audio_bed_paths();
-    $musicPath = (string) ($beds['music'] ?? '');
-    $sfxPath = (string) ($beds['sfx'] ?? '');
+    if (!function_exists('rateb_campaign_audio_tracks_for_compose')) {
+        require_once __DIR__ . '/campaign-audio.php';
+    }
+    $tracks = rateb_campaign_audio_tracks_for_compose($pdo, $campaign, $scenes);
+    if (empty($tracks['ok'])) {
+        throw new RuntimeException((string) ($tracks['code'] !== '' ? $tracks['code'] : 'missing_audio'));
+    }
+    $musicPath = (string) ($tracks['music_path'] ?? '');
+    $sfxTracks = is_array($tracks['sfx_tracks'] ?? null) ? $tracks['sfx_tracks'] : [];
+    $requiredSfx = 0;
+    if (!empty($tracks['sfx_required']) && function_exists('rateb_campaign_sfx_cues_from_scenes')) {
+        $requiredSfx = count(rateb_campaign_sfx_cues_from_scenes($scenes));
+    }
+    $mix = rateb_campaign_audio_build_mix_filter([
+        'vo_path' => $audioPath,
+        'music_path' => $musicPath,
+        'sfx_tracks' => $sfxTracks,
+        'total_seconds' => $totalSeconds,
+        'pad_vo' => !empty($voPolicy['pad']),
+        'music_required' => !empty($tracks['music_required']),
+        'sfx_required' => !empty($tracks['sfx_required']),
+        'required_sfx_count' => $requiredSfx,
+    ]);
+    if (empty($mix['ok'])) {
+        throw new RuntimeException((string) ($mix['code'] !== '' ? $mix['code'] : 'missing_audio'));
+    }
     $cmd = escapeshellarg($ffmpeg) . ' -y -f concat -safe 0 -i ' . escapeshellarg($list);
-    $inputs = 1;
-    $cmd .= ' -i ' . escapeshellarg($audioPath);
-    $inputs++;
-    $hasMusic = $musicPath !== '' && is_file($musicPath);
-    $hasSfx = $sfxPath !== '' && is_file($sfxPath);
-    if ($hasMusic) {
-        $cmd .= ' -stream_loop -1 -i ' . escapeshellarg($musicPath);
-        $inputs++;
+    foreach ($mix['inputs'] as $idx => $inputPath) {
+        $shouldLoop = $idx === 1 && $musicPath !== '' && $inputPath === $musicPath;
+        if ($idx >= 2) {
+            foreach ($sfxTracks as $track) {
+                if (!empty($track['loop']) && (string) ($track['path'] ?? '') === $inputPath) {
+                    $shouldLoop = true;
+                    break;
+                }
+            }
+        }
+        if ($shouldLoop) {
+            $cmd .= ' -stream_loop -1';
+        }
+        $cmd .= ' -i ' . escapeshellarg($inputPath);
     }
-    if ($hasSfx) {
-        $cmd .= ' -stream_loop -1 -i ' . escapeshellarg($sfxPath);
-        $inputs++;
-    }
-    $mixParts = [];
-    $voFilter = !empty($voPolicy['pad'])
-        ? '[1:a]apad=whole_dur=' . $totalSeconds . ',volume=1.0[vo]'
-        : '[1:a]volume=1.0[vo]';
-    $mixParts[] = $voFilter;
-    $labels = ['[vo]'];
-    $next = 2;
-    if ($hasMusic) {
-        $mixParts[] = '[' . $next . ':a]volume=0.22,afade=t=in:st=0:d=0.4,afade=t=out:st=' . max(0.5, $totalSeconds - 0.6) . ':d=0.5[m]';
-        $labels[] = '[m]';
-        $next++;
-    }
-    if ($hasSfx) {
-        $mixParts[] = '[' . $next . ':a]volume=0.14,afade=t=in:st=0:d=0.15[s]';
-        $labels[] = '[s]';
-    }
-    $n = count($labels);
-    $mixParts[] = implode('', $labels) . 'amix=inputs=' . $n . ':duration=first:dropout_transition=0[a]';
-    $cmd .= ' -filter_complex ' . escapeshellarg('[0:v]' . $filter . '[v];' . implode(';', $mixParts));
-    $cmd .= ' -map [v] -map [a] -t ' . $totalSeconds;
+    $cmd .= ' -filter_complex ' . escapeshellarg('[0:v]' . $filter . '[v];' . $mix['filter']);
+    $cmd .= ' -map [v] -map ' . $mix['map'] . ' -t ' . $totalSeconds;
     $cmd .= ' -c:v libx264 -preset medium -crf 18 -c:a aac -b:a 192k -movflags +faststart ' . escapeshellarg($out);
     if (!function_exists('proc_open')) {
         throw new RuntimeException('deferred');
@@ -1473,7 +1511,9 @@ function rateb_video_compose(PDO $pdo, array $job, array $campaign, array $scene
     $code = proc_close($process);
     $bytes = is_file($out) ? file_get_contents($out) : false;
     if ($code === 0 && is_string($bytes) && str_contains(substr($bytes, 0, 32), 'ftyp')) {
-        $composed = rateb_video_verify_composed_tts_audio($out, $voSeconds, (float) $totalSeconds);
+        $composed = function_exists('rateb_campaign_audio_verify_final')
+            ? rateb_campaign_audio_verify_final($out, $voSeconds, (float) $totalSeconds)
+            : rateb_video_verify_composed_tts_audio($out, $voSeconds, (float) $totalSeconds);
         if (empty($composed['ok'])) {
             throw new RuntimeException((string) ($composed['code'] !== '' ? $composed['code'] : 'missing_tts'));
         }
@@ -1527,6 +1567,12 @@ function rateb_video_message(string $code, bool $arabic): string
         'invalid_audio' => 'ملف الصوت الناتج غير صالح.',
         'over_ceiling' => 'تجاوز طلب الصوت حد التكلفة المسموح.',
         'missing_tts' => 'التعليق الصوتي المعتمد للإنتاج غير جاهز. لم يُسلَّم فيديو بدون صوت.',
+        'missing_music' => 'موسيقى الحملة المطلوبة غير جاهزة. لم يُسلَّم فيديو بدون المسار الصوتي المطلوب.',
+        'missing_sfx' => 'المؤثرات الصوتية المطلوبة للمشهد غير جاهزة. لم يُسلَّم فيديو بدون المسار الصوتي المطلوب.',
+        'missing_audio' => 'المسار الصوتي النهائي غير مكتمل. لم يُسلَّم فيديو بدون صوت.',
+        'invalid_sfx_cue' => 'مؤثر المشهد غير صالح. اترك الحقل فارغاً أو أدخل وصفاً صالحاً.',
+        'music_failed' => 'تعذر توليد موسيقى الحملة عبر Runware. توقف الإنتاج دون بديل.',
+        'sfx_failed' => 'تعذر توليد المؤثرات الصوتية عبر Runware. توقف الإنتاج دون بديل.',
         'vo_longer_than_video' => 'مدة التعليق الصوتي أطول من الفيديو. لم يُقطع الكلام.',
     ];
     $en = [
@@ -1567,6 +1613,12 @@ function rateb_video_message(string $code, bool $arabic): string
         'invalid_audio' => 'The generated audio file is invalid.',
         'over_ceiling' => 'The speech request exceeds the allowed cost ceiling.',
         'missing_tts' => 'Verified campaign speech is not ready. A video without voice-over was not delivered.',
+        'missing_music' => 'Required campaign music is not ready. A video without the required audio track was not delivered.',
+        'missing_sfx' => 'Required scene sound effects are not ready. A video without the required audio track was not delivered.',
+        'missing_audio' => 'The final audio mix is incomplete. A video without audio was not delivered.',
+        'invalid_sfx_cue' => 'The scene sound-effect cue is invalid. Leave it empty or enter a valid description.',
+        'music_failed' => 'Runware music generation failed. Production stopped with no substitute.',
+        'sfx_failed' => 'Runware sound-effect generation failed. Production stopped with no substitute.',
         'vo_longer_than_video' => 'The voice-over is longer than the video. Speech was not truncated.',
     ];
     $map = $arabic ? $ar : $en;

@@ -1953,6 +1953,11 @@
   });
 
     var videoSeconds = document.getElementById('video-seconds');
+  var initialDuration = document.querySelector('#videoGenerate select[data-video-seconds]')
+    || document.querySelector('select[data-video-seconds]');
+  if (videoSeconds && initialDuration && initialDuration.value) {
+    videoSeconds.value = initialDuration.value;
+  }
   document.querySelectorAll('[data-video-seconds]').forEach(function (select) {
     select.addEventListener('change', function () {
       if (videoSeconds && !select.options[select.selectedIndex].disabled) videoSeconds.value = select.value;
@@ -2027,6 +2032,18 @@
         showVideoStatus(language === 'ar'
           ? 'اختر صوتاً موثّقاً من Runware قبل التوليد. لن يُختار صوت تلقائياً.'
           : 'Choose a documented Runware TTS voice before generation. No voice will be chosen automatically.', true);
+        return;
+      }
+      var cueInvalid = false;
+      videoGenerate.querySelectorAll('input[name^="sfx_cue"]').forEach(function (input) {
+        if (input.disabled) return;
+        var cue = String(input.value || '').trim();
+        if (cue !== '' && (cue.length < 2 || cue.length > 3000)) cueInvalid = true;
+      });
+      if (cueInvalid) {
+        showVideoStatus(language === 'ar'
+          ? 'مؤثر المشهد غير صالح. اترك الحقل فارغاً أو اكتب وصفاً بين حرفين و3000 حرف.'
+          : 'The scene sound-effect cue is invalid. Leave it empty or enter 2 to 3000 characters.', true);
         return;
       }
       showVideoStatus(language === 'ar' ? 'جارٍ بدء التوليد… لن يُخصم رصيد إن فشل الإرسال.' : 'Starting generation… no credits charged if dispatch fails.', false);
@@ -2571,6 +2588,14 @@
       videoSeconds = Math.max(0, Number(durationSelect.value) || videoSeconds);
       box.setAttribute('data-video-seconds', String(videoSeconds));
     }
+    var sceneCount = videoSeconds === 30 ? 3 : ((videoSeconds === 15 || videoSeconds === 20) ? 2 : ((videoSeconds === 5 || videoSeconds === 10) ? 1 : 0));
+    document.querySelectorAll('[data-sfx-scene]').forEach(function (row) {
+      var sceneNo = Number(row.getAttribute('data-sfx-scene') || 0);
+      var enabled = sceneNo > 0 && sceneNo <= sceneCount;
+      row.hidden = !enabled;
+      var input = row.querySelector('input[name^="sfx_cue"]');
+      if (input) input.disabled = !enabled;
+    });
     var videoPts = video5 * Math.max(1, Math.ceil(videoSeconds / 5));
     var produceValue = document.querySelector('[data-produce-total-value]');
     if (produceValue) produceValue.textContent = String(storyboard + videoPts);
