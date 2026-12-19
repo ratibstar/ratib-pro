@@ -2648,8 +2648,51 @@
     });
   }
 
+  function ratebCampaignSceneCount(seconds) {
+    var videoSeconds = Math.max(0, Number(seconds) || 0);
+    return videoSeconds === 30 ? 3 : ((videoSeconds === 15 || videoSeconds === 20) ? 2 : ((videoSeconds === 5 || videoSeconds === 10) ? 1 : 0));
+  }
+
+  function ratebApplySfxSceneVisibility(root, sceneCount) {
+    if (!root) return;
+    root.querySelectorAll('[data-sfx-scene]').forEach(function (row) {
+      var sceneNo = Number(row.getAttribute('data-sfx-scene') || 0);
+      var enabled = sceneNo > 0 && sceneNo <= sceneCount;
+      row.hidden = !enabled;
+      var input = row.querySelector('input[name^="sfx_cue"]');
+      if (input) input.disabled = !enabled;
+    });
+  }
+
+  // Scene rows follow the selected duration even on dashboard preview, where no points box exists.
+  function ratebRecalcCampaignSfxScenes() {
+    var produceForm = document.getElementById('videoGenerate');
+    var produceRoot = produceForm || document;
+    var produceSelect = (produceForm && produceForm.querySelector('select[data-video-seconds]'))
+      || document.querySelector('#videoGenerate select[data-video-seconds]')
+      || (!produceForm ? null : document.querySelector('select[data-video-seconds]'));
+    var produceSeconds = produceSelect && produceSelect.value
+      ? Math.max(0, Number(produceSelect.value) || 10)
+      : 10;
+    produceRoot.querySelectorAll('[data-sfx-scene]').forEach(function (row) {
+      if (!produceForm && row.closest('[data-campaign-video-preview]')) return;
+      var sceneNo = Number(row.getAttribute('data-sfx-scene') || 0);
+      var enabled = sceneNo > 0 && sceneNo <= ratebCampaignSceneCount(produceSeconds);
+      row.hidden = !enabled;
+      var input = row.querySelector('input[name^="sfx_cue"]');
+      if (input) input.disabled = !enabled;
+    });
+    var preview = document.querySelector('[data-campaign-video-preview]');
+    if (preview) {
+      var previewSelect = preview.querySelector('select[data-video-seconds]');
+      var previewSeconds = previewSelect ? Math.max(0, Number(previewSelect.value) || 10) : 10;
+      ratebApplySfxSceneVisibility(preview, ratebCampaignSceneCount(previewSeconds));
+    }
+  }
+
   // The header shows the server-side approval quote; only the pre-run video estimate is computed here.
   function ratebRecalcCampaignPoints() {
+    ratebRecalcCampaignSfxScenes();
     var box = document.querySelector('[data-campaign-points-total]');
     if (!box) return;
     var storyboard = Number(box.getAttribute('data-price-storyboard') || 20);
@@ -2661,34 +2704,11 @@
       videoSeconds = Math.max(0, Number(durationSelect.value) || videoSeconds);
       box.setAttribute('data-video-seconds', String(videoSeconds));
     }
-    var sceneCount = videoSeconds === 30 ? 3 : ((videoSeconds === 15 || videoSeconds === 20) ? 2 : ((videoSeconds === 5 || videoSeconds === 10) ? 1 : 0));
-    var produceForm = document.getElementById('videoGenerate');
-    var produceRoot = produceForm || document;
-    produceRoot.querySelectorAll('[data-sfx-scene]').forEach(function (row) {
-      if (!produceForm && row.closest('[data-campaign-video-preview]')) return;
-      var sceneNo = Number(row.getAttribute('data-sfx-scene') || 0);
-      var enabled = sceneNo > 0 && sceneNo <= sceneCount;
-      row.hidden = !enabled;
-      var input = row.querySelector('input[name^="sfx_cue"]');
-      if (input) input.disabled = !enabled;
-    });
-    var preview = document.querySelector('[data-campaign-video-preview]');
-    if (preview) {
-      var previewSelect = preview.querySelector('select[data-video-seconds]');
-      var previewSeconds = previewSelect ? Math.max(0, Number(previewSelect.value) || 10) : 10;
-      var previewCount = previewSeconds === 30 ? 3 : ((previewSeconds === 15 || previewSeconds === 20) ? 2 : ((previewSeconds === 5 || previewSeconds === 10) ? 1 : 0));
-      preview.querySelectorAll('[data-sfx-scene]').forEach(function (row) {
-        var sceneNo = Number(row.getAttribute('data-sfx-scene') || 0);
-        var enabled = sceneNo > 0 && sceneNo <= previewCount;
-        row.hidden = !enabled;
-        var input = row.querySelector('input[name^="sfx_cue"]');
-        if (input) input.disabled = !enabled;
-      });
-    }
     var videoPts = video5 * Math.max(1, Math.ceil(videoSeconds / 5));
     var produceValue = document.querySelector('[data-produce-total-value]');
     if (produceValue) produceValue.textContent = String(storyboard + videoPts);
   }
+  window.ratebRecalcCampaignSfxScenes = ratebRecalcCampaignSfxScenes;
   window.ratebRecalcCampaignPoints = ratebRecalcCampaignPoints;
   document.querySelectorAll('[data-video-seconds]').forEach(function (node) {
     node.addEventListener('change', ratebRecalcCampaignPoints);
