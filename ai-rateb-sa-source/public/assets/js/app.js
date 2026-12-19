@@ -92,6 +92,12 @@
       skip_images: 'Skip to ad production',
       stage_voice: 'Voice',
       stage_video: 'Video',
+      video_preview_banner: 'Preview only — not a saved campaign. No campaign is created and nothing is submitted.',
+      video_preview_title: 'Video settings',
+      video_preview_lead: 'These are the actual video-screen controls, shown for local inspection only.',
+      video_preview_music: 'Music',
+      video_preview_music_none: 'The current video screen has no Music control.',
+      video_preview_back: 'Back to idea',
       stage_ready: 'Your ad is ready',
       revise_idea: 'Edit',
       ask_product: 'What is the product or service?',
@@ -540,6 +546,12 @@
       skip_images: 'تخطَّ إلى إنتاج الإعلان',
       stage_voice: 'الصوت',
       stage_video: 'الفيديو',
+      video_preview_banner: 'معاينة فقط — ليست حملة محفوظة. لن تُنشأ حملة ولن يُرسل أي طلب.',
+      video_preview_title: 'إعدادات الفيديو',
+      video_preview_lead: 'هذه عناصر شاشة الفيديو الفعلية للمعاينة المحلية فقط.',
+      video_preview_music: 'الموسيقى',
+      video_preview_music_none: 'لا يوجد عنصر تحكم للموسيقى في شاشة الفيديو الحالية.',
+      video_preview_back: 'العودة إلى الفكرة',
       stage_ready: 'إعلانك جاهز',
       revise_idea: 'تعديل',
       ask_product: 'وش المنتج أو الخدمة؟',
@@ -1960,8 +1972,10 @@
   }
   document.querySelectorAll('[data-video-seconds]').forEach(function (select) {
     select.addEventListener('change', function () {
-      if (videoSeconds && !select.options[select.selectedIndex].disabled) videoSeconds.value = select.value;
-      document.querySelectorAll('[data-video-seconds]').forEach(function (other) {
+      var previewRoot = select.closest('[data-campaign-video-preview]');
+      if (!previewRoot && videoSeconds && !select.options[select.selectedIndex].disabled) videoSeconds.value = select.value;
+      var scope = previewRoot || select.closest('#videoGenerate') || document;
+      scope.querySelectorAll('[data-video-seconds]').forEach(function (other) {
         if (other !== select) other.value = select.value;
       });
     });
@@ -2365,6 +2379,65 @@
   }
   bindStudioPopup('brand-modal', 'data-brand-open', 'data-brand-close', 'data-brand-autoopen');
   bindStudioPopup('campaign-modal', 'data-campaign-open', 'data-campaign-close', 'data-campaign-autoopen');
+  (function bindCampaignVideoPreview() {
+    var modal = document.getElementById('campaign-modal');
+    if (!modal || modal.getAttribute('data-campaign-preview') !== '1') return;
+    function showStep(step) {
+      var next = String(step) === '2' ? '2' : '1';
+      modal.querySelectorAll('[data-campaign-step-panel]').forEach(function (panel) {
+        var active = panel.getAttribute('data-campaign-step-panel') === next;
+        panel.classList.toggle('is-preview-hidden', !active);
+        panel.setAttribute('aria-hidden', active ? 'false' : 'true');
+      });
+      modal.querySelectorAll('[data-campaign-preview-step]').forEach(function (item) {
+        var active = item.getAttribute('data-campaign-preview-step') === next;
+        item.classList.toggle('is-current', active);
+        item.classList.toggle('is-todo', !active);
+        var button = item.querySelector('[data-campaign-preview-goto]');
+        if (button) button.setAttribute('aria-current', active ? 'step' : 'false');
+      });
+    }
+    modal.querySelectorAll('[data-campaign-preview-goto]').forEach(function (button) {
+      button.addEventListener('click', function (event) {
+        event.preventDefault();
+        showStep(button.getAttribute('data-campaign-preview-goto') || '1');
+      });
+    });
+    modal.querySelectorAll('[data-campaign-preview-back]').forEach(function (button) {
+      button.addEventListener('click', function (event) {
+        event.preventDefault();
+        showStep('1');
+      });
+    });
+    modal.addEventListener('close', function () { showStep('1'); });
+    var preview = modal.querySelector('[data-campaign-video-preview]');
+    if (preview) {
+      preview.addEventListener('submit', function (event) { event.preventDefault(); });
+      var status = preview.querySelector('[data-campaign-preview-status]');
+      function showCueStatus(invalid) {
+        if (!status) return;
+        status.hidden = !invalid;
+        status.className = invalid ? 'notice stage-status is-error' : 'notice stage-status';
+        status.textContent = invalid
+          ? (language === 'ar'
+            ? 'مؤثر المشهد غير صالح. اترك الحقل فارغاً أو اكتب وصفاً بين حرفين و3000 حرف.'
+            : 'The scene sound-effect cue is invalid. Leave it empty or enter 2 to 3000 characters.')
+          : '';
+      }
+      preview.querySelectorAll('input[name^="sfx_cue"]').forEach(function (input) {
+        input.addEventListener('input', function () {
+          var invalid = false;
+          preview.querySelectorAll('input[name^="sfx_cue"]').forEach(function (field) {
+            if (field.disabled) return;
+            var cue = String(field.value || '').trim();
+            if (cue !== '' && (cue.length < 2 || cue.length > 3000)) invalid = true;
+          });
+          showCueStatus(invalid);
+        });
+      });
+    }
+    showStep('1');
+  })();
   document.querySelectorAll('[data-brand-color-for]').forEach(function (picker) {
     var target = document.getElementById(picker.getAttribute('data-brand-color-for') || '');
     if (!target) return;
@@ -2589,13 +2662,29 @@
       box.setAttribute('data-video-seconds', String(videoSeconds));
     }
     var sceneCount = videoSeconds === 30 ? 3 : ((videoSeconds === 15 || videoSeconds === 20) ? 2 : ((videoSeconds === 5 || videoSeconds === 10) ? 1 : 0));
-    document.querySelectorAll('[data-sfx-scene]').forEach(function (row) {
+    var produceForm = document.getElementById('videoGenerate');
+    var produceRoot = produceForm || document;
+    produceRoot.querySelectorAll('[data-sfx-scene]').forEach(function (row) {
+      if (!produceForm && row.closest('[data-campaign-video-preview]')) return;
       var sceneNo = Number(row.getAttribute('data-sfx-scene') || 0);
       var enabled = sceneNo > 0 && sceneNo <= sceneCount;
       row.hidden = !enabled;
       var input = row.querySelector('input[name^="sfx_cue"]');
       if (input) input.disabled = !enabled;
     });
+    var preview = document.querySelector('[data-campaign-video-preview]');
+    if (preview) {
+      var previewSelect = preview.querySelector('select[data-video-seconds]');
+      var previewSeconds = previewSelect ? Math.max(0, Number(previewSelect.value) || 10) : 10;
+      var previewCount = previewSeconds === 30 ? 3 : ((previewSeconds === 15 || previewSeconds === 20) ? 2 : ((previewSeconds === 5 || previewSeconds === 10) ? 1 : 0));
+      preview.querySelectorAll('[data-sfx-scene]').forEach(function (row) {
+        var sceneNo = Number(row.getAttribute('data-sfx-scene') || 0);
+        var enabled = sceneNo > 0 && sceneNo <= previewCount;
+        row.hidden = !enabled;
+        var input = row.querySelector('input[name^="sfx_cue"]');
+        if (input) input.disabled = !enabled;
+      });
+    }
     var videoPts = video5 * Math.max(1, Math.ceil(videoSeconds / 5));
     var produceValue = document.querySelector('[data-produce-total-value]');
     if (produceValue) produceValue.textContent = String(storyboard + videoPts);

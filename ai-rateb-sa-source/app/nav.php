@@ -168,20 +168,29 @@ function rateb_campaign_dialog(): void
     if (empty($_SESSION['user_id'])) {
         return;
     }
+    require_once __DIR__ . '/plans.php';
+    require_once __DIR__ . '/video/campaign-settings-ui.php';
     $ar = ui_language() === 'ar';
     $open = isset($_GET['campaign']) && (string) $_GET['campaign'] === '1';
     $language = 'auto';
-    echo '<dialog class="studio-popup campaign-modal" id="campaign-modal"' . ($open ? ' data-campaign-autoopen="1"' : '') . '>';
+    $previewDurations = rateb_campaign_preview_duration_options();
+    $musicOn = rateb_campaign_preview_flag_on('RATEB_RUNWARE_MUSIC_ENABLED');
+    $sfxOn = rateb_campaign_preview_flag_on('RATEB_RUNWARE_SFX_ENABLED');
+    echo '<dialog class="studio-popup campaign-modal" id="campaign-modal"' . ($open ? ' data-campaign-autoopen="1"' : '') . ' data-campaign-preview="1">';
     echo '<ol class="campaign-wizard-steps campaign-journey-steps" aria-label="' . ($ar ? 'خطوات الحملة حتى الفيديو' : 'Campaign steps through video') . '">';
     $modalSteps = $ar
         ? ['الفكرة', 'فيديو نهائي']
         : ['Idea', 'Final video'];
     foreach ($modalSteps as $i => $label) {
         $state = $i === 0 ? 'is-current' : 'is-todo';
-        echo '<li class="' . $state . '"><span class="step-num">' . ($i + 1) . '</span><span class="step-label">' . e($label) . '</span></li>';
+        $step = $i + 1;
+        echo '<li class="' . $state . '" data-campaign-preview-step="' . $step . '">';
+        echo '<button type="button" class="campaign-preview-step" data-campaign-preview-goto="' . $step . '" aria-current="' . ($i === 0 ? 'step' : 'false') . '">';
+        echo '<span class="step-num">' . $step . '</span><span class="step-label">' . e($label) . '</span>';
+        echo '</button></li>';
     }
     echo '</ol>';
-    echo '<div class="studio-popup-card">';
+    echo '<div class="studio-popup-card" data-campaign-step-panel="1">';
     echo '<button type="button" class="auth-x" data-campaign-close aria-label="Close">×</button>';
     echo '<h2 data-i18n="idea_title">' . ($ar ? 'وش تبي تسوّق اليوم؟' : 'What do you want to market today?') . '</h2>';
     echo '<p class="muted studio-popup-lead" data-i18n="idea_lead">' . ($ar ? 'اكتب فكرتك بطريقتك...' : 'Describe the idea in your own words.') . '</p>';
@@ -212,7 +221,30 @@ function rateb_campaign_dialog(): void
     }
     echo '</div></div>';
     echo '<button class="primary idea-go" type="submit" data-i18n="idea_submit">' . ($ar ? '✨ ابنِ حملتي' : '✨ Build my campaign') . '</button>';
-    echo '</form></div></dialog>';
+    echo '</form></div>';
+    echo '<div class="studio-popup-card is-preview-hidden" data-campaign-step-panel="2" data-campaign-video-preview="1" aria-hidden="true">';
+    echo '<button type="button" class="auth-x" data-campaign-close aria-label="Close">×</button>';
+    echo '<p class="campaign-preview-banner" data-i18n="video_preview_banner">' . ($ar ? 'معاينة فقط — ليست حملة محفوظة. لن تُنشأ حملة ولن يُرسل أي طلب.' : 'Preview only — not a saved campaign. No campaign is created and nothing is submitted.') . '</p>';
+    echo '<p class="flow-kicker" data-i18n="stage_produce">' . ($ar ? '02 — الفيديو النهائي' : '02 — Final video') . '</p>';
+    echo '<h2 data-i18n="video_preview_title">' . ($ar ? 'إعدادات الفيديو' : 'Video settings') . '</h2>';
+    echo '<p class="muted studio-popup-lead" data-i18n="video_preview_lead">' . ($ar ? 'هذه عناصر شاشة الفيديو الفعلية للمعاينة المحلية فقط.' : 'These are the actual video-screen controls, shown for local inspection only.') . '</p>';
+    rateb_campaign_duration_select($previewDurations, $ar);
+    echo '<div class="campaign-preview-audio" data-music-visible-state="none">';
+    echo '<p class="campaign-preview-audio-title" data-i18n="video_preview_music">' . ($ar ? 'الموسيقى' : 'Music') . '</p>';
+    echo '<p class="muted" data-i18n="video_preview_music_none">' . ($ar ? 'لا يوجد عنصر تحكم للموسيقى في شاشة الفيديو الحالية.' : 'The current video screen has no Music control.') . '</p>';
+    echo '<p class="muted" data-music-flag="' . ($musicOn ? 'on' : 'off') . '">' . ($ar
+        ? ('حالة توليد الموسيقى الحالية: ' . ($musicOn ? 'مفعّلة' : 'متوقفة'))
+        : ('Current music generation state: ' . ($musicOn ? 'on' : 'off'))) . '</p>';
+    echo '</div>';
+    echo '<div class="campaign-preview-audio" data-sfx-visible-state="cues">';
+    echo '<p class="muted" data-sfx-flag="' . ($sfxOn ? 'on' : 'off') . '">' . ($ar
+        ? ('حالة توليد المؤثرات الحالية: ' . ($sfxOn ? 'مفعّلة' : 'متوقفة') . '. حقول المشهد أدناه هي عناصر المؤثرات الظاهرة.')
+        : ('Current sound-effect generation state: ' . ($sfxOn ? 'on' : 'off') . '. The scene fields below are the visible SFX controls.')) . '</p>';
+    echo '</div>';
+    rateb_campaign_sfx_cues_fields($ar, [], 1);
+    echo '<p class="notice stage-status" data-campaign-preview-status hidden></p>';
+    echo '<button type="button" class="button" data-campaign-preview-back data-i18n="video_preview_back">' . ($ar ? 'العودة إلى الفكرة' : 'Back to idea') . '</button>';
+    echo '</div></dialog>';
 }
 
 function rateb_checkout_dialog(): void

@@ -240,6 +240,7 @@ jobs:
             "app/video/campaign-tts.php"
             "app/video/campaign-music.php"
             "app/video/campaign-sfx.php"
+            "app/video/campaign-settings-ui.php"
             "app/video/campaign-audio.php"
             "app/video/direct-campaign.php"
             "app/campaign/voice-pref.php"

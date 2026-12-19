@@ -86,10 +86,10 @@ body.page-campaign .ready-checklist li.is-missing{border-color:color-mix(in srgb
 body.page-campaign .ready-checklist li.is-optional{color:var(--muted)}
 body.page-campaign .flow-continue{margin-top:16px;gap:10px}
 body.page-campaign .produce-estimate{display:grid;gap:8px;margin:0 0 14px;padding:12px 14px;border-radius:14px;border:1px solid color-mix(in srgb,#0f766e 35%,var(--border));background:color-mix(in srgb,#ccfbf1 35%,var(--surface))}
-body.page-campaign .sfx-cues{display:grid;gap:8px;margin:12px 0;padding:12px 14px;border:1px solid var(--border);border-radius:12px}
-body.page-campaign .sfx-cues legend{padding:0 6px;font-weight:700}
-body.page-campaign .sfx-cue-row{display:grid;gap:4px}
-body.page-campaign .sfx-cue-row input{width:100%}
+body.page-campaign .sfx-cues,.campaign-modal .sfx-cues{display:grid;gap:8px;margin:12px 0;padding:12px 14px;border:1px solid var(--border);border-radius:12px}
+body.page-campaign .sfx-cues legend,.campaign-modal .sfx-cues legend{padding:0 6px;font-weight:700}
+body.page-campaign .sfx-cue-row,.campaign-modal .sfx-cue-row{display:grid;gap:4px}
+body.page-campaign .sfx-cue-row input,.campaign-modal .sfx-cue-row input{width:100%}
 body.page-campaign .campaign-produce-total{margin:0;font-weight:800}
 body.page-campaign .build-stages.flow-stages{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;overflow:visible}
 body.page-campaign .build-stages.flow-stages li{flex:1 1 0;min-width:0}
@@ -361,6 +361,14 @@ body.home{font-family:Tajawal,Manrope,"Segoe UI",Arial,sans-serif}
 .campaign-modal .lang-title{font-size:15px;margin-bottom:8px}
 .campaign-modal .lang-choice{min-height:46px;padding:0 16px;font-size:14px}
 .campaign-modal .idea-go{min-height:58px;font-size:19px;margin-top:8px}
+.campaign-modal .studio-popup-card.is-preview-hidden{display:none}
+.campaign-modal .campaign-preview-step{display:grid;justify-items:center;gap:6px;width:100%;padding:0;border:0;background:transparent;color:inherit;cursor:pointer;font:inherit}
+.campaign-modal .campaign-preview-banner{margin:8px 0 0;padding:10px 12px;border-radius:12px;border:1px solid color-mix(in srgb,var(--accent) 35%,var(--border));background:color-mix(in srgb,var(--accent) 10%,var(--surface));font-size:13px;font-weight:800}
+.campaign-modal .video-length,.campaign-modal .campaign-preview-audio{display:grid;gap:6px;margin:4px 0}
+.campaign-modal .video-length select,.campaign-modal .sfx-cue-row input{width:100%;border:1px solid var(--border);border-radius:10px;padding:9px 11px;background:var(--bg);color:var(--text);font:inherit}
+.campaign-modal .campaign-preview-audio-title{margin:0;font-size:13px;font-weight:800}
+.campaign-modal [data-campaign-video-preview] .flow-kicker{margin:0;font-size:12px;font-weight:800;letter-spacing:.08em;color:var(--accent)}
+.campaign-modal [data-campaign-preview-back]{min-height:46px}
 @media (max-width:720px){.studio-popup-grid{grid-template-columns:1fr}}
 body.studio .studio-popup{background:color-mix(in srgb,var(--surface) 94%,transparent);border:1px solid rgba(255,255,255,.12)}
 body.studio .campaign-modal{background:transparent;border:0}

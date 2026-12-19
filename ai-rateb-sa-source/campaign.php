@@ -6,6 +6,7 @@ require_once __DIR__ . '/app/video/campaign-capacity-gate.php';
 require_once __DIR__ . '/app/campaign/approval-billing.php';
 require_once __DIR__ . '/app/ai/runware/tts.php';
 require_once __DIR__ . '/app/video/campaign-sfx.php';
+require_once __DIR__ . '/app/video/campaign-settings-ui.php';
 require_once __DIR__ . '/app/nav.php';
 require_login();
 
@@ -297,16 +298,6 @@ if ($imageCount > 0 || $videoCount > 0) {
 $csrf = e(csrf_token());
 $wallet = rateb_account_credits(db(), $userId);
 $freeTier = $wallet['package_type'] === 'free';
-function rateb_campaign_duration_select(array $options, bool $arabic): void
-{
-    echo '<label class="video-length"><span>' . ($arabic ? 'مدة الفيديو' : 'Video length') . '</span><select data-video-seconds>';
-    foreach ($options as $option) {
-        $seconds = (int) $option['seconds'];
-        $label = $seconds . ($arabic ? ' ثانية' : ' seconds') . (!empty($option['paid']) ? ($arabic ? ' · مدفوعة' : ' · Paid') : ($arabic ? ' · مجانية' : ' · Free'));
-        echo '<option value="' . $seconds . '"' . (empty($option['enabled']) ? ' disabled' : '') . ($seconds === 10 ? ' selected' : '') . '>' . e($label) . '</option>';
-    }
-    echo '</select></label>';
-}
 ?>
 <!doctype html>
 <html lang="<?= $arabic ? 'ar' : 'en' ?>" dir="<?= $arabic ? 'rtl' : 'ltr' ?>" data-theme="light">
@@ -870,18 +861,7 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
         }
         $defaultSceneCount = count(rateb_video_provider_scene_seconds(10));
       ?>
-      <fieldset class="sfx-cues" data-sfx-cues>
-        <legend><?= $arabic ? 'مؤثرات صوتية اختيارية لكل مشهد' : 'Optional sound-effect cue per scene' ?></legend>
-        <p class="muted"><?= $arabic
-          ? 'اترك الحقل فارغاً إذا لم يرد مشهد مؤثراً. لن يُولَّد مؤثر إلا للمشاهد ذات وصف صريح.'
-          : 'Leave a scene empty if it should have no sound effect. Effects are generated only for scenes with an explicit cue.' ?></p>
-        <?php for ($sceneNo = 1; $sceneNo <= 3; $sceneNo++): ?>
-          <label class="muted sfx-cue-row" data-sfx-scene="<?= $sceneNo ?>"<?= $sceneNo > $defaultSceneCount ? ' hidden' : '' ?>>
-            <span><?= $arabic ? ('مشهد ' . $sceneNo) : ('Scene ' . $sceneNo) ?></span>
-            <input type="text" name="sfx_cue[<?= $sceneNo ?>]" maxlength="3000" value="<?= e((string) ($savedSfxCues[$sceneNo] ?? '')) ?>" placeholder="<?= e($arabic ? 'مثال: نقرة زجاج خفيفة، بلا كلام' : 'Example: soft glass clink, no speech') ?>"<?= $sceneNo > $defaultSceneCount ? ' disabled' : '' ?>>
-          </label>
-        <?php endfor; ?>
-      </fieldset>
+      <?php rateb_campaign_sfx_cues_fields($arabic, $savedSfxCues, $defaultSceneCount); ?>
       <label class="muted">
         <span><?= $arabic ? 'صورة اختيارية — إن لم ترفع، يولّد رَتِّب المرئيات تلقائياً' : 'Optional image — if omitted, RATEB generates visuals automatically' ?></span>
         <input type="file" name="reference_image" accept="image/jpeg,image/png,image/webp">
