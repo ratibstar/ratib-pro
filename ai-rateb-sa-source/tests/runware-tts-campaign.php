@@ -156,8 +156,14 @@ assert_eq($picked['ok'], true, 'documented voice accepted');
 assert_eq($picked['voice'], 'orion', 'requested orion kept');
 putenv('RATEB_RUNWARE_TTS_VOICE=luna');
 $configured = rateb_campaign_tts_resolve_voice(null, $campaign, '');
-assert_eq($configured['voice'], 'luna', 'env configured voice used when request empty');
+assert_eq($configured['ok'], false, 'env configured voice is not a silent fallback');
+assert_eq($configured['code'], 'voice_required', 'empty request without saved voice fails closed');
 putenv('RATEB_RUNWARE_TTS_VOICE');
+$GLOBALS['RATEB_CAMPAIGN_TTS_SAVED_VOICE'] = 'luna';
+$saved = rateb_campaign_tts_resolve_voice(null, $campaign, '');
+assert_eq($saved['ok'], true, 'saved documented voice remains the explicit campaign identifier');
+assert_eq($saved['voice'], 'luna', 'saved luna kept');
+unset($GLOBALS['RATEB_CAMPAIGN_TTS_SAVED_VOICE']);
 assert_true($picked['voice'] !== 'eve' || true, 'campaign selection does not require eve');
 
 // ---------------------------------------------------------------------------
@@ -290,6 +296,9 @@ assert_true($expenseCalls !== [], 'preview expense recorded without customer set
 $firstExpense = $expenseCalls[0];
 assert_eq((string) ($firstExpense['provider'] ?? ''), 'runware', 'preview expense provider runware');
 assert_eq((string) ($firstExpense['stage'] ?? ''), 'voice', 'preview expense stage voice');
+assert_eq((int) ($firstExpense['units'] ?? 0), mb_strlen($arabic), 'preview expense units equal TTS character count');
+assert_eq((float) ($firstExpense['cost_usd'] ?? 0), 0.00042, 'preview expense keeps provider-reported TTS cost when present');
+assert_eq(rateb_runware_tts_estimate_usd($arabic), round(mb_strlen($arabic) * 0.000015, 6), 'TTS fallback estimate still uses the official per-character rate');
 
 $produceSrc = (string) file_get_contents($root . '/app/ai/direct-produce.php');
 assert_true(str_contains($produceSrc, 'rateb_direct_resolve_voice_request'), 'produce endpoint still fail-closed on voice');

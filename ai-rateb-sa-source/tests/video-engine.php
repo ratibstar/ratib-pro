@@ -18,6 +18,10 @@ putenv('RUNWARE_API_KEY');
 putenv('RATEB_VIDEO_PROVIDER');
 $provider = rateb_video_provider();
 check($provider instanceof CustomerRunwareVideoProvider, 'customer provider is CustomerRunwareVideoProvider');
+$engineSrc = (string) file_get_contents(__DIR__ . '/../app/video/engine.php');
+check(str_contains($engineSrc, 'genuine_video_unavailable'), 'customer AI video fails closed without a genuine Runware clip');
+check(!str_contains($engineSrc, "\$jobProvider === 'local' || !\$provider->configured()"), 'I2V no longer falls back to a local clip when Runware is unconfigured');
+check(str_contains($engineSrc, 'same UUID') || str_contains($engineSrc, 'Never open a second paid job'), 'uncertain submit still recovers the same provider task UUID');
 check($provider->name() === 'runware', 'provider name is runware');
 // Cutover-active customer path reports configured even without a key (fail-closed at generate).
 check($provider->configured() === true, 'cutover-active customer provider reports configured');

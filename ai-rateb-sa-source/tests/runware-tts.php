@@ -65,7 +65,7 @@ assert_true(!rateb_runware_gateway_modality_enabled('tts'), 'TTS modality disabl
 assert_true(!rateb_runware_gateway_enabled(), 'gateway disabled by default');
 assert_true(!rateb_runware_gateway_customer_live_dispatch_armed(), 'live dispatch disarmed by default');
 
-$off = rateb_runware_customer_tts(['user_id' => $userA, 'text' => $arabic]);
+$off = rateb_runware_customer_tts(['user_id' => $userA, 'text' => $arabic, 'voice' => 'orion']);
 assert_eq($off['ok'], false, 'customer TTS fail-closed while flags off');
 assert_eq($off['provider'], 'runware', 'TTS provider is runware');
 assert_true(in_array($off['code'], ['gateway_disabled', 'modality_disabled', 'api_key_missing', 'customer_dispatch_disarmed'], true), 'TTS disabled-by-default code');
@@ -78,9 +78,11 @@ assert_eq($speech['code'], 'voice_reserved', 'speech alias does not enter Runwar
 // ---------------------------------------------------------------------------
 // Request structure and ar-SA handling
 // ---------------------------------------------------------------------------
+assert_eq(rateb_runware_transport_build_tts(['text' => $arabic, 'task_uuid' => 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'], ['air_id' => 'xai:tts@0'])['code'], 'voice_required', 'missing TTS voice fails closed');
 $built = rateb_runware_transport_build_tts(
     [
         'text' => $arabic,
+        'voice' => 'orion',
         'task_uuid' => 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
     ],
     ['air_id' => 'xai:tts@0']
@@ -90,7 +92,7 @@ $task = $built['payload'][0] ?? [];
 assert_eq((string) ($task['taskType'] ?? ''), 'audioInference', 'tts taskType audioInference');
 assert_eq((string) ($task['model'] ?? ''), 'xai:tts@0', 'tts model AIR');
 assert_eq((string) ($task['speech']['text'] ?? ''), $arabic, 'tts speech.text');
-assert_eq((string) ($task['speech']['voice'] ?? ''), 'eve', 'tts default voice eve');
+assert_eq((string) ($task['speech']['voice'] ?? ''), 'orion', 'explicit documented voice kept');
 assert_eq((string) ($task['speech']['language'] ?? ''), 'ar-SA', 'tts default language ar-SA');
 assert_eq(!empty($task['includeCost']), true, 'tts includeCost true');
 assert_eq((string) ($task['outputType'] ?? ''), 'base64Data', 'tts outputType base64Data');
@@ -105,13 +107,13 @@ $explicit = rateb_runware_transport_build_tts(
 assert_eq((string) ($explicit['payload'][0]['speech']['language'] ?? ''), 'ar-SA', 'explicit ar-SA kept');
 assert_eq((string) ($explicit['payload'][0]['speech']['voice'] ?? ''), 'orion', 'allowed voice kept');
 
-assert_eq(rateb_runware_transport_build_tts(['text' => $arabic, 'language' => 'ar'], ['air_id' => 'xai:tts@0'])['code'], 'unsupported_language', 'bare ar rejected');
-assert_eq(rateb_runware_transport_build_tts(['text' => $arabic, 'language' => 'en-US'], ['air_id' => 'xai:tts@0'])['code'], 'unsupported_language', 'unsupported language rejected');
+assert_eq(rateb_runware_transport_build_tts(['text' => $arabic, 'voice' => 'orion', 'language' => 'ar'], ['air_id' => 'xai:tts@0'])['code'], 'unsupported_language', 'bare ar rejected');
+assert_eq(rateb_runware_transport_build_tts(['text' => $arabic, 'voice' => 'orion', 'language' => 'en-US'], ['air_id' => 'xai:tts@0'])['code'], 'unsupported_language', 'unsupported language rejected');
 assert_eq(rateb_runware_transport_build_tts(['text' => $arabic, 'voice' => 'fahd'], ['air_id' => 'xai:tts@0'])['code'], 'invalid_voice', 'RATEB voice id rejected');
 assert_eq(rateb_runware_transport_build_tts(['text' => ''], ['air_id' => 'xai:tts@0'])['code'], 'missing_text', 'empty text rejected');
 
 $tooLong = str_repeat('ا', 7000);
-assert_eq(rateb_runware_transport_build_tts(['text' => $tooLong], ['air_id' => 'xai:tts@0'])['code'], 'over_ceiling', 'character estimate over ceiling rejected');
+assert_eq(rateb_runware_transport_build_tts(['text' => $tooLong, 'voice' => 'orion'], ['air_id' => 'xai:tts@0'])['code'], 'over_ceiling', 'character estimate over ceiling rejected');
 assert_true(rateb_runware_tts_estimate_usd('abcd') === round(4 * 0.000015, 6), 'estimate uses official per-character rate');
 
 // ---------------------------------------------------------------------------
@@ -201,6 +203,7 @@ $GLOBALS['RATEB_RUNWARE_TRANSPORT_HTTP'] = static function (string $url, array $
 $live = rateb_runware_customer_tts([
     'user_id' => $userA,
     'text' => $arabic,
+    'voice' => 'orion',
     'language' => 'ar-SA',
 ]);
 assert_eq($live['ok'], true, 'mocked TTS dispatch succeeds');
@@ -213,6 +216,7 @@ $GLOBALS['RATEB_RUNWARE_TRANSPORT_HTTP'] = static function () {
 $timed = rateb_runware_customer_transport_dispatch('tts', [
     'user_id' => $userA,
     'text' => $arabic,
+    'voice' => 'orion',
     'request_id' => 'tts_timeout_1',
 ], ['user_id' => $userA, 'air_id' => 'xai:tts@0', 'ceiling_usd' => 0.10, 'estimate_usd' => 0.001]);
 assert_eq($timed['code'], 'provider_uncertain', 'TTS timeout maps to provider_uncertain');

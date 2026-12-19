@@ -5,7 +5,7 @@ require_once __DIR__ . '/app/media/library.php';
 require_once __DIR__ . '/app/vision.php';
 require_once __DIR__ . '/app/idea.php';
 require_once __DIR__ . '/app/video/campaign-capacity-gate.php';
-require_once __DIR__ . '/app/ai/voice-catalog.php';
+require_once __DIR__ . '/app/ai/runware/tts.php';
 require_once __DIR__ . '/app/nav.php';
 require_once __DIR__ . '/app/auth/account-state.php';
 rateb_block_disabled_session(db());
@@ -14,15 +14,19 @@ $userId = (int) ($_SESSION['user_id'] ?? 0);
 /** @return array{ok:bool,error:string,voice_source:string,voice_gender:string,voice_id:string} */
 function rateb_campaign_new_read_voice(array $from): array
 {
-    $source = rateb_voice_catalog_normalize_source($from['voice_source'] ?? '');
-    $gender = rateb_voice_catalog_normalize_gender($from['gender'] ?? ($from['voice_gender'] ?? ''));
-    $voiceId = preg_replace('/[^a-zA-Z0-9_\-.]/', '', (string) ($from['voice'] ?? ($from['voice_id'] ?? ''))) ?? '';
-    $check = rateb_voice_catalog_validate_selection($source, $gender, $voiceId, true);
+    $check = rateb_runware_tts_validate_campaign_voice($from['voice'] ?? ($from['voice_id'] ?? ''));
+    $voiceId = (string) ($check['voice'] ?? '');
     if (empty($check['ok'])) {
-        return ['ok' => false, 'error' => 'voice_required', 'voice_source' => $source, 'voice_gender' => $gender, 'voice_id' => $voiceId];
+        return [
+            'ok' => false,
+            'error' => (string) ($check['code'] ?? 'voice_required'),
+            'voice_source' => 'runware',
+            'voice_gender' => '',
+            'voice_id' => $voiceId,
+        ];
     }
 
-    return ['ok' => true, 'error' => '', 'voice_source' => $source, 'voice_gender' => $gender, 'voice_id' => $voiceId];
+    return ['ok' => true, 'error' => '', 'voice_source' => 'runware', 'voice_gender' => '', 'voice_id' => $voiceId];
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['draft'])) {
@@ -220,8 +224,7 @@ if ($userId > 0 && $_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if ($step === 'confirm') {
         $voice = rateb_campaign_new_read_voice([
-            'voice_source' => $draft['voice_source'] ?? '',
-            'voice_gender' => $draft['voice_gender'] ?? '',
+            'voice' => $draft['voice_id'] ?? '',
             'voice_id' => $draft['voice_id'] ?? '',
         ]);
         if (empty($voice['ok'])) {
@@ -237,8 +240,8 @@ if ($userId > 0 && $_SERVER['REQUEST_METHOD'] === 'POST') {
         } catch (Throwable $error) {
             $code = $error->getMessage();
             error_log('rateb_idea_commit failed user=' . $userId . ' code=' . $code);
-            if ($code === 'voice_required') {
-                $draft['error'] = 'voice_required';
+            if ($code === 'voice_required' || $code === 'invalid_voice') {
+                $draft['error'] = $code;
             } else {
                 $draft['error'] = $code === 'video_capacity_gate' ? 'video_capacity_gate' : 'save_failed';
             }
@@ -272,8 +275,8 @@ if (
     } catch (Throwable $error) {
         $code = $error->getMessage();
         error_log('rateb_idea_commit retry failed user=' . $userId . ' code=' . $code);
-        if ($code === 'voice_required') {
-            $draft['error'] = 'voice_required';
+        if ($code === 'voice_required' || $code === 'invalid_voice') {
+            $draft['error'] = $code;
         } else {
             $draft['error'] = $code === 'video_capacity_gate' ? 'video_capacity_gate' : 'save_failed';
         }
@@ -319,18 +322,12 @@ foreach ($files as $file) {
 $capacityGate = rateb_campaign_creation_capacity_gate();
 $videoCapacityOk = !empty($capacityGate['ok']);
 $capacityReason = rateb_campaign_capacity_customer_reason($capacityGate, $arabic);
-$savedVoiceSource = rateb_voice_catalog_normalize_source($draft['voice_source'] ?? '');
-$savedVoiceGender = rateb_voice_catalog_normalize_gender($draft['voice_gender'] ?? '');
-$savedVoiceId = preg_replace('/[^a-zA-Z0-9_\-.]/', '', (string) ($draft['voice_id'] ?? '')) ?? '';
-$voiceLabel = '';
-if ($savedVoiceId !== '') {
-    $voiceRow = rateb_voice_catalog_find($savedVoiceId, true);
-    if (is_array($voiceRow)) {
-        $voiceLabel = (string) ($voiceRow['name'] ?? $savedVoiceId);
-    }
-}
+$savedVoiceSource = 'runware';
+$savedVoiceGender = '';
+$savedVoiceId = rateb_runware_tts_campaign_voice_label((string) ($draft['voice_id'] ?? ''));
+$voiceLabel = $savedVoiceId;
 $langKey = ['ar' => 'lang_ar', 'en' => 'lang_en', 'bilingual' => 'lang_bilingual', 'auto' => 'lang_auto'][$language];
-$errorKeys = ['idea_required', 'idea_long', 'file_type', 'file_size', 'video_one', 'video_long', 'video_unknown', 'plan_images', 'plan_videos', 'ask_required', 'save_failed', 'voice_required', 'video_capacity_gate'];
+$errorKeys = ['idea_required', 'idea_long', 'file_type', 'file_size', 'video_one', 'video_long', 'video_unknown', 'plan_images', 'plan_videos', 'ask_required', 'save_failed', 'voice_required', 'invalid_voice', 'video_capacity_gate'];
 $journeySteps = $arabic
     ? ['idea' => 'الفكرة والصوت', 'video' => 'معاينة الفيديو']
     : ['idea' => 'Idea & voice', 'video' => 'Video preview'];
@@ -446,7 +443,7 @@ $journeyOrder = array_keys($journeySteps);
       <?php endif; ?>
       <div><dt data-i18n="brief_language"><?= $arabic ? 'اللغة' : 'Language' ?></dt><dd><span data-i18n="<?= e($langKey) ?>"><?= $arabic ? ['ar' => 'العربية', 'en' => 'الإنجليزية', 'bilingual' => 'العربية والإنجليزية', 'auto' => 'خل RATEB يختار'][$language] : ['ar' => 'Arabic', 'en' => 'English', 'bilingual' => 'Arabic and English', 'auto' => 'Let RATEB choose'][$language] ?></span></dd></div>
       <?php if ($savedVoiceId !== ''): ?>
-        <div><dt><?= $arabic ? 'الصوت' : 'Voice' ?></dt><dd><?= e($voiceLabel !== '' ? $voiceLabel : $savedVoiceId) ?> · <?= e($savedVoiceSource === 'rateb' ? ($arabic ? 'رَتِّب' : 'RATEB') : ($arabic ? 'مزود خارجي' : 'External')) ?> · <?= e($savedVoiceGender === 'female' ? ($arabic ? 'أنثى' : 'Female') : ($arabic ? 'ذكر' : 'Male')) ?></dd></div>
+        <div><dt><?= $arabic ? 'الصوت' : 'Voice' ?></dt><dd><?= e($voiceLabel !== '' ? $voiceLabel : $savedVoiceId) ?> · Runware</dd></div>
       <?php endif; ?>
       <?php if ($imageCount > 0 || $videoCount > 0): ?>
         <div><dt data-i18n="brief_files"><?= $arabic ? 'المواد المرفقة' : 'Attached files' ?></dt><dd><?php if ($imageCount > 0): ?><?= $imageCount ?> <span data-i18n="files_photos"><?= $arabic ? 'صور' : 'photos' ?></span><?php endif; ?><?php if ($imageCount > 0 && $videoCount > 0): ?> <span data-i18n="files_and"><?= $arabic ? 'و' : 'and' ?></span> <?php endif; ?><?php if ($videoCount > 0): ?><span data-i18n="files_video"><?= $arabic ? 'فيديو' : 'a video' ?></span><?php endif; ?></dd></div>
@@ -509,10 +506,8 @@ $journeyOrder = array_keys($journeySteps);
     <?php elseif (in_array($error, $errorKeys, true)): ?>
       <p class="idea-error" data-i18n="<?= e($error) ?>"><?= e(rateb_idea_message($error)) ?></p>
     <?php endif; ?>
-    <form id="idea-form" method="post" action="/campaign-new.php" enctype="multipart/form-data" data-voice-library data-voice-choose="1"
-      data-saved-gender="<?= e($savedVoiceGender) ?>"
+    <form id="idea-form" method="post" action="/campaign-new.php" enctype="multipart/form-data" data-runware-tts-voice="1"
       data-saved-voice="<?= e($savedVoiceId) ?>"
-      data-saved-source="<?= e($savedVoiceSource) ?>"
       data-csrf="<?= e(csrf_token()) ?>"
       <?= $hasVideo ? ' data-has-video="1"' : '' ?><?= $userId < 1 ? ' data-guest="1"' : '' ?>>
       <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
@@ -575,22 +570,7 @@ $journeyOrder = array_keys($journeySteps);
           <?php endforeach; ?>
         </div>
       </div>
-      <div class="voice-filters">
-        <fieldset class="voice-source" data-voice-source-group>
-          <legend><?= $arabic ? 'مصدر الصوت' : 'Voice source' ?></legend>
-          <label><input type="radio" name="voice_source" value="rateb" data-voice-source autocomplete="off"<?= $savedVoiceSource === 'rateb' ? ' checked' : '' ?>> <?= $arabic ? 'أصوات رَتِّب المدمجة' : 'RATEB built-in' ?></label>
-          <label><input type="radio" name="voice_source" value="external" data-voice-source autocomplete="off"<?= $savedVoiceSource === 'external' ? ' checked' : '' ?>> <?= $arabic ? 'مزود خارجي' : 'External provider' ?></label>
-        </fieldset>
-        <fieldset class="voice-gender" data-voice-gender-group>
-          <legend><?= $arabic ? 'الجنس' : 'Gender' ?></legend>
-          <label><input type="radio" name="gender" value="female" data-voice-gender autocomplete="off"<?= $savedVoiceGender === 'female' ? ' checked' : '' ?>> <?= $arabic ? 'أنثى' : 'Female' ?></label>
-          <label><input type="radio" name="gender" value="male" data-voice-gender autocomplete="off"<?= $savedVoiceGender === 'male' ? ' checked' : '' ?>> <?= $arabic ? 'ذكر' : 'Male' ?></label>
-        </fieldset>
-        <select data-voice-provider hidden><option value=""><?= $arabic ? 'كل المزودين' : 'All providers' ?></option></select>
-        <input type="search" data-voice-search placeholder="<?= $arabic ? 'ابحث بالاسم' : 'Search by name' ?>">
-      </div>
-      <p class="muted" data-voice-note><?= $arabic ? 'اختر المصدر ثم الجنس، ثم صوتاً جاهزاً فقط. لن نبدّل الصوت أو الجنس تلقائياً.' : 'Choose source, then gender, then a ready voice only. Voice and gender are never changed automatically.' ?></p>
-      <div class="voice-picks" data-voice-picks></div>
+      <?= rateb_runware_tts_campaign_voice_select_html($savedVoiceId, $arabic) ?>
       <button class="primary idea-go" type="submit" data-i18n="idea_submit"<?= $videoCapacityOk ? '' : ' disabled' ?>><?= $arabic ? '✨ ابنِ حملتي' : '✨ Build my campaign' ?></button>
     </form>
     <?php if ($files !== []): ?>

@@ -764,8 +764,6 @@ $freeTier = $wallet['package_type'] === 'free';
     $maleVoiceChecked = false;
     $ratebSourceChecked = false;
     $externalSourceChecked = false;
-    $runwareTtsVoices = rateb_runware_tts_voice_catalog();
-    $configuredTtsVoice = rateb_runware_tts_configured_voice();
   ?>
   <section class="panel" id="video" data-panel="video" data-flow="produce">
     <p class="flow-kicker" data-i18n="stage_produce"><?= $arabic ? '02 — الفيديو النهائي' : '02 — Final video' ?></p>
@@ -777,8 +775,8 @@ $freeTier = $wallet['package_type'] === 'free';
       <?php if (!$previewCompletedVideo && !$isSettled && !$isCancelledOrExpired): ?>
       <p class="campaign-produce-total" data-produce-total-line>
         <?= $arabic
-          ? ('تقدير قبل التنفيذ: ستوري بورد + فيديو ≈ <strong data-produce-total-value>—</strong> نقطة (صوت همسة بدون نقاط) — يُضاف إلى المستحق عند الاعتماد بعد إنتاج الفيديو.')
-          : ('Estimate before run: storyboard + video ≈ <strong data-produce-total-value>—</strong> pts (Hamsa voice is free) — added to the amount due on approval once the video is produced.') ?>
+          ? ('تقدير قبل التنفيذ: ستوري بورد + فيديو ≈ <strong data-produce-total-value>—</strong> نقطة. تكلفة Runware TTS تُحسب حسب عدد الأحرف عند الاعتماد.')
+          : ('Estimate before run: storyboard + video ≈ <strong data-produce-total-value>—</strong> pts. Runware TTS cost is settled from character count on approval.') ?>
       </p>
       <?php endif; ?>
     </div>
@@ -823,27 +821,7 @@ $freeTier = $wallet['package_type'] === 'free';
       <input type="hidden" name="seconds" id="video-seconds" value="10">
       <input type="hidden" name="style" value="cinematic">
       <input type="hidden" name="voice_source" value="runware">
-      <label class="muted">
-        <span><?= $arabic ? 'صوت الإعلان (معرّفات Runware الموثّقة — بلا ترتيب جودة)' : 'Ad voice (documented Runware IDs — not quality-ranked)' ?></span>
-        <select name="voice" required data-runware-tts-select>
-          <option value=""><?= $arabic ? 'اختر صوتاً' : 'Choose a voice' ?></option>
-          <?php foreach ($runwareTtsVoices as $ttsVoice): ?>
-            <?php
-              $ttsId = (string) ($ttsVoice['id'] ?? '');
-              $selected = $savedVoiceId !== '' ? $savedVoiceId === $ttsId : false;
-            ?>
-            <option value="<?= e($ttsId) ?>"<?= $selected ? ' selected' : '' ?>><?= e((string) ($ttsVoice['label'] ?? $ttsId)) ?></option>
-          <?php endforeach; ?>
-        </select>
-      </label>
-      <p class="muted"><?= $arabic
-        ? 'اللغة ar-SA. لا يُفترض أن eve هو أفضل صوت إعلاني، ولن يُختار صوت تلقائياً.'
-        : 'Language is ar-SA. eve is not treated as the best advertising voice, and no voice is chosen automatically.' ?></p>
-      <?php if ($configuredTtsVoice !== '' && $savedVoiceId === ''): ?>
-        <p class="muted"><?= $arabic
-          ? 'يمكن ضبط صوت افتراضي عبر الإعداد دون تفعيله هنا.'
-          : 'A default voice can be configured without enabling generation here.' ?></p>
-      <?php endif; ?>
+      <?= rateb_runware_tts_campaign_voice_select_html($savedVoiceId, $arabic) ?>
       <?php rateb_campaign_duration_select($videoDurations, $arabic); ?>
       <?php
         $savedSfxCues = [];

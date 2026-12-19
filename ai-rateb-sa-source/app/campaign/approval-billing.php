@@ -2,6 +2,8 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../plans.php';
+require_once __DIR__ . '/../ai/runware/tts.php';
+require_once __DIR__ . '/../ai/runware/transport.php';
 
 /**
  * True when a campaign has full original-quality deliverable access:
@@ -235,7 +237,7 @@ function rateb_provider_unit_cost_usd(string $stage, string $provider, ?int $sec
         return match ($providerKey) {
             'xai', 'grok', 'grok-imagine-video-1.5-lite' => round(0.0200 * $dur, 4),
             'fal' => round(0.0250 * $dur, 4),
-            'runware' => round(0.0200 * $dur, 4),
+            'runware' => rateb_runware_video_estimate_usd($dur),
             'runway' => round(0.0500 * $dur, 4),
             'private' => round((float) (getenv('RATEB_COST_PRIVATE_VIDEO_PER_SEC_USD') ?: 0.0) * $dur, 4),
             default => 0.0000,
@@ -257,6 +259,7 @@ function rateb_provider_unit_cost_usd(string $stage, string $provider, ?int $sec
             'sawtak' => round(0.0150 * $minutes, 4),
             'hamsa' => round((float) (getenv('RATEB_COST_HAMSA_CALL_USD') ?: 0.0050) * $units, 4),
             'namaa' => round((float) (getenv('RATEB_COST_NAMAA_CALL_USD') ?: 0.0) * $units, 4),
+            'runware' => round($units * RATEB_RUNWARE_TTS_USD_PER_CHAR, 6),
             default => 0.0000,
         };
     }
@@ -332,8 +335,9 @@ function rateb_record_preview_expense(PDO $pdo, array $entry): int
         ? $rawAttemptStatus
         : 'succeeded';
 
+    $costDecimals = ($stage === 'voice' && $provider === 'runware') ? 6 : 4;
     $costUsd = isset($entry['cost_usd']) && $entry['cost_usd'] !== null
-        ? round(max(0.0, (float) $entry['cost_usd']), 4)
+        ? round(max(0.0, (float) $entry['cost_usd']), $costDecimals)
         : rateb_provider_unit_cost_usd($stage, $provider, $seconds, $units);
     $costSar = isset($entry['cost_sar']) && $entry['cost_sar'] !== null
         ? round(max(0.0, (float) $entry['cost_sar']), 4)

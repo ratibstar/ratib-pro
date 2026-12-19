@@ -578,14 +578,14 @@ function rateb_video_start(PDO $pdo, array $campaign, array $strategyRow, array 
     $campaign = $lockCheck['campaign'];
     $provider = rateb_video_provider();
     // Free-only product path: render locally in seconds (Ken Burns + voiceover).
-    // Online AI video is Runware-only (CustomerRunwareVideoProvider).
+    // Online AI video is Runware-only (CustomerRunwareVideoProvider). No local-clip fallback.
     if (rateb_video_free_only_mode()) {
         $providerName = 'local';
     } else {
-        if (!rateb_video_registry_paid_approved() && $provider->name() !== 'runware') {
-            return ['ok' => false, 'code' => 'no_free_video_provider', 'job_id' => 0, 'status' => 'failed'];
+        if ($provider->name() !== 'runware' || !$provider->configured()) {
+            return ['ok' => false, 'code' => 'genuine_video_unavailable', 'job_id' => 0, 'status' => 'failed'];
         }
-        $providerName = $provider->configured() ? $provider->name() : 'local';
+        $providerName = 'runware';
     }
     if (!rateb_video_row_allows_production($strategyRow)) {
         return ['ok' => false, 'code' => 'missing_copy', 'job_id' => 0, 'status' => 'failed'];
@@ -877,9 +877,10 @@ function rateb_video_advance(PDO $pdo, array $job, array $campaign): array
                             'provider' => $jobProvider !== '' ? $jobProvider : $provider->name(),
                             'model' => $jobProvider,
                             'units' => 1,
-                            'seconds' => (int) ($scene['duration'] ?? 5),
+                            'seconds' => (int) ($scene['generate_seconds'] ?? $scene['duration'] ?? 5),
                             'attempt_status' => 'failed',
                             'cost_basis' => 'estimated',
+                            'cost_usd' => rateb_runware_video_estimate_usd((int) ($scene['generate_seconds'] ?? $scene['duration'] ?? 5)),
                             'idempotency_key' => 'preview_video:' . (int) $campaign['id'] . ':' . $singleAttemptId,
                         ]);
                         throw $t2vErr;
@@ -892,8 +893,8 @@ function rateb_video_advance(PDO $pdo, array $job, array $campaign): array
                     if (!$row) {
                         throw new RuntimeException('missing_image');
                     }
-                    // Local free-only path: Ken Burns. Online path is Runware-only.
-                    if ($jobProvider === 'local' || !$provider->configured()) {
+                    // Ken Burns is allowed only for the explicit free-only local product path.
+                    if ($jobProvider === 'local' && rateb_video_free_only_mode()) {
                         $localFrame = rateb_video_local_clip($campaign, $job, $index, $row, (int) $scene['duration'], $sceneRatio, $localFrame);
                         $scenes[$index]['status'] = 'ready';
                         $scenes[$index]['local'] = true;
@@ -902,6 +903,9 @@ function rateb_video_advance(PDO $pdo, array $job, array $campaign): array
                             (int) $job['id'],
                         ]);
                         continue;
+                    }
+                    if ($jobProvider === 'local' || $jobProvider === '' || !$provider->configured() || $provider->name() !== 'runware') {
+                        throw new RuntimeException('genuine_video_unavailable');
                     }
                     try {
                         $created = $provider->generateFromImage(
@@ -930,9 +934,10 @@ function rateb_video_advance(PDO $pdo, array $job, array $campaign): array
                             'provider' => $jobProvider !== '' ? $jobProvider : $provider->name(),
                             'model' => $jobProvider,
                             'units' => 1,
-                            'seconds' => (int) ($scene['duration'] ?? 5),
+                            'seconds' => (int) ($scene['generate_seconds'] ?? $scene['duration'] ?? 5),
                             'attempt_status' => 'failed',
                             'cost_basis' => 'estimated',
+                            'cost_usd' => rateb_runware_video_estimate_usd((int) ($scene['generate_seconds'] ?? $scene['duration'] ?? 5)),
                             'idempotency_key' => 'preview_video:' . (int) $campaign['id'] . ':' . $singleAttemptId,
                         ]);
                         // Never silent local fallback for online Runware failures.
@@ -953,9 +958,10 @@ function rateb_video_advance(PDO $pdo, array $job, array $campaign): array
                         'provider' => $sceneProvider,
                         'model' => $jobProvider,
                         'units' => 1,
-                        'seconds' => (int) ($scene['duration'] ?? 5),
+                        'seconds' => (int) ($scene['generate_seconds'] ?? $scene['duration'] ?? 5),
                         'attempt_status' => 'succeeded',
                         'cost_basis' => 'estimated',
+                        'cost_usd' => rateb_runware_video_estimate_usd((int) ($scene['generate_seconds'] ?? $scene['duration'] ?? 5)),
                         'idempotency_key' => 'preview_video:' . (int) $campaign['id'] . ':' . $singleAttemptId,
                     ]);
                 }
@@ -995,6 +1001,13 @@ function rateb_video_advance(PDO $pdo, array $job, array $campaign): array
                 json_encode($scenes, JSON_UNESCAPED_UNICODE),
                 (int) $job['id'],
             ]);
+        }
+        if (!rateb_video_free_only_mode()) {
+            foreach ($scenes as $scene) {
+                if (!is_array($scene) || !empty($scene['local'])) {
+                    throw new RuntimeException('genuine_video_unavailable');
+                }
+            }
         }
         // Always compose the final file so campaign voiceover audio is muxed in.
         // A single silent clip shortcut used to skip audio entirely for one-scene jobs.
@@ -1055,7 +1068,7 @@ function rateb_video_advance(PDO $pdo, array $job, array $campaign): array
         if (str_starts_with($rawError, 'runware_customer:')) {
             $rawError = substr($rawError, strlen('runware_customer:'));
         }
-        $code = in_array($rawError, ['not_configured', 'auth', 'rejected', 'rejected_image', 'rejected_model', 'rejected_credit', 'timeout', 'expired', 'provider', 'invalid', 'missing_image', 'storage', 'watermark', 'compose', 'duration_unverified', 'no_free_video_provider', 'http_429', 'provider_busy', 'customer_live_dispatch_disarmed'], true)
+        $code = in_array($rawError, ['not_configured', 'auth', 'rejected', 'rejected_image', 'rejected_model', 'rejected_credit', 'timeout', 'expired', 'provider', 'invalid', 'missing_image', 'storage', 'watermark', 'compose', 'duration_unverified', 'no_free_video_provider', 'http_429', 'provider_busy', 'customer_live_dispatch_disarmed', 'genuine_video_unavailable', 'no_verified_video_capacity'], true)
             ? $rawError
             : 'provider';
         if ($error->getMessage() === 'deferred') {
@@ -1551,6 +1564,7 @@ function rateb_video_message(string $code, bool $arabic): string
         'http_429' => 'مزوّدو الفيديو المجانيون مشغولون الآن. لم يُحفظ طلب انتظار ولم يُخصم أي رصيد — حاول مرة أخرى بعد قليل.',
         'provider_busy' => 'مزوّدو الفيديو المجانيون مشغولون الآن. لم يُحفظ طلب انتظار ولم يُخصم أي رصيد — حاول مرة أخرى بعد قليل.',
         'no_verified_video_capacity' => 'لا تتوفر سعة فيديو موثّقة حالياً. لم يُخصم أي رصيد ولم تُعلَّم الحملة مكتملة.',
+        'genuine_video_unavailable' => 'تعذر الحصول على فيديو Runware مكتمل. لم يُستخدم مقطع محلي بديل.',
         'credits' => 'رصيد النقاط غير كافٍ، اضغط هنا لترقية الباقة',
         'package' => 'هذه الميزة غير متاحة في الباقة المجانية، اضغط هنا لترقية الباقة',
         'storage' => 'تعذر حفظ الفيديو.',
@@ -1597,6 +1611,7 @@ function rateb_video_message(string $code, bool $arabic): string
         'http_429' => 'Free video providers are busy right now. No waiting job was saved and no credits were charged — try again shortly.',
         'provider_busy' => 'Free video providers are busy right now. No waiting job was saved and no credits were charged — try again shortly.',
         'no_verified_video_capacity' => 'No verified video capacity is available right now. No credits were charged and the campaign was not marked complete.',
+        'genuine_video_unavailable' => 'A completed Runware video was not available. No local clip was substituted.',
         'credits' => 'Not enough credits. Click here to upgrade.',
         'package' => 'This feature is not in the free package. Click here to upgrade.',
         'storage' => 'The video could not be saved.',

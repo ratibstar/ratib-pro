@@ -44,6 +44,10 @@ final class CustomerRunwareVideoProvider implements RatebVideoProvider
         ];
         // Native audio cannot be enabled by any caller. Ceiling stays $0.50.
         $params['native_audio'] = false;
+        $seconds = (int) ($params['seconds'] ?? 0);
+        if ($seconds > 0 && !isset($params['estimated_usd'])) {
+            $params['estimated_usd'] = rateb_runware_video_estimate_usd($seconds);
+        }
         if ($taskUuid !== '') {
             $params['task_uuid'] = $taskUuid;
         }

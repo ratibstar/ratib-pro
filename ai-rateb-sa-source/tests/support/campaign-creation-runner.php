@@ -316,38 +316,16 @@ $root = dirname(__DIR__, 2);
 eval(rateb_campaign_creation_test_source($root . '/app/video/campaign-capacity-snapshot.php', 'RatebCampaignCreationTest'));
 eval(rateb_campaign_creation_test_source($root . '/app/video/campaign-capacity-gate.php', 'RatebCampaignCreationTest'));
 $target = (string) $scenario['endpoint'];
+if ($target === 'campaign-new.php' || $target === 'idea_commit') {
+    require_once $root . '/app/ai/runware/tts.php';
+}
 if ($target === 'campaign-new.php') {
     require __DIR__ . '/campaign-wizard-doubles.php';
 }
 if ($target === 'idea_commit') {
-    // Voice helpers only — do not load wizard doubles (they redeclare idea.php helpers).
+    // Persist helper only — do not load wizard doubles (they redeclare idea.php helpers).
     eval('namespace RatebCampaignCreationTest;
-    function rateb_voice_catalog_normalize_source(mixed $source): string {
-        $s = strtolower(trim((string) $source));
-        if ($s === "rateb" || $s === "builtin" || $s === "built-in" || $s === "built_in") return "rateb";
-        if ($s === "external" || $s === "provider") return "external";
-        return "";
-    }
-    function rateb_voice_catalog_normalize_gender(mixed $gender): string {
-        $g = strtolower(trim((string) $gender));
-        if ($g === "m" || $g === "male") return "male";
-        if ($g === "f" || $g === "female") return "female";
-        return "";
-    }
-    function rateb_voice_catalog_validate_selection(string $source, string $gender, string $voiceId, bool $includeSawtak = true): array {
-        $source = rateb_voice_catalog_normalize_source($source);
-        $gender = rateb_voice_catalog_normalize_gender($gender);
-        $voiceId = preg_replace("/[^a-zA-Z0-9_\\-.]/", "", $voiceId) ?? "";
-        if ($source === "" || $gender === "" || $voiceId === "") {
-            return ["ok" => false, "code" => "voice", "voice" => null, "error" => "voice_required"];
-        }
-        return ["ok" => true, "code" => "", "voice" => [
-            "id" => $voiceId, "source" => $source, "gender" => $gender,
-            "provider" => $source === "rateb" ? "namaa" : "hamsa",
-            "provider_voice_id" => $voiceId, "name" => $voiceId,
-        ], "error" => ""];
-    }
-    function rateb_store_voice_selection(int $campaignId, array $selection): void {
+    function rateb_runware_tts_store_campaign_voice(int $campaignId, string $voice): void {
         Probe::$sideEffects[] = "store_voice_selection";
         Probe::$seq[] = "side";
     }

@@ -75,6 +75,18 @@ function rateb_runware_transport_docs_provenance(): array
     ];
 }
 
+const RATEB_RUNWARE_VIDEO_USD_PER_SECOND = 0.0265;
+const RATEB_RUNWARE_VIDEO_HARD_CEILING_USD = 0.50;
+
+/**
+ * Documented Runware PixVerse 720p no-audio list rate. Native audio stays off.
+ */
+function rateb_runware_video_estimate_usd(int $seconds): float
+{
+    $seconds = max(1, $seconds);
+    return round($seconds * RATEB_RUNWARE_VIDEO_USD_PER_SECOND, 6);
+}
+
 function rateb_runware_transport_new_uuid(): string
 {
     if (function_exists('rateb_runware_ledger_new_task_uuid')) {

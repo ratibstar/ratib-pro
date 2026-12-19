@@ -29,6 +29,9 @@ $dashSrc = (string) file_get_contents($root . '/dashboard.php');
 
 assert_true(str_contains($cssSrc, '.campaign-modal .sfx-cue-row[hidden] { display: none !important; }'), 'campaign modal keeps the hidden SFX row CSS rule');
 assert_true(str_contains($navSrc, 'data-campaign-video-preview="1"'), 'dashboard campaign modal includes the non-persisting video preview');
+assert_true(str_contains($navSrc, 'rateb_campaign_creation_capacity_gate()'), 'dashboard campaign modal reads the same capacity gate as backend enforcement');
+assert_true(str_contains($navSrc, 'rateb_runware_tts_campaign_voice_select_html'), 'dashboard campaign modal shows the documented Runware voice selector');
+assert_true(str_contains($navSrc, 'data-capacity-ok='), 'dashboard campaign modal exposes capacity availability on the create form');
 assert_true(str_contains($navSrc, 'rateb_campaign_sfx_cues_fields($ar, [], 1)'), 'dashboard preview starts with one visible SFX scene');
 assert_true(!str_contains($dashSrc, 'data-campaign-points-total'), 'dashboard page has no campaign points-total element');
 assert_true(str_contains($jsSrc, 'function ratebRecalcCampaignSfxScenes()'), 'scene visibility has its own recalc function');

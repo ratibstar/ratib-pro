@@ -51,6 +51,103 @@ function rateb_runware_tts_is_documented_voice(string $voice): bool
     return in_array(strtolower(trim($voice)), rateb_runware_tts_voices(), true);
 }
 
+function rateb_runware_tts_normalize_voice_id(mixed $voice): string
+{
+    return strtolower(preg_replace('/[^a-zA-Z0-9_\-.]/', '', (string) $voice) ?? '');
+}
+
+/**
+ * Campaign create/produce must use an explicit documented xai:tts@0 ID.
+ * Empty, RATEB catalog IDs, and vendor aliases fail closed. Never substitutes eve.
+ *
+ * @return array{ok:bool,code:string,voice:string,error:string}
+ */
+function rateb_runware_tts_validate_campaign_voice(mixed $voice): array
+{
+    $id = rateb_runware_tts_normalize_voice_id($voice);
+    if ($id === '' || $id === 'auto') {
+        return [
+            'ok' => false,
+            'code' => 'voice_required',
+            'voice' => '',
+            'error' => 'Choose a documented Runware TTS voice. No automatic voice is selected.',
+        ];
+    }
+    if (!rateb_runware_tts_is_documented_voice($id)) {
+        return [
+            'ok' => false,
+            'code' => 'invalid_voice',
+            'voice' => $id,
+            'error' => 'Choose a documented Runware TTS voice. RATEB and other vendor voices are not used.',
+        ];
+    }
+    return ['ok' => true, 'code' => '', 'voice' => $id, 'error' => ''];
+}
+
+function rateb_runware_tts_campaign_voice_label(string $voice): string
+{
+    $id = rateb_runware_tts_normalize_voice_id($voice);
+    return rateb_runware_tts_is_documented_voice($id) ? $id : '';
+}
+
+/**
+ * Shared campaign voice selector. Field name is always `voice` so UI and backend share one identifier.
+ */
+function rateb_runware_tts_campaign_voice_select_html(string $savedVoiceId, bool $arabic, string $fieldName = 'voice'): string
+{
+    $savedVoiceId = rateb_runware_tts_campaign_voice_label($savedVoiceId);
+    $h = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $html = '<label class="muted campaign-runware-voice">';
+    $html .= '<span>' . ($arabic
+        ? 'صوت الإعلان (معرّفات Runware الموثّقة — بلا ترتيب جودة)'
+        : 'Ad voice (documented Runware IDs — not quality-ranked)') . '</span>';
+    $html .= '<select name="' . $h($fieldName) . '" required data-runware-tts-select>';
+    $html .= '<option value="">' . ($arabic ? 'اختر صوتاً' : 'Choose a voice') . '</option>';
+    foreach (rateb_runware_tts_voice_catalog() as $ttsVoice) {
+        $ttsId = (string) ($ttsVoice['id'] ?? '');
+        $selected = $savedVoiceId !== '' && $savedVoiceId === $ttsId ? ' selected' : '';
+        $html .= '<option value="' . $h($ttsId) . '"' . $selected . '>' . $h((string) ($ttsVoice['label'] ?? $ttsId)) . '</option>';
+    }
+    $html .= '</select></label>';
+    $html .= '<input type="hidden" name="voice_source" value="runware">';
+    $html .= '<p class="muted">' . ($arabic
+        ? 'اللغة ar-SA. لا يُفترض أن eve هو أفضل صوت إعلاني، ولن يُختار صوت تلقائياً.'
+        : 'Language is ar-SA. eve is not treated as the best advertising voice, and no voice is chosen automatically.') . '</p>';
+    return $html;
+}
+
+/**
+ * Persist the documented Runware voice ID for a campaign. Does not store credentials.
+ */
+function rateb_runware_tts_store_campaign_voice(int $campaignId, string $voice): void
+{
+    $check = rateb_runware_tts_validate_campaign_voice($voice);
+    if (empty($check['ok']) || $campaignId < 1 || !function_exists('db')) {
+        return;
+    }
+    $id = (string) $check['voice'];
+    $payload = json_encode([
+        'id' => $id,
+        'provider' => 'runware',
+        'provider_voice_id' => $id,
+        'name' => $id,
+        'gender' => '',
+        'source' => 'runware',
+        'model' => RATEB_RUNWARE_TTS_AIR,
+        'language' => RATEB_RUNWARE_TTS_DEFAULT_LANGUAGE,
+        'saved_at' => gmdate('c'),
+    ], JSON_UNESCAPED_UNICODE);
+    if ($payload === false) {
+        return;
+    }
+    $pdo = db();
+    if (!$pdo instanceof PDO) {
+        return;
+    }
+    $pdo->prepare("DELETE FROM campaign_outputs WHERE campaign_id = ? AND output_type = 'voice_selection'")->execute([$campaignId]);
+    $pdo->prepare("INSERT INTO campaign_outputs (campaign_id, output_type, content, approval_status) VALUES (?, 'voice_selection', ?, 'draft')")->execute([$campaignId, $payload]);
+}
+
 /**
  * Optional campaign default from environment. Empty when unset or not a documented ID.
  * Does not fall back to the schema default `eve`.
@@ -151,9 +248,9 @@ function rateb_runware_tts_normalize_request(array $params): array
         return ['ok' => false, 'code' => 'unsupported_language'];
     }
 
-    $voice = strtolower(trim((string) ($params['voice'] ?? RATEB_RUNWARE_TTS_DEFAULT_VOICE)));
-    if ($voice === '') {
-        $voice = RATEB_RUNWARE_TTS_DEFAULT_VOICE;
+    $voice = strtolower(trim((string) ($params['voice'] ?? '')));
+    if ($voice === '' || $voice === 'auto') {
+        return ['ok' => false, 'code' => 'voice_required'];
     }
     if (!in_array($voice, rateb_runware_tts_voices(), true)) {
         return ['ok' => false, 'code' => 'invalid_voice'];

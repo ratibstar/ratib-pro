@@ -62,12 +62,14 @@ check(str_contains($campaignUi, 'rateb_campaign_capacity_customer_reason'), 'cam
 check(str_contains($campaignUi, "\$videoCapacityOk ? 'open' : 'locked'"), 'produce stage locks when capacity closed');
 
 $newUi = (string) file_get_contents($root . '/campaign-new.php');
-check(str_contains($newUi, 'data-voice-library'), 'campaign-new embeds voice selection');
+check(str_contains($newUi, 'rateb_runware_tts_campaign_voice_select_html'), 'campaign-new embeds documented Runware voice selection');
+check(!str_contains($newUi, 'data-voice-library') && !str_contains($newUi, 'voice-catalog.php'), 'campaign-new no longer loads the legacy voice catalog');
 check(str_contains($newUi, 'rateb_campaign_new_read_voice'), 'campaign-new validates voice before create');
 check(str_contains($newUi, 'rateb_campaign_capacity_customer_reason'), 'campaign-new shows capacity reason');
 
 $ideaSrc = (string) file_get_contents($root . '/app/idea.php');
-check(str_contains($ideaSrc, 'voice_source') && str_contains($ideaSrc, 'rateb_store_voice_selection'), 'idea commit persists voice selection');
+check(str_contains($ideaSrc, 'voice_source') && str_contains($ideaSrc, 'rateb_runware_tts_store_campaign_voice'), 'idea commit persists the documented Runware voice ID');
+check(!str_contains($ideaSrc, 'rateb_voice_catalog_validate_selection'), 'idea commit no longer validates the legacy catalog');
 
 $gateFile = (string) file_get_contents($root . '/app/video/campaign-capacity-gate.php');
 check(str_contains($gateFile, 'rateb_campaign_capacity_snapshot_decide'), 'capacity gate file unchanged in role');
@@ -75,6 +77,7 @@ check(str_contains($gateFile, 'function rateb_campaign_capacity_customer_reason'
 check(str_contains($gateFile, 'rateb_campaign_capacity_snapshot_decide'), 'gate still decides from snapshot');
 
 $billing = (string) file_get_contents($root . '/app/campaign/approval-billing.php');
-check($billing !== '', 'approval billing file present (untouched)');
+check($billing !== '' && str_contains($billing, 'rateb_runware_video_estimate_usd'), 'approval billing uses documented Runware video pricing');
+check(str_contains($billing, "RATEB_RUNWARE_TTS_USD_PER_CHAR"), 'approval billing includes Runware TTS unit cost');
 
 echo "ALL_OFFLINE_CHECKS_PASS\n";

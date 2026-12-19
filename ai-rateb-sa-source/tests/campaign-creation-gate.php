@@ -287,9 +287,9 @@ $draft = [
     'extract' => ['product' => 'عطر عود', 'audience' => 'رجال', 'objective' => 'مبيعات'],
     'files' => [],
     'language' => 'ar',
-    'voice_source' => 'external',
-    'voice_gender' => 'male',
-    'voice_id' => 'hamsa_ksa_fahd',
+    'voice_source' => 'runware',
+    'voice_gender' => '',
+    'voice_id' => 'orion',
 ];
 $r = run_case(['endpoint' => 'idea_commit', 'session' => $session, 'draft' => $draft, 'signal' => $deny]);
 check($r['thrown'] === 'video_capacity_gate' && $r['returned'] === null && nothing_written($r), 'idea commit deny: throws video_capacity_gate, nothing written');
@@ -300,6 +300,12 @@ check($r['thrown'] === 'video_capacity_gate' && nothing_written($r), 'idea commi
 $r = run_case(['endpoint' => 'idea_commit', 'session' => $session, 'draft' => $draft, 'signal' => $allow]);
 check($r['thrown'] === '' && $r['returned'] === 9001 && inserts($r, 'campaigns') === 1 && in_array(['op' => 'commit'], $r['db'], true), 'idea commit allow: campaign inserted and committed (existing behavior)' . ($r['thrown'] !== '' ? ' [thrown: ' . $r['thrown'] . ']' : ''));
 
+$r = run_case(['endpoint' => 'idea_commit', 'session' => $session, 'draft' => array_replace($draft, ['voice_id' => 'hamsa_ksa_fahd']), 'signal' => $allow]);
+check($r['thrown'] === 'invalid_voice' && nothing_written($r), 'idea commit rejects legacy Hamsa voice IDs');
+
+$r = run_case(['endpoint' => 'idea_commit', 'session' => $session, 'draft' => array_replace($draft, ['voice_id' => '']), 'signal' => $allow]);
+check($r['thrown'] === 'voice_required' && nothing_written($r), 'idea commit fails closed when no Runware voice is selected');
+
 // ---- campaign-new.php wizard first step (Vision / upload processing) -------------------
 $images = ['files' => ['name' => ['a.png', 'b.png'], 'type' => ['image/png', 'image/png'], 'tmp_name' => ['/tmp/x1', '/tmp/x2'], 'error' => [0, 0], 'size' => [10, 10]]];
 $wizardPost = [
@@ -307,9 +313,8 @@ $wizardPost = [
     'step' => 'understand',
     'idea' => 'عطر عود فاخر للرجال',
     'campaign_language' => 'ar',
-    'voice_source' => 'external',
-    'gender' => 'male',
-    'voice' => 'hamsa_ksa_fahd',
+    'voice_source' => 'runware',
+    'voice' => 'orion',
 ];
 $staleRaw = snapshot_raw(snapshot_data([], ['generated_at' => iso(time() - 901), 'funding' => ['usd' => 5.0, 'verified_at' => iso(time() - 901), 'source' => 'runware_account']]));
 foreach ([
@@ -340,6 +345,22 @@ check(
     && header_has($r, 'Location: /campaign-new.php?view=reading')
     && array_search('gate', $r['seq'], true) < array_search('side', $r['seq'], true),
     'wizard allow: gate first, then existing upload + Vision flow unchanged'
+);
+
+$r = run_case(['endpoint' => 'campaign-new.php', 'session' => $session, 'post' => array_replace($wizardPost, ['voice' => 'hamsa_ksa_fahd']), 'files' => $images, 'signal' => $allow]);
+check(
+    header_has($r, 'Location: /campaign-new.php')
+    && !in_array('provider:vision', $r['side'], true)
+    && ($r['session']['campaign_draft']['error'] ?? '') === 'invalid_voice',
+    'wizard rejects legacy Hamsa voice before Vision'
+);
+
+$r = run_case(['endpoint' => 'campaign-new.php', 'session' => $session, 'post' => array_replace($wizardPost, ['voice' => '']), 'files' => $images, 'signal' => $allow]);
+check(
+    header_has($r, 'Location: /campaign-new.php')
+    && !in_array('provider:vision', $r['side'], true)
+    && ($r['session']['campaign_draft']['error'] ?? '') === 'voice_required',
+    'wizard fails closed when the Runware voice field is empty'
 );
 
 $r = run_case(['endpoint' => 'campaign-new.php', 'session' => $session, 'post' => ['csrf_token' => 'bad'] + $wizardPost, 'files' => $images, 'signal' => $allow]);

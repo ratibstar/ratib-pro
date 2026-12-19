@@ -170,12 +170,19 @@ function rateb_campaign_dialog(): void
     }
     require_once __DIR__ . '/plans.php';
     require_once __DIR__ . '/video/campaign-settings-ui.php';
+    require_once __DIR__ . '/video/campaign-capacity-gate.php';
+    require_once __DIR__ . '/ai/runware/tts.php';
     $ar = ui_language() === 'ar';
     $open = isset($_GET['campaign']) && (string) $_GET['campaign'] === '1';
     $language = 'auto';
     $previewDurations = rateb_campaign_preview_duration_options();
     $musicOn = rateb_campaign_preview_flag_on('RATEB_RUNWARE_MUSIC_ENABLED');
     $sfxOn = rateb_campaign_preview_flag_on('RATEB_RUNWARE_SFX_ENABLED');
+    $capacityGate = rateb_campaign_creation_capacity_gate();
+    $videoCapacityOk = !empty($capacityGate['ok']);
+    $capacityReason = rateb_campaign_capacity_customer_reason($capacityGate, $ar);
+    $draft = is_array($_SESSION['campaign_draft'] ?? null) ? $_SESSION['campaign_draft'] : [];
+    $savedVoiceId = rateb_runware_tts_campaign_voice_label((string) ($draft['voice_id'] ?? ''));
     echo '<dialog class="studio-popup campaign-modal" id="campaign-modal"' . ($open ? ' data-campaign-autoopen="1"' : '') . ' data-campaign-preview="1">';
     echo '<ol class="campaign-wizard-steps campaign-journey-steps" aria-label="' . ($ar ? 'خطوات الحملة حتى الفيديو' : 'Campaign steps through video') . '">';
     $modalSteps = $ar
@@ -194,7 +201,12 @@ function rateb_campaign_dialog(): void
     echo '<button type="button" class="auth-x" data-campaign-close aria-label="Close">×</button>';
     echo '<h2 data-i18n="idea_title">' . ($ar ? 'وش تبي تسوّق اليوم؟' : 'What do you want to market today?') . '</h2>';
     echo '<p class="muted studio-popup-lead" data-i18n="idea_lead">' . ($ar ? 'اكتب فكرتك بطريقتك...' : 'Describe the idea in your own words.') . '</p>';
-    echo '<form id="idea-form-modal" method="post" action="/campaign-new.php" enctype="multipart/form-data" class="studio-popup-form">';
+    if (!$videoCapacityOk) {
+        echo '<p class="idea-error" role="alert" data-campaign-capacity-gate="closed" data-capacity-ok="0">' . e($capacityReason) . '</p>';
+    } else {
+        echo '<p class="muted" data-campaign-capacity-gate="open" data-capacity-ok="1">' . ($ar ? 'سعة Runware موثّقة لإنشاء الحملة.' : 'Verified Runware capacity is available for campaign creation.') . '</p>';
+    }
+    echo '<form id="idea-form-modal" method="post" action="/campaign-new.php" enctype="multipart/form-data" class="studio-popup-form" data-runware-tts-voice="1" data-capacity-ok="' . ($videoCapacityOk ? '1' : '0') . '">';
     echo '<input type="hidden" name="csrf" value="' . e(csrf_token()) . '">';
     echo '<input type="hidden" name="step" value="understand">';
     echo '<textarea class="idea-box" name="idea" required maxlength="2000" data-i18n-placeholder="idea_placeholder" placeholder="' . e($ar ? 'مثال: عندي عطر جديد وأبغى أطلقه في الرياض وأزيد مبيعات الواتساب.' : 'Example: I have a new fragrance and I want to launch it in Riyadh and increase WhatsApp sales.') . '"></textarea>';
@@ -220,7 +232,8 @@ function rateb_campaign_dialog(): void
         echo '<label class="lang-choice"><input type="radio" name="campaign_language" value="' . e($value) . '"' . $checked . '><span>' . e($label) . '</span></label>';
     }
     echo '</div></div>';
-    echo '<button class="primary idea-go" type="submit" data-i18n="idea_submit">' . ($ar ? '✨ ابنِ حملتي' : '✨ Build my campaign') . '</button>';
+    echo rateb_runware_tts_campaign_voice_select_html($savedVoiceId, $ar);
+    echo '<button class="primary idea-go" type="submit" data-i18n="idea_submit"' . ($videoCapacityOk ? '' : ' disabled') . '>' . ($ar ? '✨ ابنِ حملتي' : '✨ Build my campaign') . '</button>';
     echo '</form></div>';
     echo '<div class="studio-popup-card is-preview-hidden" data-campaign-step-panel="2" data-campaign-video-preview="1" aria-hidden="true">';
     echo '<button type="button" class="auth-x" data-campaign-close aria-label="Close">×</button>';

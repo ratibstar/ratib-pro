@@ -106,6 +106,16 @@ function rateb_runware_customer_generate(string $modality, array $params = []): 
     $params['caller'] = 'customer';
     unset($params['owner_lab'], $params['owner_paid_proof'], $params['permit_token']);
 
+    if ($modality === 'video' && !isset($params['estimated_usd'])) {
+        $seconds = (int) ($params['seconds'] ?? $params['duration'] ?? 0);
+        if ($seconds > 0) {
+            if (!function_exists('rateb_runware_video_estimate_usd')) {
+                require_once __DIR__ . '/transport.php';
+            }
+            $params['estimated_usd'] = rateb_runware_video_estimate_usd($seconds);
+        }
+    }
+
     $gateway = rateb_runware_gateway_execute($modality, $params);
     return rateb_runware_customer_normalize_result($gateway, $modality);
 }

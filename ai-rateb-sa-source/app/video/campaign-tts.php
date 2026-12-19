@@ -162,10 +162,11 @@ function rateb_campaign_tts_resolve_voice(?PDO $pdo, array $campaign, string $re
         $saved = strtolower(trim($GLOBALS['RATEB_CAMPAIGN_TTS_SAVED_VOICE']));
     }
 
+    // Request is the live UI identifier. Saved is the same identifier previously chosen on the campaign.
+    // Environment RATEB_RUNWARE_TTS_VOICE and schema default eve are never silent substitutes.
     $candidates = [
         'request' => $requested,
         'saved' => $saved,
-        'configured' => rateb_runware_tts_configured_voice(),
     ];
     foreach ($candidates as $source => $voice) {
         if ($voice === '' || $voice === 'auto') {
@@ -816,15 +817,17 @@ function rateb_campaign_tts_ensure_audio_locked(?PDO $pdo, array $campaign, stri
                 'provider' => 'runware',
                 'model' => RATEB_RUNWARE_TTS_AIR,
             ])));
+            $ttsChars = rateb_runware_tts_char_count($script);
             rateb_campaign_tts_record_preview($pdo, $campaign, [
                 'user_id' => $userId,
                 'campaign_id' => $campaignId,
                 'stage' => 'voice',
                 'provider' => 'runware',
                 'model' => RATEB_RUNWARE_TTS_AIR,
-                'units' => 1,
+                'units' => $ttsChars,
                 'attempt_status' => 'failed',
                 'cost_basis' => 'estimated',
+                'cost_usd' => rateb_runware_tts_estimate_usd($script),
                 'idempotency_key' => 'preview_voice:runware_tts:' . $campaignId . ':' . substr($hash, 0, 16),
             ]);
             return [
@@ -947,17 +950,18 @@ function rateb_campaign_tts_ensure_audio_locked(?PDO $pdo, array $campaign, stri
         return ['ok' => false, 'code' => 'storage', 'media_id' => $mediaId, 'task_uuid' => $taskUuid];
     }
 
+    $ttsChars = rateb_runware_tts_char_count($script);
     rateb_campaign_tts_record_preview($pdo, $campaign, [
         'user_id' => $userId,
         'campaign_id' => $campaignId,
         'stage' => 'voice',
         'provider' => 'runware',
         'model' => RATEB_RUNWARE_TTS_AIR,
-        'units' => 1,
+        'units' => $ttsChars,
         'seconds' => (int) max(1, (int) round($duration)),
         'attempt_status' => 'succeeded',
         'cost_basis' => is_numeric($costUsd) ? 'provider_reported' : 'estimated',
-        'cost_usd' => is_numeric($costUsd) ? (float) $costUsd : null,
+        'cost_usd' => is_numeric($costUsd) ? (float) $costUsd : rateb_runware_tts_estimate_usd($script),
         'idempotency_key' => 'preview_voice:runware_tts:' . $campaignId . ':' . substr($hash, 0, 16),
     ]);
 
