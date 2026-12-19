@@ -253,7 +253,7 @@ function rateb_video_storyboard_direct_t2v(array $campaign, array $strategy, arr
 {
     unset($brand);
     $prefer = $prefer === 'en' ? 'en' : 'ar';
-    $clips = rateb_video_provider_scene_seconds($planSeconds > 0 ? $planSeconds : 10);
+    $clips = rateb_video_provider_scene_seconds($planSeconds);
     if ($clips === []) {
         return [];
     }
@@ -564,8 +564,13 @@ function rateb_video_ensure_default_image(PDO $pdo, array $campaign, array $imag
 /**
  * @return array{ok:bool,code:string,job_id:int,status?:string,dispatch_ms?:int}
  */
-function rateb_video_start(PDO $pdo, array $campaign, array $strategyRow, array $copyRows, array $images, int $seconds = 5): array
+function rateb_video_start(PDO $pdo, array $campaign, array $strategyRow, array $copyRows, array $images, int $seconds = 0): array
 {
+    $durationPack = rateb_video_parse_campaign_seconds($seconds);
+    if (empty($durationPack['ok'])) {
+        return ['ok' => false, 'code' => 'invalid_duration', 'job_id' => 0, 'status' => 'failed'];
+    }
+    $seconds = (int) $durationPack['seconds'];
     $lockCheck = rateb_campaign_lock_for_generation($pdo, (int) ($campaign['id'] ?? 0), (int) ($campaign['user_id'] ?? 0));
     if (!$lockCheck['ok']) {
         return ['ok' => false, 'code' => $lockCheck['code'], 'job_id' => 0, 'status' => 'failed'];
@@ -1494,6 +1499,7 @@ function rateb_video_message(string $code, bool $arabic): string
         'timeout' => 'انتهت مهلة إنشاء الفيديو.',
         'provider' => 'تعذر إنشاء الفيديو.',
         'invalid' => 'مدخلات الفيديو غير صالحة.',
+        'invalid_duration' => 'مدة الفيديو غير مدعومة. اختر 5 أو 10 أو 15 أو 20 أو 30 ثانية.',
         'missing_image' => 'يلزم صورة حملة قبل إنشاء الفيديو.',
         'missing_copy' => 'اعتمد الاستراتيجية والنص أولاً.',
         'plan_limit' => 'استنفدت حد الفيديو في خطتك.',
@@ -1533,6 +1539,7 @@ function rateb_video_message(string $code, bool $arabic): string
         'timeout' => 'Video generation timed out.',
         'provider' => 'The video could not be generated.',
         'invalid' => 'The video input is invalid.',
+        'invalid_duration' => 'That video duration is not supported. Choose 5, 10, 15, 20, or 30 seconds.',
         'missing_image' => 'A campaign image is required before video generation.',
         'missing_copy' => 'Approve the strategy and copy first.',
         'plan_limit' => 'The video limit for your plan has been reached.',

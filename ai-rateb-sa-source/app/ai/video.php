@@ -45,7 +45,20 @@ foreach ($outputs as $row) {
 // Prefer newest AI images first (e.g. branded 278 over older plates).
 $images = db()->prepare("SELECT * FROM campaign_media WHERE campaign_id = ? AND user_id = ? AND kind = 'image' ORDER BY id DESC");
 $images->execute([(int) $campaign['id'], (int) $campaign['user_id']]);
-$seconds = (int) ($_POST['seconds'] ?? 5);
+$durationPack = rateb_video_parse_campaign_seconds($_POST['seconds'] ?? null);
+if (empty($durationPack['ok'])) {
+    header('Content-Type: application/json; charset=utf-8');
+    http_response_code(422);
+    echo json_encode([
+        'ok' => false,
+        'job_id' => 0,
+        'status' => 'failed',
+        'code' => 'invalid_duration',
+        'error' => rateb_video_message('invalid_duration', $arabic),
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+$seconds = (int) $durationPack['seconds'];
 $result = rateb_video_start(db(), $campaign, $strategy ?: [], $copy, $images->fetchAll(), $seconds);
 $status = (string) ($result['status'] ?? ($result['ok'] ? 'processing' : 'failed'));
 $payload = [

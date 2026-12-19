@@ -30,10 +30,20 @@ if (rateb_campaign_is_closed_for_preview($campaign)) {
     exit;
 }
 $arabic = ui_language() === 'ar';
-$seconds = (int) ($_POST['seconds'] ?? 10);
-if ($seconds < 4) {
-    $seconds = 10;
+$durationPack = rateb_video_parse_campaign_seconds($_POST['seconds'] ?? null);
+if (empty($durationPack['ok'])) {
+    http_response_code(422);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode([
+        'ok' => false,
+        'job_id' => 0,
+        'status' => 'failed',
+        'code' => 'invalid_duration',
+        'error' => rateb_video_message('invalid_duration', $arabic),
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
 }
+$seconds = (int) $durationPack['seconds'];
 
 $voiceSource = 'runware';
 $voiceGender = '';

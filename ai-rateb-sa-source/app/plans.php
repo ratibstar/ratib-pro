@@ -212,10 +212,41 @@ function rateb_free_plan_row(PDO $pdo): array
     return $plan;
 }
 
+/** @return list<int> */
+function rateb_video_allowed_campaign_seconds(): array
+{
+    return [5, 10, 15, 20, 30];
+}
+
+function rateb_video_campaign_seconds_supported(int $seconds): bool
+{
+    return in_array($seconds, rateb_video_allowed_campaign_seconds(), true);
+}
+
+/**
+ * Parse a campaign duration without rounding or substituting another length.
+ *
+ * @return array{ok:bool,code:string,seconds:int}
+ */
+function rateb_video_parse_campaign_seconds(mixed $raw): array
+{
+    if (is_int($raw)) {
+        $seconds = $raw;
+    } elseif (is_string($raw) && preg_match('/^(5|10|15|20|30)$/', trim($raw)) === 1) {
+        $seconds = (int) trim($raw);
+    } else {
+        return ['ok' => false, 'code' => 'invalid_duration', 'seconds' => 0];
+    }
+    if (!rateb_video_campaign_seconds_supported($seconds)) {
+        return ['ok' => false, 'code' => 'invalid_duration', 'seconds' => $seconds];
+    }
+    return ['ok' => true, 'code' => '', 'seconds' => $seconds];
+}
+
 function rateb_video_duration_code(array $plan, int $seconds): string
 {
-    if (!in_array($seconds, [5, 10, 15, 20, 30], true)) {
-        return 'invalid';
+    if (!rateb_video_campaign_seconds_supported($seconds)) {
+        return 'invalid_duration';
     }
     $max = rateb_video_is_free($plan) ? 10 : (int) ($plan['video_max_seconds'] ?? 0);
     if ($seconds <= $max) {
@@ -228,7 +259,7 @@ function rateb_video_duration_code(array $plan, int $seconds): string
 function rateb_video_duration_options(array $plan): array
 {
     $options = [];
-    foreach ([5, 10, 15, 20, 30] as $seconds) {
+    foreach (rateb_video_allowed_campaign_seconds() as $seconds) {
         $options[] = [
             'seconds' => $seconds,
             'enabled' => rateb_video_duration_code($plan, $seconds) === '',

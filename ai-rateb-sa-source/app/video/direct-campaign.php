@@ -132,11 +132,16 @@ function rateb_direct_produce_start(
     PDO $pdo,
     array $campaign,
     array $images,
-    int $seconds = 10,
+    int $seconds = 0,
     string $voiceSource = '',
     string $voiceGender = '',
     string $voiceId = ''
 ): array {
+    $durationPack = rateb_video_parse_campaign_seconds($seconds);
+    if (empty($durationPack['ok'])) {
+        return ['ok' => false, 'code' => 'invalid_duration', 'job_id' => 0, 'status' => 'failed'];
+    }
+    $seconds = (int) $durationPack['seconds'];
     $lockCheck = rateb_campaign_lock_for_generation($pdo, (int) ($campaign['id'] ?? 0), (int) ($campaign['user_id'] ?? 0));
     if (!$lockCheck['ok']) {
         return ['ok' => false, 'code' => $lockCheck['code'], 'job_id' => 0, 'status' => 'failed'];
@@ -187,7 +192,6 @@ function rateb_direct_produce_start(
             'error' => 'Runware TTS failed. Campaign production stopped with no voice fallback.',
         ];
     }
-    $seconds = max(4, min(12, $seconds > 0 ? $seconds : 10));
     $started = rateb_video_start($pdo, $campaign, $brief['strategy'], $brief['copy'], $images, $seconds);
     $jobId = (int) ($started['job_id'] ?? 0);
     if ($jobId > 0) {
