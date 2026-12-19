@@ -39,6 +39,10 @@ check(!empty($preflight['snapshot']['policy']['no_auto_topup']), 'policy forbids
 check(!empty($preflight['snapshot']['policy']['health_probe_not_create_proof']), 'policy rejects health-as-create-proof');
 check(!empty($preflight['snapshot']['policy']['no_fake_complete']), 'policy forbids fake complete');
 
+$capacitySource = (string) file_get_contents(__DIR__ . '/../app/video/production-capacity.php');
+check(!str_contains($capacitySource, 'count($ready) >= 3'), 'commercial readiness no longer requires three providers');
+check(str_contains($capacitySource, "in_array('runware', \$ready, true)"), 'open gate requires the sole Runware provider');
+
 // commercially_ready must not be true on free promotional quota alone.
 $snap = $preflight['snapshot'];
 $funded = (float) ($snap['funded_usd_estimate'] ?? 0);
@@ -46,6 +50,11 @@ if ($funded < 1.0) {
     check($snap['commercially_ready'] === false, 'not commercially ready without funded USD >= 1');
 } else {
     check(is_bool($snap['commercially_ready']), 'commercial readiness is boolean when funded');
+}
+$open = rateb_video_production_campaign_open_allowed(false);
+check(is_bool($open['commercially_ready'] ?? null), 'open_allowed reports commercial readiness');
+if ($funded < 1.0 || empty($preflight['ready'])) {
+    check(($open['ok'] ?? true) === false, 'open_allowed stays closed without Runware readiness and $1 funding');
 }
 
 if ($backup === null) {

@@ -6,9 +6,12 @@ declare(strict_types=1);
  *
  * Does not use FreeOnlineVideoManager, Runway, Zhipu, Agnes, fal, Replicate,
  * Magic Hour, or the owner paid-proof adapter.
+ * Phase 1: T2V/I2V submit, getResponse poll, MP4 download. Native audio stays
+ * explicit and default-off so a later dedicated TTS track can overlay cleanly.
  */
 
 require_once dirname(__DIR__) . '/ai/runware/customer.php';
+require_once dirname(__DIR__) . '/ai/runware/transport.php';
 
 final class CustomerRunwareVideoProvider implements RatebVideoProvider
 {
@@ -25,22 +28,26 @@ final class CustomerRunwareVideoProvider implements RatebVideoProvider
     }
 
     /**
+     * @param array<string,mixed> $extra
      * @return array{task_id:string,error?:string,code?:string,provider?:string}
      */
-    public function generateFromImage(string $imageDataUri, string $prompt, int $seconds, string $ratio): array
+    private function submit(array $extra): array
     {
         $userId = (int) ($GLOBALS['rateb_video_customer_user_id'] ?? 0);
         if ($userId < 1) {
             $userId = (int) ($GLOBALS['rateb_llm_context']['user_id'] ?? 0);
         }
-        $resp = rateb_runware_customer_generate('video', [
+        $taskUuid = trim((string) ($GLOBALS['rateb_video_customer_task_uuid'] ?? ''));
+        $params = $extra + [
             'user_id' => $userId,
-            'prompt' => $prompt,
-            'image_data_uri' => $imageDataUri,
-            'seconds' => $seconds,
-            'ratio' => $ratio,
             'tier' => 'default',
-        ]);
+        ];
+        // Native audio cannot be enabled by any caller. Ceiling stays $0.50.
+        $params['native_audio'] = false;
+        if ($taskUuid !== '') {
+            $params['task_uuid'] = $taskUuid;
+        }
+        $resp = rateb_runware_customer_generate('video', $params);
         if (!empty($resp['ok'])) {
             $result = is_array($resp['result'] ?? null) ? $resp['result'] : [];
             $taskId = (string) ($result['task_id'] ?? $result['taskUUID'] ?? '');
@@ -56,10 +63,31 @@ final class CustomerRunwareVideoProvider implements RatebVideoProvider
         throw new RuntimeException('runware_customer:' . $code);
     }
 
+    /**
+     * @return array{task_id:string,error?:string,code?:string,provider?:string}
+     */
+    public function generateFromImage(string $imageDataUri, string $prompt, int $seconds, string $ratio): array
+    {
+        if (trim($imageDataUri) === '') {
+            throw new RuntimeException('runware_customer:image_required');
+        }
+        return $this->submit([
+            'mode' => 'i2v',
+            'prompt' => $prompt,
+            'image_data_uri' => $imageDataUri,
+            'seconds' => $seconds,
+            'ratio' => $ratio,
+        ]);
+    }
+
     public function generateFromText(string $prompt, int $seconds, string $ratio): array
     {
-        // Same gateway path; unsupported variants fail closed inside gateway.
-        return $this->generateFromImage('', $prompt, $seconds, $ratio);
+        return $this->submit([
+            'mode' => 't2v',
+            'prompt' => $prompt,
+            'seconds' => $seconds,
+            'ratio' => $ratio,
+        ]);
     }
 
     public function generateFromVideo(string $videoUri, string $prompt, int $seconds, string $ratio): array
@@ -69,15 +97,21 @@ final class CustomerRunwareVideoProvider implements RatebVideoProvider
 
     public function getTaskStatus(string $taskId): array
     {
-        return [
-            'status' => 'failed',
-            'url' => '',
-            'error' => 'runware_customer:status_unwired',
-        ];
+        $parsed = rateb_runware_transport_poll_video($taskId);
+        $error = (string) ($parsed['error'] ?? '');
+        if ($error !== '' && !str_starts_with($error, 'runware_customer:')) {
+            $parsed['error'] = 'runware_customer:' . $error;
+        }
+        return $parsed;
     }
 
     public function downloadResult(string $url): string
     {
-        throw new RuntimeException('runware_customer:download_unwired');
+        try {
+            return rateb_runware_transport_download_video($url);
+        } catch (RuntimeException $e) {
+            $code = $e->getMessage();
+            throw new RuntimeException(str_starts_with($code, 'runware_customer:') ? $code : 'runware_customer:' . $code);
+        }
     }
 }

@@ -5,7 +5,8 @@ declare(strict_types=1);
  * Customer-facing Runware generation facade.
  *
  * Rules:
- * - Sole customer external-AI entry for text/image/video/music/sfx.
+ * - Sole customer external-AI entry for text/image/video/music/sfx/tts.
+ * - Campaign production calls rateb_runware_customer_tts() and never falls back to RATEB voices.
  * - Always goes through rateb_runware_gateway_* (tenant + ledger + registry).
  * - Never calls owner paid-proof / owner-video-adapter.
  * - Never falls back to DeepSeek, Groq, Cloudflare, Horde, Runway, Zhipu, etc.
@@ -15,6 +16,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/cutover.php';
 require_once __DIR__ . '/gateway.php';
+require_once __DIR__ . '/tts.php';
 
 /**
  * Modalities customers may request via this facade.
@@ -23,7 +25,7 @@ require_once __DIR__ . '/gateway.php';
  */
 function rateb_runware_customer_modalities(): array
 {
-    return ['text', 'image', 'video', 'music', 'sfx'];
+    return ['text', 'image', 'video', 'music', 'sfx', 'tts'];
 }
 
 /**
@@ -170,6 +172,84 @@ function rateb_runware_customer_image_sync(string $prompt, int $width, int $heig
         'code' => $code,
         'attempts' => [$attempt],
     ];
+}
+
+/**
+ * Dedicated Runware TTS helper used by campaign production.
+ * Never falls back to RATEB voices or other vendors.
+ *
+ * @param array<string,mixed> $params
+ * @return array{ok:bool,code:string,public:string,provider:string,modality:string,source:string,owner_lab:bool,audio_kind:string,detail?:array<string,mixed>,result?:array<string,mixed>}
+ */
+function rateb_runware_customer_tts(array $params = []): array
+{
+    $normalized = rateb_runware_tts_normalize_request($params);
+    if (empty($normalized['ok'])) {
+        $code = (string) ($normalized['code'] ?? 'provider');
+        return rateb_runware_customer_normalize_result([
+            'ok' => false,
+            'code' => $code,
+            'public' => rateb_runware_customer_unavailable_public($code),
+        ], 'tts') + ['audio_kind' => 'tts'];
+    }
+
+    $params['text'] = (string) $normalized['text'];
+    $params['voice'] = (string) $normalized['voice'];
+    $params['language'] = (string) $normalized['language'];
+    $params['output_format'] = (string) $normalized['format'];
+    if (!isset($params['estimated_usd'])) {
+        $params['estimated_usd'] = (float) $normalized['estimate_usd'];
+    }
+
+    $resp = rateb_runware_customer_generate('tts', $params);
+    $resp['audio_kind'] = 'tts';
+    $resp['local_ffmpeg_bed'] = false;
+    $resp['native_video_audio'] = false;
+    return $resp;
+}
+
+/**
+ * Recover an already-submitted TTS task with documented getResponse.
+ * Never creates a new paid audioInference task.
+ *
+ * @param array<string,mixed> $params
+ * @return array<string,mixed>
+ */
+function rateb_runware_customer_tts_recover(array $params = []): array
+{
+    $taskUuid = trim((string) ($params['task_uuid'] ?? ''));
+    if (!function_exists('rateb_runware_transport_poll_tts')) {
+        require_once __DIR__ . '/transport.php';
+    }
+    $polled = rateb_runware_transport_poll_tts($taskUuid, RATEB_RUNWARE_TTS_HARD_CEILING_USD);
+    $status = (string) ($polled['status'] ?? 'processing');
+    if ($status === 'completed' && is_array($polled['result'] ?? null)) {
+        return [
+            'ok' => true,
+            'code' => '',
+            'public' => '',
+            'provider' => 'runware',
+            'modality' => 'tts',
+            'source' => 'runware_customer_tts_recover',
+            'owner_lab' => false,
+            'audio_kind' => 'tts',
+            'status' => 'completed',
+            'result' => $polled['result'],
+        ];
+    }
+    if ($status === 'failed') {
+        $code = (string) ($polled['code'] ?? 'provider');
+        return rateb_runware_customer_normalize_result([
+            'ok' => false,
+            'code' => $code !== '' ? $code : 'provider',
+            'public' => rateb_runware_customer_unavailable_public($code),
+        ], 'tts') + ['audio_kind' => 'tts', 'status' => 'failed'];
+    }
+    return rateb_runware_customer_normalize_result([
+        'ok' => false,
+        'code' => 'provider_uncertain',
+        'public' => rateb_runware_customer_unavailable_public('provider_uncertain'),
+    ], 'tts') + ['audio_kind' => 'tts', 'status' => 'processing'];
 }
 
 /**

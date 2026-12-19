@@ -655,8 +655,8 @@ function rateb_idea_message(string $key): string
             'Choose a voice source, gender, and a ready voice before continuing. The voice will not be changed automatically.',
         ],
         'video_capacity_gate' => [
-            'لا يمكن فتح الحملة الآن: يلزم مزوّد أساسي ونسخ احتياطية مموّلة وجاهزة قبل الإنشاء.',
-            'Campaign cannot open: primary plus two funded create-verified backups are required before creation.',
+            'لا يمكن فتح الحملة الآن: يلزم مزوّد Runware موثّق ومموّل قبل الإنشاء.',
+            'Campaign cannot open: Runware must be funded and create-verified before creation.',
         ],
     ];
     if (!isset($messages[$key])) {

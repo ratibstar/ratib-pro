@@ -2,8 +2,8 @@
 declare(strict_types=1);
 
 /**
- * Direct Campaign-to-Video: block campaign creation unless primary + 2 independent backups
- * are create-verified and funded. No charge before this gate.
+ * Direct Campaign-to-Video: block campaign creation unless Runware is create-verified
+ * and funded. No charge before this gate.
  *
  * Customer requests decide from the signed local snapshot only (campaign-capacity-snapshot.php):
  * no provider code, HTTP, or account checks run here. Provider verification belongs to
@@ -53,7 +53,7 @@ function rateb_campaign_capacity_customer_reason(?array $capacity = null, ?bool 
         'snapshot_error' => 'توليد الفيديو غير متاح الآن: تعذر قراءة حالة سعة الإنتاج.',
         'funding_unverified' => 'توليد الفيديو غير متاح الآن: تمويل مزوّدات الفيديو غير موثّق.',
         'funding_below_threshold' => 'توليد الفيديو غير متاح الآن: تمويل مزوّدات الفيديو أقل من الحد المطلوب.',
-        'insufficient_verified_providers' => 'توليد الفيديو غير متاح الآن: يلزم مزوّد أساسي ونسختان احتياطيتان مستقلتان موثّقتان ومموّلتان قبل التوليد.',
+        'insufficient_verified_providers' => 'توليد الفيديو غير متاح الآن: يلزم مزوّد Runware موثّق ومموّل قبل التوليد.',
     ];
     $en = [
         'snapshot_missing' => 'Video generation is unavailable: no verified production-capacity snapshot exists.',
@@ -63,7 +63,7 @@ function rateb_campaign_capacity_customer_reason(?array $capacity = null, ?bool 
         'snapshot_error' => 'Video generation is unavailable: production capacity status could not be read.',
         'funding_unverified' => 'Video generation is unavailable: video-provider funding is not verified.',
         'funding_below_threshold' => 'Video generation is unavailable: video-provider funding is below the required threshold.',
-        'insufficient_verified_providers' => 'Video generation is unavailable: a primary provider plus two independent funded create-verified backups are required before generation.',
+        'insufficient_verified_providers' => 'Video generation is unavailable: Runware must be funded and create-verified before generation.',
     ];
     $map = $arabic ? $ar : $en;
     if (isset($map[$reason])) {
@@ -71,8 +71,8 @@ function rateb_campaign_capacity_customer_reason(?array $capacity = null, ?bool 
     }
 
     return $arabic
-        ? 'لا يمكن فتح حملة جديدة الآن: يلزم مزوّد فيديو أساسي ونسخ احتياطية مستقلة جاهزة ومموّلة قبل إنشاء الحملة.'
-        : 'New campaigns cannot open right now: primary video provider plus two independent funded create-verified backups are required before creation.';
+        ? 'لا يمكن فتح حملة جديدة الآن: يلزم مزوّد Runware موثّق ومموّل قبل إنشاء الحملة.'
+        : 'New campaigns cannot open right now: Runware must be funded and create-verified before creation.';
 }
 
 function rateb_campaign_creation_deny_response(bool $json = false): void
@@ -81,8 +81,8 @@ function rateb_campaign_creation_deny_response(bool $json = false): void
     // rateb_campaign_capacity_customer_reason() for the exact blocking reason.
     $arabic = function_exists('ui_language') && ui_language() === 'ar';
     $msg = $arabic
-        ? 'لا يمكن فتح حملة جديدة الآن: يلزم مزوّد فيديو أساسي ونسخ احتياطية مستقلة جاهزة ومموّلة قبل إنشاء الحملة.'
-        : 'New campaigns cannot open right now: primary video provider plus two independent funded create-verified backups are required before creation.';
+        ? 'لا يمكن فتح حملة جديدة الآن: يلزم مزوّد Runware موثّق ومموّل قبل إنشاء الحملة.'
+        : 'New campaigns cannot open right now: Runware must be funded and create-verified before creation.';
     if ($json) {
         http_response_code(503);
         header('Content-Type: application/json; charset=utf-8');

@@ -40,6 +40,7 @@ putenv('RATEB_RUNWARE_VIDEO_ENABLED');
 putenv('RATEB_RUNWARE_TEXT_ENABLED');
 putenv('RATEB_RUNWARE_MUSIC_ENABLED');
 putenv('RATEB_RUNWARE_SFX_ENABLED');
+putenv('RATEB_RUNWARE_TTS_ENABLED');
 putenv('RATEB_RUNWARE_USER_DAILY_CAP_USD');
 // Do not set RUNWARE_API_KEY from production; tests use a fake presence-only value when needed.
 
@@ -63,6 +64,7 @@ assert_true(!rateb_runware_gateway_modality_enabled('video'), 'video modality di
 assert_true(!rateb_runware_gateway_modality_enabled('text'), 'text modality disabled by default');
 assert_true(!rateb_runware_gateway_modality_enabled('music'), 'music modality disabled by default');
 assert_true(!rateb_runware_gateway_modality_enabled('sfx'), 'sfx modality disabled by default');
+assert_true(!rateb_runware_gateway_modality_enabled('tts'), 'tts modality disabled by default');
 assert_true(!rateb_runware_gateway_customer_dispatch_allowed('video'), 'customer dispatch blocked by default');
 
 $r = rateb_runware_gateway_preflight('video', ['user_id' => $userA]);
@@ -243,12 +245,13 @@ putenv('RUNWARE_API_KEY');
 // 8. Integration points map + customer cutover wiring (via facade, not raw curl)
 // ---------------------------------------------------------------------------
 $points = rateb_runware_registry_integration_points();
-foreach (['image', 'video', 'text', 'music', 'sfx', 'voice'] as $m) {
+foreach (['image', 'video', 'text', 'music', 'sfx', 'tts', 'voice'] as $m) {
     assert_true(isset($points[$m]), "integration point documented for {$m}");
     assert_true(isset($points[$m]['customer_entry']), "customer_entry for {$m}");
     assert_true(isset($points[$m]['status']), "status for {$m}");
 }
-assert_eq($points['voice']['status'], 'protected_rateb_voice_never_runware', 'voice protected status');
+assert_eq($points['voice']['status'], 'excluded_from_runware_tts_phase_no_fallback', 'legacy voice aliases stay excluded');
+assert_true(str_contains((string) $points['tts']['status'], 'docs_verified_transport'), 'tts transport status');
 assert_true(str_contains((string) $points['text']['status'], 'docs_verified_transport'), 'text transport status');
 assert_true(str_contains((string) $points['image']['status'], 'docs_verified_transport'), 'image transport status');
 assert_true(str_contains((string) $points['video']['status'], 'docs_verified_transport'), 'video transport status');
@@ -293,7 +296,8 @@ assert_true(in_array('tests/runware-gateway-scaffold.php', $callers, true), 'sca
 
 // Public labels never expose vendor brands
 assert_eq(rateb_runware_registry_public_label('video'), 'video', 'public label video');
-assert_eq(rateb_runware_registry_public_label('tts'), 'voice', 'public label tts→voice');
+assert_eq(rateb_runware_registry_public_label('tts'), 'tts', 'public label tts');
+assert_eq(rateb_runware_registry_resolve('tts', 'default')['model']['air_id'] ?? '', 'xai:tts@0', 'tts AIR registered');
 assert_true(!str_contains(rateb_runware_registry_public_label('image'), 'flux'), 'no flux in public label');
 assert_true(!str_contains(rateb_runware_registry_public_label('video'), 'pixverse'), 'no pixverse in public label');
 

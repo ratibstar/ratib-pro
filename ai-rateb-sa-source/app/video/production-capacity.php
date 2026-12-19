@@ -214,8 +214,8 @@ function rateb_video_production_preflight(bool $probe = false): array
             'providers' => $rows,
             'ready_count' => count($ready),
             'funded_usd_estimate' => $fundedUsd,
-            // Primary + 2 backups create-verified and funded; free promo alone never qualifies.
-            'commercially_ready' => $fundedUsd >= 1.0 && count($ready) >= 3,
+            // Runware create-verified and funded; free promo alone never qualifies.
+            'commercially_ready' => $fundedUsd >= 1.0 && count($ready) >= 1,
             'alerts' => rateb_video_production_capacity_load()['alerts'],
             'policy' => [
                 'no_customer_queue' => true,
@@ -229,7 +229,7 @@ function rateb_video_production_preflight(bool $probe = false): array
 }
 
 /**
- * Direct Campaign-to-Video open gate: primary + two independent backups must be
+ * Direct Campaign-to-Video open gate: the sole external AI provider (Runware) must be
  * create-verified (dispatch_ready). Health probes alone never qualify.
  * Funded USD ≥ $1 required for commercial readiness (no auto top-up).
  *
@@ -240,8 +240,8 @@ function rateb_video_production_campaign_open_allowed(bool $probe = false): arra
     $pre = rateb_video_production_preflight($probe);
     $ready = array_values($pre['ready'] ?? []);
     $funded = (float) ($pre['snapshot']['funded_usd_estimate'] ?? 0);
-    $triple = count($ready) >= 3;
-    $commercial = $triple && $funded >= 1.0;
+    $runwareReady = in_array('runware', $ready, true);
+    $commercial = $runwareReady && $funded >= 1.0;
     return [
         'ok' => $commercial,
         'code' => $commercial ? '' : 'video_capacity_gate',
@@ -298,9 +298,9 @@ function rateb_production_capacity_dashboard(): array
     $targetCampaigns = 100;
     $secPerCampaign = 5;
     $primaryReserve = round($targetCampaigns * $secPerCampaign * $costVideoPerSec, 2);
-    $backupReserve = round($primaryReserve * 1.5, 2);
+    $backupReserve = 0.0; // Runware-only: no secondary-provider reserve.
     $funded = (float) ($video['snapshot']['funded_usd_estimate'] ?? 0);
-    $additional = max(0.0, round(($primaryReserve + $backupReserve) - $funded, 2));
+    $additional = max(0.0, round($primaryReserve - $funded, 2));
 
     $voicePaths = [];
     if (rateb_easyvoice_configured()) {
@@ -338,7 +338,7 @@ function rateb_production_capacity_dashboard(): array
             'at' => gmdate('c'),
             'level' => 'critical',
             'code' => 'funded_reserve_low',
-            'message' => 'Funded USD reserve below $1. Paid video backups cannot be create-verified.',
+            'message' => 'Funded USD reserve below $1. Paid Runware video cannot be create-verified.',
         ];
     }
 

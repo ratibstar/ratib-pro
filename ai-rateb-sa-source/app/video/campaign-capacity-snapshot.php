@@ -7,7 +7,7 @@ declare(strict_types=1);
  * Customer requests decide campaign acceptance from this signed file only: no provider
  * code, no HTTP, no account checks, no writes. The snapshot is produced out of band by
  * app/video/campaign-capacity-monitor.php. Anything missing, unsigned, stale, malformed,
- * underfunded, or short of three independent create-verified providers denies.
+ * underfunded, or short of one independent Runware create-verified provider denies.
  *
  * Create-verified means a recorded, genuinely completed AI video (stored completed job or
  * an MP4-validated owner proof). Env flags, API keys, entitlement flags, health probes,

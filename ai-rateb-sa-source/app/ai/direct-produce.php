@@ -5,7 +5,6 @@ require_once __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/../plans.php';
 require_once __DIR__ . '/../media/library.php';
 require_once __DIR__ . '/../video/direct-campaign.php';
-require_once __DIR__ . '/voice-catalog.php';
 require_login();
 rateb_feature_require('feature_ai_video');
 
@@ -36,11 +35,11 @@ if ($seconds < 4) {
     $seconds = 10;
 }
 
-$voiceSource = rateb_voice_catalog_normalize_source($_POST['voice_source'] ?? $_POST['source'] ?? '');
-$voiceGender = rateb_voice_catalog_normalize_gender($_POST['gender'] ?? '');
+$voiceSource = 'runware';
+$voiceGender = '';
 $voiceId = preg_replace('/[^a-zA-Z0-9_\-.]/', '', (string) ($_POST['voice'] ?? $_POST['voice_id'] ?? '')) ?? '';
 
-// Fail closed on voice before any production work.
+// Fail closed on a documented Runware TTS voice before any production work.
 $voiceCheck = rateb_direct_resolve_voice_request(db(), $campaign, $voiceSource, $voiceGender, $voiceId);
 if (empty($voiceCheck['ok'])) {
     http_response_code(422);
@@ -52,8 +51,8 @@ if (empty($voiceCheck['ok'])) {
         'code' => (string) ($voiceCheck['code'] ?? 'voice_required'),
         'error' => (string) ($voiceCheck['error'] !== '' ? $voiceCheck['error'] : (
             $arabic
-                ? 'اختر مصدر الصوت والجنس والصوت المتاح قبل التوليد. لن نبدّل اختيارك تلقائياً.'
-                : 'Choose voice source, gender, and an available voice before generation. Selection will not be changed automatically.'
+                ? 'اختر صوتاً موثّقاً من Runware قبل التوليد. لن نختار بديلاً تلقائياً.'
+                : 'Choose a documented Runware TTS voice before generation. No automatic substitute will be chosen.'
         )),
     ], JSON_UNESCAPED_UNICODE);
     exit;

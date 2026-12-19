@@ -49,17 +49,18 @@ check(!str_contains($short[0]['prompt'], 'سعر') && str_contains($short[0]['pr
 check(str_contains($short[0]['prompt'], 'Quiet premium reveal'), 'prompt keeps the approved creative direction');
 check(!str_contains($short[0]['prompt'], 'logo applied'), 'prompt does not claim a logo was applied');
 $three = rateb_video_storyboard(['id' => 1], ['creative_direction' => 'Quiet premium reveal'], ['headline'], [['id' => 4], ['id' => 9], ['id' => 12]], 10);
-check(count($three) === 6 && array_sum(array_column($three, 'duration')) === 10, 'ten seconds with three images loops twice with short beats');
-check(array_column($three, 'image_id') === [4, 9, 12, 4, 9, 12], 'attached images cycle so the gallery repeats');
-check(max(array_column($three, 'duration')) <= 2, 'slideshow beats stay short for faster switching');
-check(rateb_video_clips_for_images(5, 3) === [1, 1, 1, 1, 1], 'five seconds uses one-second beats across a repeated gallery');
+check(count($three) === 1 && array_sum(array_column($three, 'duration')) === 10, 'ten seconds with three images groups into one 10s provider scene');
+check((int) ($three[0]['generate_seconds'] ?? 0) === 10, 'grouped provider scene requests a real 10s generation');
+check(array_column($three, 'image_id') === [4], 'grouped online scene keeps the first gallery image as the first frame');
+check(rateb_video_clips_for_images(5, 3) === [1, 1, 1, 1, 1], 'local slideshow helper still uses one-second beats');
 putenv('RATEB_VIDEO_FREE_ONLY=1');
 check(rateb_video_clips_for_images(5, 3) === [5], 'free-only five seconds stays one coherent 5s job');
 $freeShort = rateb_video_storyboard(['id' => 1], ['creative_direction' => 'Modern RATEB office'], ['headline'], [['id' => 4], ['id' => 9]], 5);
 check(count($freeShort) === 1 && $freeShort[0]['duration'] === 5 && $freeShort[0]['ratio'] === '9:16', 'free-only storyboard is one 9:16 five-second scene');
 putenv('RATEB_VIDEO_FREE_ONLY');
 $full = rateb_video_storyboard(['id' => 1], ['core_message' => 'Message'], ['copy'], $images, 30);
-check(count($full) >= 4 && array_sum(array_column($full, 'duration')) === 30, 'thirty seconds still totals thirty with a looping slideshow');
+check(count($full) === 3 && array_sum(array_column($full, 'duration')) === 30, 'thirty seconds is three 10s provider scenes totaling thirty');
+check(array_column($full, 'image_id') === [4, 9, 4], 'thirty-second gallery cycles images across grouped scenes');
 check(rateb_video_clips(15) === [10, 5], 'fifteen seconds is a ten-second scene plus five');
 $freePlan = ['code' => 'free', 'price_sar' => '0.00', 'video_max_seconds' => 8];
 check(rateb_video_duration_code($freePlan, 5) === '' && rateb_video_duration_code($freePlan, 10) === '', 'five and ten seconds stay free');
@@ -67,7 +68,7 @@ check(rateb_video_duration_code($freePlan, 15) === 'video_paid', 'fifteen second
 $growthPlan = ['code' => 'growth', 'price_sar' => '199.00', 'video_max_seconds' => 15];
 check(rateb_video_duration_code($growthPlan, 15) === '' && rateb_video_duration_code($growthPlan, 30) === 'video_paid', 'a paid plan can use its own maximum');
 $none = rateb_video_storyboard(['id' => 1], [], [], [], 30);
-check(count($none) === 1 && ($none[0]['mode'] ?? '') === 't2v', 'no image falls back to direct text-to-video storyboard');
+check(count($none) === 3 && ($none[0]['mode'] ?? '') === 't2v' && array_sum(array_column($none, 'duration')) === 30, 'no image falls back to direct text-to-video storyboard');
 check(rateb_video_ratio() === '720:1280', 'primary ratio is vertical 9:16');
 check(rateb_video_frame_size('1:1') === [1080, 1080], 'local square campaigns encode at 1080 square for readability');
 check(rateb_video_frame_size('9:16') === [1080, 1920], 'local vertical campaigns encode at 1080p');
@@ -95,7 +96,24 @@ check(rateb_video_message('not_configured', false) === 'Video generation is not 
 $engineSource = (string) file_get_contents(__DIR__ . '/../app/video/engine.php');
 check(str_contains($engineSource, 'rateb_video_compose($pdo, $job, $campaign, $scenes)'), 'final video always goes through compose so voiceover can be muxed');
 check(preg_match('/count\(\$scenes\)\s*===\s*1\s*\?\s*\(rateb_video_single_clip/', $engineSource) !== 1, 'single-scene jobs do not skip audio muxing via the silent clip shortcut');
+check(!str_contains($engineSource, 'rateb_video_single_clip('), 'compose failure does not fall back to a raw source clip');
+check(str_contains($engineSource, "throw new RuntimeException('compose')"), 'compose failure is an explicit campaign failure');
+check(str_contains($engineSource, "throw new RuntimeException('duration_unverified')"), 'unverified clip duration is rejected');
+check(!preg_match('/if \(\$generated === null\) \{\s*return 0\.0;/', $engineSource), 'missing ffprobe does not silently accept a clip');
 check(str_contains(file_get_contents(__DIR__ . '/../app/vision.php'), 'return null;'), 'vision stays disabled without a provider');
+
+$probePath = sys_get_temp_dir() . '/rateb-duration-unverified-' . bin2hex(random_bytes(4)) . '.mp4';
+file_put_contents($probePath, 'not-a-real-mp4');
+$durationCode = '';
+try {
+    rateb_video_normalize_clip_duration($probePath, 5);
+} catch (RuntimeException $error) {
+    $durationCode = $error->getMessage();
+}
+@unlink($probePath);
+check($durationCode === 'duration_unverified', 'unverified duration throws duration_unverified and does not invent length');
+check(rateb_video_message('compose', false) !== 'The video could not be generated.', 'compose failure has a dedicated message');
+check(rateb_video_message('duration_unverified', false) !== 'The video could not be generated.', 'duration validation failure has a dedicated message');
 
 foreach (['generateFromImage', 'generateFromText', 'generateFromVideo', 'getTaskStatus', 'downloadResult'] as $method) {
     check(method_exists(CustomerRunwareVideoProvider::class, $method), 'customer ' . $method);

@@ -4,6 +4,7 @@ require_once __DIR__ . '/app/plans.php';
 require_once __DIR__ . '/app/video/engine.php';
 require_once __DIR__ . '/app/video/campaign-capacity-gate.php';
 require_once __DIR__ . '/app/campaign/approval-billing.php';
+require_once __DIR__ . '/app/ai/runware/tts.php';
 require_once __DIR__ . '/app/nav.php';
 require_login();
 
@@ -762,18 +763,17 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
     if ($savedVoiceGender !== 'female' && $savedVoiceGender !== 'male') {
         $savedVoiceGender = '';
     }
-    $savedVoiceId = preg_replace('/[^a-zA-Z0-9_\-.]/', '', (string) ($brief['voice_id'] ?? '')) ?? '';
-    $savedVoiceSource = strtolower(trim((string) ($brief['voice_source'] ?? '')));
-    if ($savedVoiceSource === 'builtin' || $savedVoiceSource === 'built-in' || $savedVoiceSource === 'built_in') {
-        $savedVoiceSource = 'rateb';
+    $savedVoiceId = strtolower(preg_replace('/[^a-zA-Z0-9_\-.]/', '', (string) ($brief['voice_id'] ?? '')) ?? '');
+    if (!rateb_runware_tts_is_documented_voice($savedVoiceId)) {
+        $savedVoiceId = '';
     }
-    if ($savedVoiceSource !== 'rateb' && $savedVoiceSource !== 'external') {
-        $savedVoiceSource = '';
-    }
-    $femaleVoiceChecked = $savedVoiceGender === 'female';
-    $maleVoiceChecked = $savedVoiceGender === 'male';
-    $ratebSourceChecked = $savedVoiceSource === 'rateb';
-    $externalSourceChecked = $savedVoiceSource === 'external';
+    $savedVoiceSource = 'runware';
+    $femaleVoiceChecked = false;
+    $maleVoiceChecked = false;
+    $ratebSourceChecked = false;
+    $externalSourceChecked = false;
+    $runwareTtsVoices = rateb_runware_tts_voice_catalog();
+    $configuredTtsVoice = rateb_runware_tts_configured_voice();
   ?>
   <section class="panel" id="video" data-panel="video" data-flow="produce">
     <p class="flow-kicker" data-i18n="stage_produce"><?= $arabic ? '02 — الفيديو النهائي' : '02 — Final video' ?></p>
@@ -820,11 +820,9 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
     <?php elseif (!$videoJob || (string) $videoJob['status'] !== 'failed'): ?>
       <p class="muted"><?= $arabic ? 'الصوت من اختيارك، والصورة اختيارية، ثم ولّد الفيديو للمعاينة قبل الاعتماد.' : 'Your selected voice, optional image, then generate the video for preview before approval.' ?></p>
     <?php endif; ?>
-    <form id="videoGenerate" method="post" action="/app/ai/direct-produce.php" enctype="multipart/form-data" data-video-generate="1" data-direct="1" data-voice-library data-voice-choose="1" data-campaign="<?= $id ?>"
+    <form id="videoGenerate" method="post" action="/app/ai/direct-produce.php" enctype="multipart/form-data" data-video-generate="1" data-direct="1" data-runware-tts-voice="1" data-campaign="<?= $id ?>"
       data-campaign-id="<?= (int) $id ?>"
-      data-saved-gender="<?= e($savedVoiceGender) ?>"
       data-saved-voice="<?= e($savedVoiceId) ?>"
-      data-saved-source="<?= e($savedVoiceSource) ?>"
       data-csrf="<?= e($csrf) ?>"
       data-capacity-ok="<?= $videoCapacityOk ? '1' : '0' ?>"
       <?= $videoRunning ? ' data-running="1"' : '' ?>>
@@ -832,23 +830,28 @@ function rateb_campaign_duration_select(array $options, bool $arabic): void
       <input type="hidden" name="campaign_id" value="<?= $id ?>">
       <input type="hidden" name="seconds" id="video-seconds" value="10">
       <input type="hidden" name="style" value="cinematic">
-      <input type="hidden" name="voice_source" value="<?= e($savedVoiceSource) ?>" data-voice-source-value>
-      <div class="voice-filters">
-        <fieldset class="voice-source" data-voice-source-group>
-          <legend><?= $arabic ? 'مصدر الصوت' : 'Voice source' ?></legend>
-          <label><input type="radio" name="voice_source_ui" value="rateb" data-voice-source autocomplete="off"<?= $ratebSourceChecked ? ' checked' : '' ?>> <?= $arabic ? 'أصوات رَتِّب المدمجة' : 'RATEB built-in' ?></label>
-          <label><input type="radio" name="voice_source_ui" value="external" data-voice-source autocomplete="off"<?= $externalSourceChecked ? ' checked' : '' ?>> <?= $arabic ? 'مزود خارجي' : 'External provider' ?></label>
-        </fieldset>
-        <fieldset class="voice-gender" data-voice-gender-group>
-          <legend><?= $arabic ? 'الجنس' : 'Gender' ?></legend>
-          <label><input type="radio" name="gender" value="female" data-voice-gender autocomplete="off"<?= $femaleVoiceChecked ? ' checked' : '' ?>> <?= $arabic ? 'أنثى' : 'Female' ?></label>
-          <label><input type="radio" name="gender" value="male" data-voice-gender autocomplete="off"<?= $maleVoiceChecked ? ' checked' : '' ?>> <?= $arabic ? 'ذكر' : 'Male' ?></label>
-        </fieldset>
-        <select data-voice-provider hidden><option value=""><?= $arabic ? 'كل المزودين' : 'All providers' ?></option></select>
-        <input type="search" data-voice-search placeholder="<?= $arabic ? 'ابحث بالاسم' : 'Search by name' ?>">
-      </div>
-      <p class="muted" data-voice-note><?= $arabic ? 'اختر المصدر ثم الجنس، ثم صوتاً متاحاً.' : 'Choose source, then gender, then an available voice.' ?></p>
-      <div class="voice-picks" data-voice-picks></div>
+      <input type="hidden" name="voice_source" value="runware">
+      <label class="muted">
+        <span><?= $arabic ? 'صوت الإعلان (معرّفات Runware الموثّقة — بلا ترتيب جودة)' : 'Ad voice (documented Runware IDs — not quality-ranked)' ?></span>
+        <select name="voice" required data-runware-tts-select>
+          <option value=""><?= $arabic ? 'اختر صوتاً' : 'Choose a voice' ?></option>
+          <?php foreach ($runwareTtsVoices as $ttsVoice): ?>
+            <?php
+              $ttsId = (string) ($ttsVoice['id'] ?? '');
+              $selected = $savedVoiceId !== '' ? $savedVoiceId === $ttsId : false;
+            ?>
+            <option value="<?= e($ttsId) ?>"<?= $selected ? ' selected' : '' ?>><?= e((string) ($ttsVoice['label'] ?? $ttsId)) ?></option>
+          <?php endforeach; ?>
+        </select>
+      </label>
+      <p class="muted"><?= $arabic
+        ? 'اللغة ar-SA. لا يُفترض أن eve هو أفضل صوت إعلاني، ولن يُختار صوت تلقائياً.'
+        : 'Language is ar-SA. eve is not treated as the best advertising voice, and no voice is chosen automatically.' ?></p>
+      <?php if ($configuredTtsVoice !== '' && $savedVoiceId === ''): ?>
+        <p class="muted"><?= $arabic
+          ? 'يمكن ضبط صوت افتراضي عبر الإعداد دون تفعيله هنا.'
+          : 'A default voice can be configured without enabling generation here.' ?></p>
+      <?php endif; ?>
       <?php rateb_campaign_duration_select($videoDurations, $arabic); ?>
       <label class="muted">
         <span><?= $arabic ? 'صورة اختيارية — إن لم ترفع، يولّد رَتِّب المرئيات تلقائياً' : 'Optional image — if omitted, RATEB generates visuals automatically' ?></span>

@@ -2,10 +2,11 @@
 declare(strict_types=1);
 
 /**
- * Runware model registry for RATEB (non-voice modalities only).
+ * Runware model registry for RATEB.
  *
- * Voice / speech / TTS is hard-excluded. RATEB voice (EasyVoice, Hamsa, Sawtak,
- * Namaa) remains the only non-Runware AI stack and is not registered here.
+ * Dedicated TTS uses modality `tts` and AIR `xai:tts@0`.
+ * RATEB built-in / legacy voice aliases stay excluded from this registry.
+ * Campaign production is not wired to TTS in this phase.
  *
  * Registry presence ≠ production readiness. Models with verified=false or
  * pending AIR IDs must fail closed in gateway preflight.
@@ -14,14 +15,14 @@ declare(strict_types=1);
 /** @return list<string> */
 function rateb_runware_registry_modalities(): array
 {
-    return ['image', 'video', 'text', 'music', 'sfx'];
+    return ['image', 'video', 'text', 'music', 'sfx', 'tts'];
 }
 
 /** @return list<string> */
 function rateb_runware_registry_voice_aliases(): array
 {
     return [
-        'speech', 'voice', 'tts', 'audio_speech', 'text_to_speech',
+        'speech', 'voice', 'audio_speech', 'text_to_speech',
         'narration', 'clone_voice', 'voice_clone', 'voiceover', 'saudi_voice',
     ];
 }
@@ -103,6 +104,15 @@ function rateb_runware_registry_catalog(): array
                 'hard_ceiling_usd' => 0.15,
                 'verified' => true,
                 'notes' => 'Docs: https://runware.ai/docs/models/mirelo-sfx-1-5 — audioInference SFX only (not music/speech); live NOT proven.',
+            ],
+        ],
+        'tts' => [
+            'default' => [
+                'air_id' => 'xai:tts@0',
+                'role' => 'advertising_voiceover',
+                'hard_ceiling_usd' => 0.10,
+                'verified' => true,
+                'notes' => 'Docs: https://runware.ai/docs/models/xai-tts — audioInference; $0.000015/character; ar-SA is a language code, not a dialect guarantee; live NOT proven.',
             ],
         ],
     ];
@@ -191,6 +201,7 @@ function rateb_runware_registry_public_label(string $modality): string
         'text' => 'text',
         'music' => 'music',
         'sfx' => 'sound',
+        'tts' => 'tts',
         default => 'media',
     };
 }
@@ -256,6 +267,21 @@ function rateb_runware_registry_integration_points(): array
             'status' => 'docs_verified_transport_implemented_live_unproven_local_beds_default',
         ],
 
+        'tts' => [
+            'customer_entry' => [
+                'app/ai/runware/customer.php (tts helper)',
+                'app/ai/runware/tts.php',
+                'app/ai/runware/transport.php',
+            ],
+            'legacy_provider_code' => [
+                'app/ai/voice.php',
+                'app/ai/easyvoice.php',
+                'app/ai/hamsa.php',
+                'app/ai/sawtak.php',
+                'app/ai/namaa.php',
+            ],
+            'status' => 'docs_verified_transport_implemented_live_unproven_campaign_unwired_dispatch_disarmed',
+        ],
         'voice' => [
             'customer_entry' => ['app/ai/voice.php', 'app/ai/voice-preview.php', 'app/ai/voices.php'],
             'legacy_provider_code' => [
@@ -266,7 +292,7 @@ function rateb_runware_registry_integration_points(): array
                 'app/ai/voice-catalog.php',
                 'app/ai/voice-env.php',
             ],
-            'status' => 'protected_rateb_voice_never_runware',
+            'status' => 'excluded_from_runware_tts_phase_no_fallback',
         ],
     ];
 }

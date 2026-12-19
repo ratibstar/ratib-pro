@@ -128,7 +128,7 @@
       plan_videos: 'Your plan does not include video.',
       ask_required: 'Write the product or service.',
       save_failed: 'The campaign could not be saved.',
-      video_capacity_gate: 'Campaign blocked: primary plus two funded create-verified backups are required before creation.',
+      video_capacity_gate: 'Campaign blocked: Runware must be funded and create-verified before creation.',
       voice_required: 'Choose a voice source, gender, and a ready voice before continuing. The voice will not be changed automatically.',
       target: 'Target customer',
       description: 'Description',
@@ -576,7 +576,7 @@
       credits: 'رصيد النقاط غير كافٍ. رقِّ الباقة أو اشترِ نقاطًا ثم أعد المحاولة.',
       ask_required: 'اكتب المنتج أو الخدمة.',
       save_failed: 'تعذر حفظ الحملة.',
-      video_capacity_gate: 'الحملة موقوفة: يلزم مزوّد أساسي ونسخ احتياطية مموّلة وجاهزة قبل الإنشاء.',
+      video_capacity_gate: 'الحملة موقوفة: يلزم مزوّد Runware موثّق ومموّل قبل الإنشاء.',
       voice_required: 'اختر مصدر الصوت والجنس وصوتاً جاهزاً قبل المتابعة. لن نبدّل الصوت تلقائياً.',
       target: 'العميل المستهدف',
       description: 'الوصف',
@@ -2021,16 +2021,12 @@
     };
     videoGenerate.addEventListener('submit', function (event) {
       event.preventDefault();
-      var sourceInput = videoGenerate.querySelector('[data-voice-source]:checked') || videoGenerate.querySelector('[data-voice-source-value]');
-      var genderInput = videoGenerate.querySelector('[data-voice-gender]:checked');
-      var voiceInput = videoGenerate.querySelector('input[name="voice"]:checked');
-      var sourceValue = sourceInput ? String(sourceInput.value || '').toLowerCase() : '';
-      var sourceHidden = videoGenerate.querySelector('[data-voice-source-value]');
-      if (sourceHidden && sourceValue) sourceHidden.value = sourceValue;
-      if (!sourceValue || (sourceValue !== 'rateb' && sourceValue !== 'external') || !genderInput || !voiceInput || voiceInput.disabled) {
+      var voiceSelect = videoGenerate.querySelector('select[name="voice"], input[name="voice"]:checked');
+      var voiceValue = voiceSelect ? String(voiceSelect.value || '').toLowerCase() : '';
+      if (!voiceValue) {
         showVideoStatus(language === 'ar'
-          ? 'اختر مصدر الصوت والجنس وصوتاً متاحاً قبل التوليد. لن نبدّل اختيارك تلقائياً.'
-          : 'Choose voice source, gender, and an available voice before generation. Selection will not be changed automatically.', true);
+          ? 'اختر صوتاً موثّقاً من Runware قبل التوليد. لن يُختار صوت تلقائياً.'
+          : 'Choose a documented Runware TTS voice before generation. No voice will be chosen automatically.', true);
         return;
       }
       showVideoStatus(language === 'ar' ? 'جارٍ بدء التوليد… لن يُخصم رصيد إن فشل الإرسال.' : 'Starting generation… no credits charged if dispatch fails.', false);

@@ -35,8 +35,20 @@ function rateb_runware_customer_unavailable_public(string $code = ''): string
             ? 'هذه الخدمة غير جاهزة حالياً.'
             : 'This service is not available yet.',
         'voice_reserved' => $ar
-            ? 'توليد الصوت يتم عبر خدمات صوت راتب.'
-            : 'Voice generation uses RATEB voice services.',
+            ? 'هذا الطلب ليس مسار تحويل النص إلى كلام عبر Runware.'
+            : 'This voice alias is not a Runware TTS request.',
+        'unsupported_language' => $ar
+            ? 'لغة الكلام غير مدعومة.'
+            : 'The speech language is not supported.',
+        'invalid_voice' => $ar
+            ? 'إعدادات الصوت غير صالحة.'
+            : 'The voice settings are invalid.',
+        'invalid_audio' => $ar
+            ? 'ملف الصوت الناتج غير صالح.'
+            : 'The generated audio file is invalid.',
+        'missing_text' => $ar
+            ? 'نص التعليق الصوتي مطلوب.'
+            : 'Voice-over text is required.',
         'tenant_required' => $ar
             ? 'يلزم تسجيل الدخول.'
             : 'Authentication required.',

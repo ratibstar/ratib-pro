@@ -50,7 +50,7 @@ $userA = 920001;
 // Docs provenance matches registry AIRs
 // ---------------------------------------------------------------------------
 $prov = rateb_runware_transport_docs_provenance();
-foreach (['text', 'image', 'video', 'music', 'sfx'] as $m) {
+foreach (['text', 'image', 'video', 'music', 'sfx', 'tts'] as $m) {
     $reg = rateb_runware_registry_resolve($m, 'default');
     assert_eq($reg['ok'], true, "{$m} registry resolves");
     assert_eq(
@@ -110,11 +110,23 @@ $sfxBuilt = rateb_runware_transport_build_sfx(
 assert_eq($sfxBuilt['ok'], true, 'sfx payload builds');
 assert_eq((string) ($sfxBuilt['payload'][0]['model'] ?? ''), 'mirelo:1@1', 'sfx model');
 
-assert_eq(
-    rateb_runware_transport_build_video(['prompt' => 'x'], ['air_id' => 'pixverse:1@7'])['code'],
-    'image_required',
-    'video without image fails closed'
+$t2vBuilt = rateb_runware_transport_build_video(
+    ['prompt' => 'cinematic product reveal', 'ratio' => '9:16', 'seconds' => 10],
+    ['air_id' => 'pixverse:1@7']
 );
+assert_eq($t2vBuilt['ok'], true, 'T2V payload builds without an image');
+assert_true(!isset($t2vBuilt['payload'][0]['inputs']), 'T2V omits frameImages');
+assert_eq((int) ($t2vBuilt['payload'][0]['width'] ?? 0), 720, 'T2V 9:16 width');
+assert_eq((int) ($t2vBuilt['payload'][0]['height'] ?? 0), 1280, 'T2V 9:16 height');
+assert_true(!isset($t2vBuilt['payload'][0]['resolution']), 'T2V does not send resolution');
+assert_eq(($t2vBuilt['payload'][0]['providerSettings']['pixverse']['audio'] ?? null), false, 'T2V native audio explicit false');
+assert_eq(
+    rateb_runware_transport_build_video_i2v(['prompt' => 'x'], ['air_id' => 'pixverse:1@7'])['code'],
+    'image_required',
+    'I2V without image fails closed'
+);
+assert_eq(($vidBuilt['payload'][0]['providerSettings']['pixverse']['audio'] ?? null), false, 'I2V native audio explicit false');
+assert_true(isset($vidBuilt['payload'][0]['inputs']['frameImages']), 'I2V keeps frameImages');
 
 // ---------------------------------------------------------------------------
 // Cost ceiling

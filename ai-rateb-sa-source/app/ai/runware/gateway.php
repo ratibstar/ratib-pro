@@ -6,7 +6,8 @@ declare(strict_types=1);
  *
  * Hard rules:
  * - Fail closed: gateway/modality/customer-paid/live-dispatch flags default OFF.
- * - Voice / speech / TTS always rejected (voice_reserved) without loading voice files.
+ * - RATEB / legacy voice aliases stay rejected (voice_reserved) without loading voice files.
+ * - Dedicated TTS modality uses RATEB_RUNWARE_TTS_ENABLED (default OFF).
  * - Shared platform API key ≠ tenant isolation: every call requires RATEB user_id
  *   and is checked against the per-customer usage ledger.
  * - Does not touch customer points or Moyasar billing tables.
@@ -48,6 +49,7 @@ function rateb_runware_gateway_modality_enabled(string $modality): bool
         'text' => 'RATEB_RUNWARE_TEXT_ENABLED',
         'music' => 'RATEB_RUNWARE_MUSIC_ENABLED',
         'sfx' => 'RATEB_RUNWARE_SFX_ENABLED',
+        'tts' => 'RATEB_RUNWARE_TTS_ENABLED',
     ];
     if (!isset($map[$modality])) {
         return false;
@@ -128,7 +130,7 @@ function rateb_runware_gateway_preflight(string $modality, array $params = []): 
         return [
             'ok' => false,
             'code' => 'voice_reserved',
-            'public' => 'Voice generation uses RATEB voice services.',
+            'public' => 'This voice alias is not a Runware TTS request.',
         ];
     }
 
@@ -342,5 +344,7 @@ function rateb_runware_gateway_allowed_callers_phase(): array
         'app/video/customer-runware-provider.php',
         'app/ai/runware/transport.php',
         'tests/runware-customer-transport.php',
+        'tests/runware-tts.php',
+        'app/ai/runware/tts.php',
     ];
 }

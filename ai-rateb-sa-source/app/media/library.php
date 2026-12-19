@@ -47,6 +47,7 @@ function media_kind_mimes(): array
             'audio/wav' => 'wav',
             'audio/x-wav' => 'wav',
             'audio/ogg' => 'ogg',
+            'audio/flac' => 'flac',
             'audio/webm' => 'webm',
             'audio/mp4' => 'm4a',
         ],
@@ -225,7 +226,7 @@ function media_store_bytes(array $campaign, string $kind, string $source, string
 function media_absolute_path(array $row): string
 {
     $name = (string) $row['stored_name'];
-    if (preg_match('/^[a-f0-9]{32}\.(jpg|png|webp|gif|mp4|webm|mp3|wav|ogg|m4a)$/', $name) !== 1) {
+    if (preg_match('/^[a-f0-9]{32}\.(jpg|png|webp|gif|mp4|webm|mp3|wav|ogg|m4a|flac)$/', $name) !== 1) {
         http_response_code(404);
         exit('Not found.');
     }

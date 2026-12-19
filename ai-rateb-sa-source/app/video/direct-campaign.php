@@ -2,23 +2,19 @@
 declare(strict_types=1);
 
 /**
- * Direct Campaign-to-Video helpers (idea → T2V → MP4 with VO/music/SFX).
- * Legacy image/voice endpoints remain available; this path is the customer default.
+ * Direct Campaign-to-Video helpers (idea → T2V → MP4 with Runware TTS).
+ * Campaign production uses Runware text + xai:tts@0 only. No RATEB or other TTS fallback.
  */
 
 require_once __DIR__ . '/campaign-capacity-gate.php';
 require_once __DIR__ . '/engine.php';
+require_once __DIR__ . '/campaign-tts.php';
 require_once __DIR__ . '/../campaign/approval-billing.php';
-require_once __DIR__ . '/../ai/voice-catalog.php';
-require_once __DIR__ . '/../ai/hamsa.php';
-require_once __DIR__ . '/../ai/easyvoice.php';
-require_once __DIR__ . '/../ai/namaa.php';
-require_once __DIR__ . '/../ai/sawtak.php';
-require_once __DIR__ . '/../ai/tts-pronunciation.php';
-require_once __DIR__ . '/../media/library.php';
 
 /**
- * Ensure approved strategy + Arabic ad copy exist so video_start gates pass.
+ * Ensure a strategy row exists for direct production.
+ * Generated strategy stays draft. Production eligibility is an in-memory marker
+ * and is never written as customer approval.
  *
  * @return array{strategy:array,copy:list<array>}
  */
@@ -30,14 +26,14 @@ function rateb_direct_ensure_brief_outputs(PDO $pdo, array $campaign): array
     if ($product === '') {
         $product = trim((string) ($campaign['title'] ?? 'Product'));
     }
-    $arLine = 'اكتشف ' . $product . ' — فخامة تُحسّ، وحضور لا يُنسى.';
     $strategyJson = json_encode([
-        'core_message' => $arLine,
+        'core_message' => 'Runware campaign script pending',
         'creative_direction' => 'cinematic luxury commercial, premium lighting, real moving product scenes',
         'audience' => (string) ($campaign['target_customer'] ?? ''),
         'objective' => (string) ($campaign['objective'] ?? ''),
         'source' => 'direct_campaign',
         'idea' => mb_substr($idea, 0, 500),
+        'product' => $product,
     ], JSON_UNESCAPED_UNICODE);
 
     $strategy = null;
@@ -54,231 +50,78 @@ function rateb_direct_ensure_brief_outputs(PDO $pdo, array $campaign): array
         }
     }
 
-    if ($strategy === null || (string) ($strategy['approval_status'] ?? '') !== 'approved') {
-        if ($strategy === null) {
-            $pdo->prepare("INSERT INTO campaign_outputs (campaign_id, output_type, content, approval_status) VALUES (?, 'strategy', ?, 'approved')")
-                ->execute([$id, $strategyJson]);
-        } else {
-            $pdo->prepare("UPDATE campaign_outputs SET content = ?, approval_status = 'approved' WHERE id = ? AND campaign_id = ?")
-                ->execute([$strategyJson, (int) $strategy['id'], $id]);
-        }
+    if ($strategy === null) {
+        $pdo->prepare("INSERT INTO campaign_outputs (campaign_id, output_type, content, approval_status) VALUES (?, 'strategy', ?, 'draft')")
+            ->execute([$id, $strategyJson]);
         $strategy = [
             'output_type' => 'strategy',
             'content' => $strategyJson,
-            'approval_status' => 'approved',
+            'approval_status' => 'draft',
         ];
     }
 
-    $approvedCopy = null;
-    foreach ($copy as $row) {
-        if ((string) ($row['approval_status'] ?? '') === 'approved') {
-            $approvedCopy = $row;
-            break;
-        }
-    }
-    if ($approvedCopy === null) {
-        $copyType = function_exists('rateb_copy_types') ? (rateb_copy_types()[0] ?? 'ad_copy') : 'ad_copy';
-        $pdo->prepare("INSERT INTO campaign_outputs (campaign_id, output_type, content, approval_status) VALUES (?, ?, ?, 'approved')")
-            ->execute([$id, $copyType, $arLine]);
-        $approvedCopy = [
-            'output_type' => $copyType,
-            'content' => $arLine,
-            'approval_status' => 'approved',
-        ];
-        $copy[] = $approvedCopy;
-    }
-
+    $strategy['production_eligible'] = true;
     return ['strategy' => $strategy, 'copy' => $copy];
 }
 
 /**
- * Resolve customer voice selection from POST/brief/saved selection. Never invent a substitute.
+ * Resolve a documented Runware TTS voice. Never invent a RATEB substitute.
  *
- * @return array{ok:bool,code:string,source:string,gender:string,voice_id:string,error:string}
+ * @return array{ok:bool,code:string,source:string,gender:string,voice_id:string,error:string,voice?:array<string,mixed>}
  */
 function rateb_direct_resolve_voice_request(PDO $pdo, array $campaign, string $source, string $gender, string $voiceId): array
 {
-    $source = rateb_voice_catalog_normalize_source($source);
-    $gender = rateb_voice_catalog_normalize_gender($gender);
-    $voiceId = preg_replace('/[^a-zA-Z0-9_\-.]/', '', $voiceId) ?? '';
-    if ($source === '' || $gender === '' || $voiceId === '') {
-        $brief = $pdo->prepare('SELECT voice_source, voice_gender, voice_id FROM campaign_briefs WHERE campaign_id = ? AND user_id = ? LIMIT 1');
-        $brief->execute([(int) $campaign['id'], (int) $campaign['user_id']]);
-        $row = $brief->fetch(PDO::FETCH_ASSOC);
-        if (is_array($row)) {
-            if ($source === '') {
-                $source = rateb_voice_catalog_normalize_source($row['voice_source'] ?? '');
-            }
-            if ($gender === '') {
-                $gender = rateb_voice_catalog_normalize_gender($row['voice_gender'] ?? '');
-            }
-            if ($voiceId === '') {
-                $voiceId = preg_replace('/[^a-zA-Z0-9_\-.]/', '', (string) ($row['voice_id'] ?? '')) ?? '';
-            }
-        }
-    }
-    if ($source === '' || $gender === '' || $voiceId === '') {
-        $stored = rateb_load_voice_selection((int) $campaign['id']);
-        if (is_array($stored)) {
-            if ($source === '') {
-                $source = rateb_voice_catalog_normalize_source($stored['source'] ?? '');
-            }
-            if ($gender === '') {
-                $gender = rateb_voice_catalog_normalize_gender($stored['gender'] ?? '');
-            }
-            if ($voiceId === '') {
-                $voiceId = preg_replace('/[^a-zA-Z0-9_\-.]/', '', (string) ($stored['id'] ?? '')) ?? '';
-            }
-        }
-    }
-    $validated = rateb_voice_catalog_validate_selection($source, $gender, $voiceId, true);
-    if (!$validated['ok']) {
+    unset($source, $gender);
+    $resolved = rateb_campaign_tts_resolve_voice($pdo, $campaign, $voiceId);
+    if (empty($resolved['ok'])) {
         return [
             'ok' => false,
-            'code' => (string) ($validated['code'] ?? 'voice_required'),
-            'source' => $source,
-            'gender' => $gender,
-            'voice_id' => $voiceId,
-            'error' => (string) ($validated['error'] ?? ''),
+            'code' => (string) ($resolved['code'] ?? 'voice_required'),
+            'source' => 'runware',
+            'gender' => '',
+            'voice_id' => (string) ($resolved['voice'] ?? $voiceId),
+            'error' => (string) ($resolved['error'] ?? ''),
         ];
     }
 
+    $id = (string) $resolved['voice'];
     return [
         'ok' => true,
         'code' => '',
-        'source' => $source,
-        'gender' => $gender,
-        'voice_id' => $voiceId,
+        'source' => 'runware',
+        'gender' => '',
+        'voice_id' => $id,
         'error' => '',
-        'voice' => $validated['voice'],
+        'voice' => [
+            'id' => $id,
+            'provider' => 'runware',
+            'provider_voice_id' => $id,
+            'name' => $id,
+            'source' => 'runware',
+            'model' => RATEB_RUNWARE_TTS_AIR,
+            'language' => RATEB_RUNWARE_TTS_DEFAULT_LANGUAGE,
+        ],
     ];
 }
 
 /**
- * Generate VO for the exact customer-selected voice. No silent substitute. Preview path: no customer wallet debit.
+ * Generate VO through Runware TTS only. Preview path: no customer wallet debit.
  *
  * @param array<string,mixed> $voice
- * @return array{ok:bool,code:string,media_id:int}
+ * @return array{ok:bool,code:string,media_id:int,mime?:string,duration_seconds?:float,task_uuid?:string}
  */
 function rateb_direct_ensure_customer_voice(PDO $pdo, array $campaign, string $script, array $voice): array
 {
-    $voiceId = (string) ($voice['id'] ?? '');
-    $provider = strtolower((string) ($voice['provider'] ?? ''));
-    $source = rateb_voice_catalog_normalize_source($voice['source'] ?? '');
-    $gender = rateb_voice_catalog_normalize_gender($voice['gender'] ?? '');
-    $stored = rateb_load_voice_selection((int) $campaign['id']);
-    if (is_array($stored)) {
-        $lockedId = (string) ($stored['id'] ?? '');
-        if ($lockedId !== '' && $lockedId !== $voiceId) {
-            return ['ok' => false, 'code' => 'voice_locked_selection', 'media_id' => 0];
-        }
-    }
-    $existing = $pdo->prepare("SELECT id FROM campaign_media WHERE campaign_id = ? AND user_id = ? AND kind = 'audio' ORDER BY id DESC LIMIT 1");
-    $existing->execute([(int) $campaign['id'], (int) $campaign['user_id']]);
-    $row = $existing->fetch(PDO::FETCH_ASSOC);
-    if ($row && is_array($stored) && (string) ($stored['id'] ?? '') === $voiceId) {
-        return ['ok' => true, 'code' => '', 'media_id' => (int) $row['id']];
-    }
-    $script = trim(mb_substr($script, 0, 600));
-    if ($script === '') {
-        return ['ok' => false, 'code' => 'voice_locked', 'media_id' => 0];
-    }
-    $ttsInput = rateb_tts_normalize_pronunciation($script);
-    $providerVoiceId = (string) ($voice['provider_voice_id'] ?? $voiceId);
-    $attemptId = rateb_new_provider_attempt_id('direct_' . ($provider !== '' ? $provider : 'voice'));
-    $speech = ['ok' => false, 'bytes' => '', 'mime' => '', 'error' => 'provider'];
-
-    if ($provider === 'hamsa') {
-        $speech = rateb_hamsa_speech($ttsInput, $providerVoiceId, [
-            'emotion' => rateb_hamsa_emotion_for_tone('corporate'),
-            'dialect' => (string) ($voice['dialect_code'] ?? 'ksa'),
-            'speaker' => (string) ($voice['speaker'] ?? $providerVoiceId),
-            'casual' => false,
-        ]);
-    } elseif ($provider === 'namaa') {
-        $speech = rateb_namaa_speech($ttsInput);
-    } elseif ($provider === 'easyvoice') {
-        $ad = rateb_easyvoice_ad_delivery_defaults();
-        $speech = rateb_easyvoice_speech($ttsInput, $voiceId, 'mp3', (float) $ad['speed'], [
-            'ev_tone' => (string) $ad['ev_tone'],
-            'ev_volume_db' => (float) $ad['ev_volume_db'],
-            'prepare_delivery' => false,
-        ]);
-    } elseif ($provider === 'sawtak') {
-        $key = rateb_sawtak_api_key();
-        if ($key === '') {
-            return ['ok' => false, 'code' => 'sawtak_not_configured', 'media_id' => 0];
-        }
-        $payload = json_encode([
-            'model' => 'arabic-tts-1',
-            'input' => $ttsInput,
-            'voice' => $voiceId,
-            'response_format' => 'wav',
-        ], JSON_UNESCAPED_UNICODE);
-        $ch = curl_init('https://api.sawtakarabi.ai/v1/audio/speech');
-        curl_setopt_array($ch, [
-            CURLOPT_POST => true,
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Authorization: Bearer ' . $key],
-            CURLOPT_POSTFIELDS => $payload,
-            CURLOPT_TIMEOUT => 55,
-            CURLOPT_CONNECTTIMEOUT => 8,
-        ]);
-        $audio = curl_exec($ch);
-        $http = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
-        if ($audio !== false && $http >= 200 && $http < 300 && substr((string) $audio, 0, 4) === 'RIFF') {
-            $speech = ['ok' => true, 'bytes' => (string) $audio, 'mime' => 'audio/wav', 'error' => ''];
-        } else {
-            $speech = ['ok' => false, 'bytes' => '', 'mime' => '', 'error' => 'provider'];
-        }
-    } else {
-        return ['ok' => false, 'code' => 'voice_unavailable', 'media_id' => 0];
-    }
-
-    $speechOk = !empty($speech['ok']) && (string) ($speech['bytes'] ?? '') !== '';
-    if ((string) ($speech['error'] ?? '') !== 'not_configured') {
-        rateb_record_preview_expense($pdo, [
-            'user_id' => (int) $campaign['user_id'],
-            'campaign_id' => (int) $campaign['id'],
-            'stage' => 'voice',
-            'provider' => $provider,
-            'model' => $voiceId,
-            'units' => 1,
-            'seconds' => 10,
-            'attempt_status' => $speechOk ? 'succeeded' : 'failed',
-            'cost_basis' => 'estimated',
-            'idempotency_key' => 'preview_voice:direct:' . (int) $campaign['id'] . ':' . $attemptId,
-        ]);
-    }
-    if (!$speechOk) {
-        $err = (string) ($speech['error'] ?? 'provider');
-        if ($err === 'not_configured') {
-            return ['ok' => false, 'code' => $provider . '_not_configured', 'media_id' => 0];
-        }
-
-        return ['ok' => false, 'code' => $err !== '' ? $err : 'voice_provider', 'media_id' => 0];
-    }
-    $mime = (string) ($speech['mime'] ?? 'audio/mpeg');
-    $ext = (str_contains($mime, 'wav') || substr((string) $speech['bytes'], 0, 4) === 'RIFF') ? 'wav' : 'mp3';
-    $mediaId = media_store_bytes($campaign, 'audio', 'ai', 'voice-' . $voiceId . '.' . $ext, $mime, (string) $speech['bytes']);
-    if ($mediaId < 1) {
-        return ['ok' => false, 'code' => 'storage', 'media_id' => 0];
-    }
-    rateb_store_voice_script((int) $campaign['id'], $script);
-    rateb_store_voice_selection((int) $campaign['id'], [
-        'id' => $voiceId,
-        'provider' => $provider,
-        'provider_voice_id' => $providerVoiceId,
-        'name' => (string) ($voice['name'] ?? $voiceId),
-        'gender' => $gender,
-        'source' => $source,
-        'dialect' => (string) ($voice['dialect'] ?? ''),
-    ]);
-    $pdo->prepare('UPDATE campaign_briefs SET voice_gender = ?, voice_id = ?, voice_source = ?, updated_at = NOW() WHERE campaign_id = ? AND user_id = ?')
-        ->execute([$gender, $voiceId, $source, (int) $campaign['id'], (int) $campaign['user_id']]);
-
-    return ['ok' => true, 'code' => '', 'media_id' => $mediaId];
+    $voiceId = (string) ($voice['id'] ?? $voice['voice'] ?? '');
+    $result = rateb_campaign_tts_ensure_audio($pdo, $campaign, $script, $voiceId);
+    return [
+        'ok' => !empty($result['ok']),
+        'code' => (string) ($result['code'] ?? ($result['ok'] ? '' : 'tts_failed')),
+        'media_id' => (int) ($result['media_id'] ?? 0),
+        'mime' => (string) ($result['mime'] ?? ''),
+        'duration_seconds' => (float) ($result['duration_seconds'] ?? 0),
+        'task_uuid' => (string) ($result['task_uuid'] ?? ''),
+    ];
 }
 
 /**
@@ -314,16 +157,41 @@ function rateb_direct_produce_start(
         ];
     }
     $brief = rateb_direct_ensure_brief_outputs($pdo, $campaign);
-    $prefer = (string) (rateb_output_language($pdo, $campaign)['speech'] ?? 'ar') === 'en' ? 'en' : 'ar';
-    $parts = rateb_video_copy_parts($brief['copy'], $prefer);
-    $script = rateb_video_copy_text((string) ($parts[0] ?? ''), $prefer, rateb_video_voiceover_limit());
-    if ($script === '') {
-        $script = 'اكتشف ' . trim((string) ($campaign['product_name'] ?? 'المنتج')) . ' — فخامة تُحسّ.';
+    $scriptPack = rateb_campaign_tts_ensure_script($pdo, $campaign);
+    if (empty($scriptPack['ok'])) {
+        return [
+            'ok' => false,
+            'code' => (string) ($scriptPack['code'] ?? 'ai_failed'),
+            'job_id' => 0,
+            'status' => 'failed',
+            'error' => 'Advertising script generation failed.',
+        ];
+    }
+    $script = (string) $scriptPack['script'];
+    if ($scriptPack['copy'] !== []) {
+        $brief['copy'] = array_merge($brief['copy'], $scriptPack['copy']);
+    }
+    foreach ($brief['copy'] as $idx => $copyRow) {
+        if (!is_array($copyRow)) {
+            continue;
+        }
+        $brief['copy'][$idx]['production_eligible'] = true;
     }
     $voice = rateb_direct_ensure_customer_voice($pdo, $campaign, $script, $resolved['voice']);
     if (empty($voice['ok'])) {
-        return ['ok' => false, 'code' => (string) $voice['code'], 'job_id' => 0, 'status' => 'failed'];
+        return [
+            'ok' => false,
+            'code' => (string) ($voice['code'] !== '' ? $voice['code'] : 'tts_failed'),
+            'job_id' => 0,
+            'status' => 'failed',
+            'error' => 'Runware TTS failed. Campaign production stopped with no voice fallback.',
+        ];
     }
     $seconds = max(4, min(12, $seconds > 0 ? $seconds : 10));
-    return rateb_video_start($pdo, $campaign, $brief['strategy'], $brief['copy'], $images, $seconds);
+    $started = rateb_video_start($pdo, $campaign, $brief['strategy'], $brief['copy'], $images, $seconds);
+    $jobId = (int) ($started['job_id'] ?? 0);
+    if ($jobId > 0) {
+        rateb_campaign_tts_bind_job((int) $campaign['id'], $jobId);
+    }
+    return $started;
 }

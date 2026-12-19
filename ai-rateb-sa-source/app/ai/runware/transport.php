@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /**
- * Sealed customer Runware transports (text / image / video / music / sfx).
+ * Sealed customer Runware transports (text / image / video / music / sfx / tts).
  *
  * Official API shapes (docs only — this file does not enable live spend):
  * - Endpoint: https://api.runware.ai/v1 (task array) and /v1/chat/completions (text)
@@ -11,6 +11,7 @@ declare(strict_types=1);
  * - Text: OpenAI-compatible chat/completions + deepseek:v4.1@flash-1214
  * - Music: audioInference + minimax:music@2.6
  * - SFX: audioInference + mirelo:1@1
+ * - TTS: audioInference + xai:tts@0 (speech object; not music/SFX)
  *
  * Live HTTP runs only when RATEB_RUNWARE_CUSTOMER_LIVE_DISPATCH is armed
  * (gateway already gates this). Never uses owner paid-proof adapters.
@@ -19,6 +20,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/cutover.php';
 require_once __DIR__ . '/registry.php';
 require_once __DIR__ . '/ledger.php';
+require_once __DIR__ . '/tts.php';
 // Do not require gateway.php here (gateway requires transport — avoid cycles).
 
 const RATEB_RUNWARE_API_BASE = 'https://api.runware.ai/v1';
@@ -61,6 +63,12 @@ function rateb_runware_transport_docs_provenance(): array
             'task_type' => 'audioInference',
             'docs_url' => 'https://runware.ai/docs/models/mirelo-sfx-1-5',
             'pricing_note' => 'SFX only (not music/speech); ~$0.01/s class per official page',
+        ],
+        'tts' => [
+            'air_id' => 'xai:tts@0',
+            'task_type' => 'audioInference',
+            'docs_url' => 'https://runware.ai/docs/models/xai-tts',
+            'pricing_note' => '$0.000015 per character (official schema); RATEB ceiling $0.10',
         ],
     ];
 }
@@ -222,11 +230,75 @@ function rateb_runware_transport_build_image(array $params, array $model): array
 }
 
 /**
+ * PixVerse native audio stays locked off. A later dedicated Runware TTS
+ * overlay must not mix with an implicit soundtrack, and 10s 720p audio
+ * ($0.53) would exceed the existing $0.50 ceiling.
+ *
+ * @param array<string,mixed> $params
+ */
+function rateb_runware_video_native_audio_requested(array $params): bool
+{
+    if (!array_key_exists('native_audio', $params)) {
+        return false;
+    }
+    $raw = $params['native_audio'];
+    return $raw === true || $raw === 1 || $raw === '1' || $raw === 'true';
+}
+
+/**
+ * @param array<string,mixed> $params
+ */
+function rateb_runware_video_native_audio_enabled(array $params): bool
+{
+    unset($params);
+    return false;
+}
+
+/**
+ * Documented PixVerse 720p dimensions. T2V must send width+height and must not
+ * send `resolution` (`resolution` requires frameImages).
+ *
+ * @return array{0:int,1:int}
+ */
+function rateb_runware_video_t2v_dimensions(string $ratio): array
+{
+    $ratio = strtolower(trim($ratio));
+    return match ($ratio) {
+        '16:9', '1280:720' => [1280, 720],
+        '1:1', '720:720' => [720, 720],
+        default => [720, 1280],
+    };
+}
+
+/**
+ * PixVerse V5.6 720p allows duration 5, 8, or 10 only.
+ * Invalid values are rejected — never silently rewritten.
+ */
+function rateb_runware_video_duration_seconds(int $seconds): int
+{
+    return in_array($seconds, [5, 8, 10], true) ? $seconds : 0;
+}
+
+/**
+ * @param array<string,mixed> $params
+ */
+function rateb_runware_transport_video_task_uuid(array $params): string
+{
+    $taskUUID = trim((string) ($params['task_uuid'] ?? ''));
+    if ($taskUUID === '' || preg_match('/^[0-9a-fA-F-]{36}$/', $taskUUID) !== 1) {
+        return rateb_runware_transport_new_uuid();
+    }
+    return $taskUUID;
+}
+
+/**
+ * Image-to-video: frameImages + resolution. Never width/height.
+ *
  * @param array<string,mixed> $params
  * @param array{air_id:string} $model
  * @return array{ok:bool,code:string,payload?:list<array<string,mixed>>,task_uuid?:string}
  */
-function rateb_runware_transport_build_video(array $params, array $model): array
+function rateb_runware_transport_build_video_i2v(array $params, array $model): array
 {
     $prompt = trim((string) ($params['prompt'] ?? ''));
     $image = trim((string) ($params['image_data_uri'] ?? $params['image'] ?? ''));
@@ -236,12 +308,14 @@ function rateb_runware_transport_build_video(array $params, array $model): array
     if ($image === '') {
         return ['ok' => false, 'code' => 'image_required'];
     }
-    $seconds = (int) ($params['seconds'] ?? $params['duration'] ?? 10);
-    $seconds = max(5, min(10, $seconds > 0 ? $seconds : 10));
-    $taskUUID = trim((string) ($params['task_uuid'] ?? ''));
-    if ($taskUUID === '' || preg_match('/^[0-9a-fA-F-]{36}$/', $taskUUID) !== 1) {
-        $taskUUID = rateb_runware_transport_new_uuid();
+    if (rateb_runware_video_native_audio_requested($params)) {
+        return ['ok' => false, 'code' => 'native_audio_forbidden'];
     }
+    $seconds = rateb_runware_video_duration_seconds((int) ($params['seconds'] ?? $params['duration'] ?? 10));
+    if ($seconds < 1) {
+        return ['ok' => false, 'code' => 'invalid_duration'];
+    }
+    $taskUUID = rateb_runware_transport_video_task_uuid($params);
     $task = [
         'taskType' => 'videoInference',
         'taskUUID' => $taskUUID,
@@ -250,6 +324,12 @@ function rateb_runware_transport_build_video(array $params, array $model): array
         'duration' => $seconds,
         'resolution' => '720p',
         'includeCost' => true,
+        'deliveryMethod' => 'async',
+        'providerSettings' => [
+            'pixverse' => [
+                'audio' => rateb_runware_video_native_audio_enabled($params),
+            ],
+        ],
         'inputs' => [
             'frameImages' => [
                 ['image' => $image, 'frame' => 'first'],
@@ -257,6 +337,68 @@ function rateb_runware_transport_build_video(array $params, array $model): array
         ],
     ];
     return ['ok' => true, 'code' => '', 'payload' => [$task], 'task_uuid' => $taskUUID];
+}
+
+/**
+ * Text-to-video: width+height only. Never empty frameImages, never resolution.
+ *
+ * @param array<string,mixed> $params
+ * @param array{air_id:string} $model
+ * @return array{ok:bool,code:string,payload?:list<array<string,mixed>>,task_uuid?:string}
+ */
+function rateb_runware_transport_build_video_t2v(array $params, array $model): array
+{
+    $prompt = trim((string) ($params['prompt'] ?? ''));
+    $image = trim((string) ($params['image_data_uri'] ?? $params['image'] ?? ''));
+    if ($prompt === '') {
+        return ['ok' => false, 'code' => 'empty_prompt'];
+    }
+    if ($image !== '') {
+        return ['ok' => false, 'code' => 't2v_image_forbidden'];
+    }
+    if (rateb_runware_video_native_audio_requested($params)) {
+        return ['ok' => false, 'code' => 'native_audio_forbidden'];
+    }
+    $seconds = rateb_runware_video_duration_seconds((int) ($params['seconds'] ?? $params['duration'] ?? 10));
+    if ($seconds < 1) {
+        return ['ok' => false, 'code' => 'invalid_duration'];
+    }
+    [$width, $height] = rateb_runware_video_t2v_dimensions((string) ($params['ratio'] ?? '9:16'));
+    $taskUUID = rateb_runware_transport_video_task_uuid($params);
+    $task = [
+        'taskType' => 'videoInference',
+        'taskUUID' => $taskUUID,
+        'model' => $model['air_id'],
+        'positivePrompt' => mb_substr($prompt, 0, 1500),
+        'duration' => $seconds,
+        'width' => $width,
+        'height' => $height,
+        'includeCost' => true,
+        'deliveryMethod' => 'async',
+        'providerSettings' => [
+            'pixverse' => [
+                'audio' => rateb_runware_video_native_audio_enabled($params),
+            ],
+        ],
+    ];
+    return ['ok' => true, 'code' => '', 'payload' => [$task], 'task_uuid' => $taskUUID];
+}
+
+/**
+ * Dispatch to T2V or I2V builders. Empty image is T2V, not an I2V failure.
+ *
+ * @param array<string,mixed> $params
+ * @param array{air_id:string} $model
+ * @return array{ok:bool,code:string,payload?:list<array<string,mixed>>,task_uuid?:string}
+ */
+function rateb_runware_transport_build_video(array $params, array $model): array
+{
+    $mode = strtolower(trim((string) ($params['mode'] ?? '')));
+    $image = trim((string) ($params['image_data_uri'] ?? $params['image'] ?? ''));
+    if ($mode === 't2v' || ($mode !== 'i2v' && $image === '')) {
+        return rateb_runware_transport_build_video_t2v($params, $model);
+    }
+    return rateb_runware_transport_build_video_i2v($params, $model);
 }
 
 /**
@@ -318,6 +460,40 @@ function rateb_runware_transport_build_sfx(array $params, array $model): array
         'includeCost' => true,
         'outputType' => 'base64Data',
         'outputFormat' => 'MP3',
+    ];
+    return ['ok' => true, 'code' => '', 'payload' => [$task], 'task_uuid' => $taskUUID];
+}
+
+/**
+ * Dedicated speech builder. Never uses music/SFX prompt fields.
+ *
+ * @param array<string,mixed> $params
+ * @param array{air_id:string} $model
+ * @return array{ok:bool,code:string,payload?:list<array<string,mixed>>,task_uuid?:string}
+ */
+function rateb_runware_transport_build_tts(array $params, array $model): array
+{
+    $normalized = rateb_runware_tts_normalize_request($params);
+    if (empty($normalized['ok'])) {
+        return ['ok' => false, 'code' => (string) ($normalized['code'] ?? 'build_failed')];
+    }
+    $taskUUID = trim((string) ($params['task_uuid'] ?? ''));
+    if ($taskUUID === '' || preg_match('/^[0-9a-fA-F-]{36}$/', $taskUUID) !== 1) {
+        $taskUUID = rateb_runware_transport_new_uuid();
+    }
+    $task = [
+        'taskType' => 'audioInference',
+        'taskUUID' => $taskUUID,
+        'model' => $model['air_id'],
+        'includeCost' => true,
+        'outputType' => 'base64Data',
+        'outputFormat' => (string) $normalized['format'],
+        'deliveryMethod' => 'sync',
+        'speech' => [
+            'text' => (string) $normalized['text'],
+            'voice' => (string) $normalized['voice'],
+            'language' => (string) $normalized['language'],
+        ],
     ];
     return ['ok' => true, 'code' => '', 'payload' => [$task], 'task_uuid' => $taskUUID];
 }
@@ -406,6 +582,7 @@ function rateb_runware_customer_transport_dispatch(string $modality, array $para
         'video' => rateb_runware_transport_build_video($params, $model),
         'music' => rateb_runware_transport_build_music($params, $model),
         'sfx' => rateb_runware_transport_build_sfx($params, $model),
+        'tts' => rateb_runware_transport_build_tts($params, $model),
         default => ['ok' => false, 'code' => 'unknown_modality'],
     };
     if (empty($built['ok'])) {
@@ -419,7 +596,7 @@ function rateb_runware_customer_transport_dispatch(string $modality, array $para
 
     $taskUuid = (string) ($built['task_uuid'] ?? '');
     if ($userId > 0) {
-        rateb_runware_ledger_record_attempt($userId, $requestId, [
+        $attempt = rateb_runware_ledger_record_attempt($userId, $requestId, [
             'event' => 'customer_transport_attempt',
             'modality' => $modality,
             'air_id' => $model['air_id'],
@@ -428,6 +605,15 @@ function rateb_runware_customer_transport_dispatch(string $modality, array $para
             'status' => 'submitting',
             'owner_lab' => false,
         ]);
+        if (empty($attempt['ok'])) {
+            $ledgerCode = (string) ($attempt['code'] ?? 'duplicate_attempt');
+            return [
+                'ok' => false,
+                'code' => $ledgerCode !== '' ? $ledgerCode : 'duplicate_attempt',
+                'public' => rateb_runware_customer_unavailable_public($ledgerCode),
+                'detail' => $detail + ['task_uuid' => $taskUuid, 'http_skipped' => true],
+            ];
+        }
         if ($taskUuid !== '') {
             rateb_runware_ledger_record_submission($userId, $requestId, 'prepared', [
                 'task_uuid' => $taskUuid,
@@ -440,7 +626,7 @@ function rateb_runware_customer_transport_dispatch(string $modality, array $para
     if ($modality === 'text') {
         $http = rateb_runware_transport_post_chat((array) $built['payload'], 90);
     } else {
-        $timeout = $modality === 'video' ? 150 : ($modality === 'music' ? 150 : 120);
+        $timeout = $modality === 'video' ? 150 : (($modality === 'music' || $modality === 'tts') ? 150 : 120);
         $http = rateb_runware_transport_post_tasks((array) $built['payload'], $timeout);
     }
 
@@ -543,6 +729,35 @@ function rateb_runware_transport_parse_result(string $modality, array $json, str
         ];
     }
 
+    $errors = is_array($json['errors'] ?? null) ? $json['errors'] : [];
+    if ($modality === 'tts' && $errors !== []) {
+        $err0 = is_array($errors[0] ?? null) ? $errors[0] : [];
+        return ['ok' => false, 'code' => rateb_runware_tts_map_provider_error($err0)];
+    }
+    if ($modality === 'video' && $errors !== []) {
+        $err0 = is_array($errors[0] ?? null) ? $errors[0] : [];
+        $errCode = strtolower((string) ($err0['code'] ?? ''));
+        if (str_contains($errCode, 'conflict') && str_contains($errCode, 'uuid')) {
+            return [
+                'ok' => true,
+                'code' => '',
+                'result' => [
+                    'task_id' => $taskUuid,
+                    'task_uuid' => $taskUuid,
+                    'status' => 'processing',
+                    'duplicate_uuid' => true,
+                ],
+            ];
+        }
+        if (str_contains($errCode, 'timeout')) {
+            return ['ok' => false, 'code' => 'timeout'];
+        }
+        if (str_contains($errCode, 'expired')) {
+            return ['ok' => false, 'code' => 'expired'];
+        }
+        return ['ok' => false, 'code' => 'provider'];
+    }
+
     $row = is_array($json['data'][0] ?? null) ? $json['data'][0] : null;
     if (!is_array($row)) {
         return ['ok' => false, 'code' => 'empty_data'];
@@ -633,6 +848,43 @@ function rateb_runware_transport_parse_result(string $modality, array $json, str
         ];
     }
 
+    if ($modality === 'tts') {
+        $format = strtoupper((string) ($row['outputFormat'] ?? 'MP3'));
+        $b64 = (string) ($row['audioBase64Data'] ?? '');
+        if ($b64 === '' && is_string($row['audioDataURI'] ?? null)) {
+            $uri = (string) $row['audioDataURI'];
+            if (preg_match('/^data:audio\/[a-zA-Z0-9+.-]+;base64,(.+)$/', $uri, $m) === 1) {
+                $b64 = $m[1];
+            }
+        }
+        if ($b64 === '') {
+            return ['ok' => false, 'code' => 'empty_audio'];
+        }
+        $bytes = base64_decode($b64, true);
+        if (!is_string($bytes) || $bytes === '') {
+            return ['ok' => false, 'code' => 'invalid_audio'];
+        }
+        $valid = rateb_runware_tts_validate_audio_bytes($bytes, $format);
+        if (empty($valid['ok'])) {
+            return ['ok' => false, 'code' => 'invalid_audio'];
+        }
+        return [
+            'ok' => true,
+            'code' => '',
+            'result' => [
+                'bytes' => $bytes,
+                'mime' => (string) ($valid['mime'] ?? 'audio/mpeg'),
+                'format' => (string) ($valid['format'] ?? $format),
+                'audio_uuid' => (string) ($row['audioUUID'] ?? ''),
+                'cost_usd' => $costCheck['cost'] ?? null,
+                'task_uuid' => (string) ($row['taskUUID'] ?? $taskUuid),
+                'audio_kind' => 'tts',
+                'local_ffmpeg_bed' => false,
+                'native_video_audio' => false,
+            ],
+        ];
+    }
+
     if ($modality === 'music' || $modality === 'sfx') {
         $url = (string) ($row['audioURL'] ?? '');
         $b64 = (string) ($row['audioBase64Data'] ?? '');
@@ -660,4 +912,285 @@ function rateb_runware_transport_parse_result(string $modality, array $json, str
     }
 
     return ['ok' => false, 'code' => 'unknown_modality'];
+}
+
+/**
+ * Map a getResponse payload to the RatebVideoProvider status contract.
+ *
+ * Documented statuses: processing | success | error. Also accept pending/queued
+ * as in-flight. Completed requires an https videoURL. Failed/expired/timeout
+ * are explicit — never treated as success.
+ *
+ * @param array<string,mixed> $json
+ * @return array{status:string,url:string,error:string,cost?:float}
+ */
+function rateb_runware_transport_parse_video_poll(array $json, string $taskUuid): array
+{
+    $errors = is_array($json['errors'] ?? null) ? $json['errors'] : [];
+    foreach ($errors as $err) {
+        if (!is_array($err)) {
+            continue;
+        }
+        $errUuid = (string) ($err['taskUUID'] ?? $taskUuid);
+        if ($taskUuid !== '' && $errUuid !== '' && strcasecmp($errUuid, $taskUuid) !== 0) {
+            continue;
+        }
+        $errCode = strtolower((string) ($err['code'] ?? ''));
+        $status = strtolower((string) ($err['status'] ?? 'error'));
+        if (str_contains($errCode, 'timeout') || $status === 'timeout') {
+            return ['status' => 'failed', 'url' => '', 'error' => 'timeout'];
+        }
+        if (str_contains($errCode, 'expired') || $status === 'expired') {
+            return ['status' => 'failed', 'url' => '', 'error' => 'expired'];
+        }
+        return ['status' => 'failed', 'url' => '', 'error' => 'provider'];
+    }
+
+    $row = null;
+    foreach (is_array($json['data'] ?? null) ? $json['data'] : [] as $candidate) {
+        if (!is_array($candidate)) {
+            continue;
+        }
+        $rowUuid = (string) ($candidate['taskUUID'] ?? '');
+        if ($taskUuid === '' || $rowUuid === '' || strcasecmp($rowUuid, $taskUuid) === 0) {
+            $row = $candidate;
+            break;
+        }
+    }
+    if (!is_array($row)) {
+        return ['status' => 'processing', 'url' => '', 'error' => ''];
+    }
+
+    $status = strtolower((string) ($row['status'] ?? ''));
+    $videoUrl = (string) ($row['videoURL'] ?? $row['videoUrl'] ?? '');
+    if ($videoUrl !== '' && str_starts_with($videoUrl, 'https://')) {
+        $out = ['status' => 'completed', 'url' => $videoUrl, 'error' => ''];
+        if (isset($row['cost']) && is_numeric($row['cost'])) {
+            $out['cost'] = (float) $row['cost'];
+        }
+        return $out;
+    }
+    if (in_array($status, ['error', 'failed'], true)) {
+        return ['status' => 'failed', 'url' => '', 'error' => 'provider'];
+    }
+    if (in_array($status, ['expired'], true)) {
+        return ['status' => 'failed', 'url' => '', 'error' => 'expired'];
+    }
+    if (in_array($status, ['timeout'], true)) {
+        return ['status' => 'failed', 'url' => '', 'error' => 'timeout'];
+    }
+    // processing, pending, queued, success-without-url yet → keep polling
+    return ['status' => 'processing', 'url' => '', 'error' => ''];
+}
+
+function rateb_runware_customer_video_io_allowed(): bool
+{
+    if (isset($GLOBALS['RATEB_RUNWARE_TRANSPORT_HTTP']) && is_callable($GLOBALS['RATEB_RUNWARE_TRANSPORT_HTTP'])) {
+        return true;
+    }
+    if (isset($GLOBALS['RATEB_RUNWARE_TRANSPORT_DOWNLOAD']) && is_callable($GLOBALS['RATEB_RUNWARE_TRANSPORT_DOWNLOAD'])) {
+        return true;
+    }
+    if (!function_exists('rateb_runware_gateway_customer_live_dispatch_armed')) {
+        require_once __DIR__ . '/gateway.php';
+    }
+    return rateb_runware_gateway_customer_live_dispatch_armed()
+        && rateb_runware_transport_api_key() !== '';
+}
+
+/**
+ * Map a TTS getResponse payload.
+ * Documented xai:tts@0: sync tasks still running after 120s return processing; poll with getResponse.
+ *
+ * @param array<string,mixed> $json
+ * @return array{status:string,code:string,result?:array<string,mixed>}
+ */
+function rateb_runware_transport_parse_tts_poll(array $json, string $taskUuid, float $ceiling = 0.10): array
+{
+    $errors = is_array($json['errors'] ?? null) ? $json['errors'] : [];
+    foreach ($errors as $err) {
+        if (!is_array($err)) {
+            continue;
+        }
+        $errUuid = (string) ($err['taskUUID'] ?? $taskUuid);
+        if ($taskUuid !== '' && $errUuid !== '' && strcasecmp($errUuid, $taskUuid) !== 0) {
+            continue;
+        }
+        $mapped = rateb_runware_tts_map_provider_error($err);
+        if (in_array($mapped, ['timeout'], true)) {
+            return ['status' => 'processing', 'code' => ''];
+        }
+        return ['status' => 'failed', 'code' => $mapped !== '' ? $mapped : 'provider'];
+    }
+
+    $row = null;
+    foreach (is_array($json['data'] ?? null) ? $json['data'] : [] as $candidate) {
+        if (!is_array($candidate)) {
+            continue;
+        }
+        $rowUuid = (string) ($candidate['taskUUID'] ?? '');
+        if ($taskUuid === '' || $rowUuid === '' || strcasecmp($rowUuid, $taskUuid) === 0) {
+            $row = $candidate;
+            break;
+        }
+    }
+    if (!is_array($row)) {
+        return ['status' => 'processing', 'code' => ''];
+    }
+
+    $status = strtolower((string) ($row['status'] ?? ''));
+    if (in_array($status, ['error', 'failed'], true)) {
+        return ['status' => 'failed', 'code' => 'provider'];
+    }
+    if (in_array($status, ['expired'], true)) {
+        return ['status' => 'failed', 'code' => 'expired'];
+    }
+
+    $hasAudio = trim((string) ($row['audioBase64Data'] ?? '')) !== ''
+        || trim((string) ($row['audioDataURI'] ?? '')) !== '';
+    if ($hasAudio) {
+        $parsed = rateb_runware_transport_parse_result('tts', ['data' => [$row]], $taskUuid, $ceiling);
+        if (empty($parsed['ok'])) {
+            return ['status' => 'failed', 'code' => (string) ($parsed['code'] ?? 'invalid_audio')];
+        }
+        return ['status' => 'completed', 'code' => '', 'result' => $parsed['result']];
+    }
+    if (in_array($status, ['timeout'], true)) {
+        return ['status' => 'processing', 'code' => ''];
+    }
+    // processing, pending, queued, or success-without-audio yet → keep waiting. Never resubmit.
+    return ['status' => 'processing', 'code' => ''];
+}
+
+/**
+ * Poll an existing TTS task via documented getResponse. Never submits audioInference.
+ *
+ * @return array{status:string,code:string,result?:array<string,mixed>}
+ */
+function rateb_runware_transport_poll_tts(string $taskId, float $ceiling = 0.10): array
+{
+    $taskId = trim($taskId);
+    if (preg_match('/^[0-9a-fA-F-]{36}$/', $taskId) !== 1) {
+        return ['status' => 'failed', 'code' => 'rejected'];
+    }
+    if (!rateb_runware_customer_video_io_allowed()) {
+        return ['status' => 'failed', 'code' => 'customer_live_dispatch_disarmed'];
+    }
+    $http = rateb_runware_transport_post_tasks([
+        [
+            'taskType' => 'getResponse',
+            'taskUUID' => $taskId,
+        ],
+    ], 30);
+    if (empty($http['ok'])) {
+        $code = (string) ($http['code'] ?? 'provider');
+        if (in_array($code, ['timeout', 'connection_lost'], true)) {
+            return ['status' => 'processing', 'code' => ''];
+        }
+        return ['status' => 'failed', 'code' => $code === 'auth' ? 'auth' : 'provider'];
+    }
+    $json = is_array($http['json'] ?? null) ? $http['json'] : [];
+    return rateb_runware_transport_parse_tts_poll($json, $taskId, $ceiling);
+}
+
+/**
+ * Poll an existing video task. Never submits a new videoInference job.
+ *
+ * @return array{status:string,url:string,error:string,cost?:float}
+ */
+function rateb_runware_transport_poll_video(string $taskId): array
+{
+    $taskId = trim($taskId);
+    if (str_starts_with($taskId, 'done:')) {
+        $url = rawurldecode(substr($taskId, 5));
+        if (!str_starts_with($url, 'https://')) {
+            return ['status' => 'failed', 'url' => '', 'error' => 'rejected'];
+        }
+        return ['status' => 'completed', 'url' => $url, 'error' => ''];
+    }
+    if (preg_match('/^[0-9a-fA-F-]{36}$/', $taskId) !== 1) {
+        return ['status' => 'failed', 'url' => '', 'error' => 'rejected'];
+    }
+    if (!rateb_runware_customer_video_io_allowed()) {
+        return ['status' => 'failed', 'url' => '', 'error' => 'customer_live_dispatch_disarmed'];
+    }
+    $http = rateb_runware_transport_post_tasks([
+        [
+            'taskType' => 'getResponse',
+            'taskUUID' => $taskId,
+        ],
+    ], 30);
+    if (empty($http['ok'])) {
+        $code = (string) ($http['code'] ?? 'provider');
+        if (in_array($code, ['timeout', 'connection_lost'], true)) {
+            // Transient poll failure: keep the paid task, do not resubmit.
+            return ['status' => 'processing', 'url' => '', 'error' => ''];
+        }
+        return ['status' => 'failed', 'url' => '', 'error' => $code === 'auth' ? 'auth' : 'provider'];
+    }
+    $json = is_array($http['json'] ?? null) ? $http['json'] : [];
+    return rateb_runware_transport_parse_video_poll($json, $taskId);
+}
+
+/**
+ * Download a completed Runware video and require a genuine MP4 (ftyp).
+ */
+function rateb_runware_transport_download_video(string $url): string
+{
+    if (!rateb_runware_customer_video_io_allowed()
+        && !(isset($GLOBALS['RATEB_RUNWARE_TRANSPORT_DOWNLOAD']) && is_callable($GLOBALS['RATEB_RUNWARE_TRANSPORT_DOWNLOAD']))) {
+        throw new RuntimeException('customer_live_dispatch_disarmed');
+    }
+    if (isset($GLOBALS['RATEB_RUNWARE_TRANSPORT_DOWNLOAD']) && is_callable($GLOBALS['RATEB_RUNWARE_TRANSPORT_DOWNLOAD'])) {
+        /** @var callable $fn */
+        $fn = $GLOBALS['RATEB_RUNWARE_TRANSPORT_DOWNLOAD'];
+        $bytes = $fn($url);
+        if (!is_string($bytes)) {
+            throw new RuntimeException('provider');
+        }
+        return rateb_runware_transport_validate_mp4($bytes);
+    }
+
+    $parts = parse_url($url);
+    $host = strtolower((string) ($parts['host'] ?? ''));
+    if (($parts['scheme'] ?? '') !== 'https' || $host === '' || filter_var($host, FILTER_VALIDATE_IP)) {
+        throw new RuntimeException('rejected');
+    }
+    $okHost = $host === 'runware.ai' || str_ends_with($host, '.runware.ai');
+    if (!$okHost) {
+        throw new RuntimeException('rejected');
+    }
+    $handle = curl_init($url);
+    curl_setopt_array($handle, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_TIMEOUT => 90,
+        CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+    ]);
+    $body = curl_exec($handle);
+    $errno = curl_errno($handle);
+    $code = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
+    curl_close($handle);
+    if ($errno === 28) {
+        throw new RuntimeException('timeout');
+    }
+    if (in_array($code, [403, 404, 410], true)) {
+        throw new RuntimeException('expired');
+    }
+    if (!is_string($body) || $code < 200 || $code >= 300) {
+        throw new RuntimeException('provider');
+    }
+    return rateb_runware_transport_validate_mp4($body);
+}
+
+function rateb_runware_transport_validate_mp4(string $bytes): string
+{
+    $len = strlen($bytes);
+    if ($len < 1024 || $len > 80 * 1024 * 1024) {
+        throw new RuntimeException('invalid');
+    }
+    if (!str_contains(substr($bytes, 0, 32), 'ftyp')) {
+        throw new RuntimeException('invalid');
+    }
+    return $bytes;
 }

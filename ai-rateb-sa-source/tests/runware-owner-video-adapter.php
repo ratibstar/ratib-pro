@@ -159,7 +159,7 @@ check(($r['detail']['resolution'] ?? '') === '720p', 'resolution fixed 720p');
 check(($r['detail']['audio'] ?? true) === false, 'audio fixed false');
 
 $r = rateb_runware_owner_video_preflight($owner, ['modality' => 'tts']);
-check(($r['code'] ?? '') === 'voice_reserved', 'tts voice_reserved');
+check(($r['code'] ?? '') === 'modality_not_allowed', 'owner video adapter rejects tts');
 
 // ---------------------------------------------------------------------------
 // Dry-run / live disarmed — no permit consume, no HTTP

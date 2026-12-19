@@ -157,7 +157,7 @@ admin_operations_nav_toolbar($adminActor, admin_actor_is_owner($adminActor) ? [[
 $ready = (int) ($adminReadiness['ready_count'] ?? 0);
 $funded = (float) ($dash['funding']['funded_usd_estimate'] ?? 0);
 $need = (float) ($dash['funding']['additional_funding_required_usd'] ?? 0);
-$commercial = $ready >= 3;
+$commercial = !empty($dash['commercially_ready']);
 
 echo '<section class="stats">';
 foreach ([

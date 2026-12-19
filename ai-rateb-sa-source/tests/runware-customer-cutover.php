@@ -23,6 +23,7 @@ putenv('RATEB_RUNWARE_VIDEO_ENABLED');
 putenv('RATEB_RUNWARE_TEXT_ENABLED');
 putenv('RATEB_RUNWARE_MUSIC_ENABLED');
 putenv('RATEB_RUNWARE_SFX_ENABLED');
+putenv('RATEB_RUNWARE_TTS_ENABLED');
 putenv('RATEB_RUNWARE_CUSTOMER_PAID_APPROVED');
 putenv('RATEB_RUNWARE_CUSTOMER_LIVE_DISPATCH');
 putenv('RATEB_RUNWARE_OWNER_LIVE_DISPATCH');
@@ -161,10 +162,14 @@ assert_eq($beds['provider'] ?? '', 'local_ffmpeg', 'beds provider local_ffmpeg')
 // ---------------------------------------------------------------------------
 // 8. Voice reserved — never Runware
 // ---------------------------------------------------------------------------
-foreach (['voice', 'tts', 'speech'] as $alias) {
+foreach (['voice', 'speech'] as $alias) {
     $v = rateb_runware_customer_generate($alias, ['user_id' => $userA]);
     assert_eq($v['code'], 'voice_reserved', "voice reserved for {$alias}");
 }
+$tts = rateb_runware_customer_generate('tts', ['user_id' => $userA, 'text' => 'مرحبا']);
+assert_eq($tts['ok'], false, 'tts unavailable while flags off');
+assert_eq($tts['provider'], 'runware', 'tts provider runware');
+assert_true(in_array($tts['code'], ['gateway_disabled', 'modality_disabled', 'api_key_missing', 'customer_dispatch_disarmed'], true), 'tts fail-closed while disabled');
 $voiceSrc = (string) file_get_contents($root . '/app/ai/voice.php');
 assert_true(!str_contains($voiceSrc, 'rateb_runware_customer_generate'), 'voice.php not routed to Runware customer');
 assert_true(!str_contains($voiceSrc, 'rateb_runware_gateway_execute'), 'voice.php not routed to gateway');
