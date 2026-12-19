@@ -89,6 +89,7 @@ body.page-campaign .produce-estimate{display:grid;gap:8px;margin:0 0 14px;paddin
 body.page-campaign .sfx-cues,.campaign-modal .sfx-cues{display:grid;gap:8px;margin:12px 0;padding:12px 14px;border:1px solid var(--border);border-radius:12px}
 body.page-campaign .sfx-cues legend,.campaign-modal .sfx-cues legend{padding:0 6px;font-weight:700}
 body.page-campaign .sfx-cue-row,.campaign-modal .sfx-cue-row{display:grid;gap:4px}
+.campaign-modal .sfx-cue-row[hidden] { display: none !important; }
 body.page-campaign .sfx-cue-row input,.campaign-modal .sfx-cue-row input{width:100%}
 body.page-campaign .campaign-produce-total{margin:0;font-weight:800}
 body.page-campaign .build-stages.flow-stages{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;overflow:visible}
