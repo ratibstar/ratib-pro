@@ -36,11 +36,23 @@ $assert(HisModuleCatalog::module('pharmacy')['reuses'] === 'inventory, warehouse
 $assert(count(HisModuleCatalog::erpReuse()) >= 7, 'ERP master-data reuse map is present');
 
 $sidebar = (string) file_get_contents($root . '/views/partials/sidebar-his-nav.php');
-$assert(str_contains($sidebar, 'his_nav'), 'sidebar partial uses HIS nav label');
+$assert(str_contains($sidebar, 'his_nav_home'), 'sidebar partial uses HIS home label');
 $assert(str_contains($sidebar, 'fa-hospital'), 'sidebar partial uses HIS icon');
+$assert(str_contains($sidebar, 'his/laboratory'), 'sidebar includes laboratory');
+$assert(str_contains($sidebar, 'his/radiology'), 'sidebar includes radiology');
+$assert(!str_contains($sidebar, 'target="_blank"'), 'HIS sidebar stays in the current tab');
 
 $ops = (string) file_get_contents($root . '/views/partials/sidebar-ops-nav.php');
 $assert(str_contains($ops, 'sidebar-his-nav.php'), 'ops sidebar includes HIS nav');
+$assert(str_contains($ops, 'nav_group_operations'), 'ops sidebar uses the operations cluster');
+$assert(str_contains($ops, 'nav_group_sales'), 'ops sidebar uses the sales cluster');
+$assert(str_contains($ops, 'nav_group_finance'), 'ops sidebar uses the finance cluster');
+
+$ar = (string) file_get_contents($root . '/config/lang/ar.php');
+$en = (string) file_get_contents($root . '/config/lang/en.php');
+$assert(str_contains($ar, "'his_nav' => 'النظام الطبي'"), 'Arabic HIS nav label is Arabic only');
+$assert(str_contains($en, "'his_nav' => 'Medical system'"), 'English HIS nav label is English only');
+$assert(str_contains($ar, "'nav_group_home' => 'الرئيسية'"), 'Arabic home cluster label exists');
 
 $manifest = (string) file_get_contents($root . '/routes/manifest.php');
 $assert(str_contains($manifest, "routes/modules/his.php"), 'route manifest loads HIS module');

@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 return [
-    'guest_menu_nav' => 'المنيو الإلكتروني (QR)',
+    'guest_menu_nav' => 'المنيو الإلكتروني',
     'guest_menu_settings' => 'إعدادات المنيو للضيوف',
     'guest_menu_enable' => 'تفعيل المنيو العام',
     'guest_menu_public_slug' => 'رابط المنيو (slug)',

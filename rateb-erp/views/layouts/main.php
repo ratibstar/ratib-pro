@@ -869,6 +869,7 @@ if ($approvalsOversightJs && rateb_is_super_admin()) {
         </div>
         <nav>
             <?php require RATEB_ROOT . '/views/partials/sidebar-nav.php'; ?>
+            <?php ob_start(); ?>
             <?php if (rateb_nav_can('dashboard.view', 'dashboard')) { ?>
             <button type="button"
                 class="rateb-nav-link<?php echo $navActive('admin') && !$accountingActive ? ' active' : ''; ?>"
@@ -877,11 +878,6 @@ if ($approvalsOversightJs && rateb_is_super_admin()) {
                 data-rateb-dashboard-nav="1">
                 <i class="fas fa-chart-line"></i><span><?php echo __('dashboard'); ?></span>
             </button>
-            <?php } ?>
-            <?php if (function_exists('rateb_hr_mobile_console_accessible') && rateb_hr_mobile_console_accessible()) { ?>
-            <a href="<?php echo rateb_url('admin/hr-mobile'); ?>" data-rateb-href="<?php echo rateb_url('admin/hr-mobile'); ?>" class="rateb-nav-link<?php echo $navActive('admin/hr-mobile') ? ' active' : ''; ?>" onclick="return false;">
-                <i class="fas fa-mobile-screen-button"></i><span><?php echo __('hr_mobile_nav'); ?></span>
-            </a>
             <?php } ?>
             <?php if (rateb_is_super_admin() && rateb_is_platform_oversight_host()) { ?>
             <?php
@@ -962,6 +958,9 @@ if ($approvalsOversightJs && rateb_is_super_admin()) {
             ]), 'fa-shield-halved', (int) ($oversightCounts['total'] ?? 0), $oversightLinkBadges, 'rateb-nav-badge--pending');
             ?>
             <?php } ?>
+            <?php $navClusterHtml(__('nav_group_home'), 'fa-house', (string) ob_get_clean()); ?>
+            <?php require RATEB_ROOT . '/views/partials/sidebar-ops-nav.php'; ?>
+            <?php ob_start(); ?>
             <?php
             $showModuleAddonCatalogNav = (new \Rateb\App\Services\ModuleAddonService())->catalogUiAllowedForCurrentTenant()
                 && !(function_exists('rateb_is_platform_oversight_host') && rateb_is_platform_oversight_host());
@@ -973,7 +972,6 @@ if ($approvalsOversightJs && rateb_is_super_admin()) {
                 <i class="fas fa-store"></i><span><?php echo __('module_addon_catalog'); ?></span>
             </a>
             <?php } ?>
-            <?php require RATEB_ROOT . '/views/partials/sidebar-ops-nav.php'; ?>
             <?php
             // Agent Apps routes are platform SuperAdmin-only (rateb_admin_mw).
             // Do not show tenant links that would 403 — SuperAdmin gets the group below.
@@ -1058,6 +1056,51 @@ if ($approvalsOversightJs && rateb_is_super_admin()) {
             );
             ?>
             <?php } ?>
+            <?php
+            if (!rateb_is_super_admin()
+                && function_exists('rateb_company_access_routes_enabled')
+                && rateb_company_access_routes_enabled()
+            ) {
+                $accessNavLinks = [
+                    ['access-control', 'access_control', 'fa-shield-halved', 'access_control', 'access.manage'],
+                    ['access-control/matrix', 'permission_matrix', 'fa-table-cells', 'access_control', 'access.manage'],
+                    ['users', 'users', 'fa-users', 'access_control', 'access.manage'],
+                    ['roles', 'roles', 'fa-user-shield', 'access_control', 'access.manage'],
+                ];
+                if (!function_exists('rateb_tenant_permission_catalog_locked') || !rateb_tenant_permission_catalog_locked()) {
+                    $accessNavLinks[] = ['permissions', 'permissions', 'fa-key', 'access_control', 'access.manage'];
+                }
+                $accessNavLinks[] = ['plans', 'plans', 'fa-layer-group', 'access_control', 'access.manage'];
+                $opsSection(__('access_control'), $accessNavLinks, 'fa-key');
+
+                $settingsNavLinks = [
+                    ['audit-logs', 'audit_logs', 'fa-clipboard-list', 'access_control', 'settings.manage'],
+                    ['support-tickets', 'support_tickets', 'fa-life-ring', 'access_control', 'settings.manage'],
+                    ['email-templates', 'email_templates', 'fa-envelope', 'access_control', 'settings.manage'],
+                    ['sms-templates', 'sms_templates', 'fa-sms', 'access_control', 'settings.manage'],
+                ];
+                $opsSection(rateb_module_label('settings'), $settingsNavLinks, 'fa-gear');
+            }
+            $opsLink('notifications', 'notifications', 'fa-bell', 'notifications');
+            $opsLink('profile', 'profile', 'fa-user-gear', 'profile');
+            if (rateb_can('website.view') || rateb_can('website.manage') || rateb_is_super_admin()) {
+                $websitePortalUsersLabel = __('website_portal_users');
+                if ($websitePortalUsersLabel === 'website_portal_users') {
+                    $websitePortalUsersLabel = rateb_locale() === 'ar' ? 'مستخدمو البوابة' : 'Portal Users';
+                }
+                $opsSection(__('website'), [
+                    ['website', 'website', 'fa-globe', 'website', 'website.view'],
+                    ['website/builder', 'website_builder', 'fa-table-columns', 'website', 'website.builder.manage'],
+                    ['website/pages', 'website_pages', 'fa-file-lines', 'website', 'website.pages.manage'],
+                    ['website/theme', 'website_theme', 'fa-palette', 'website', 'website.theme.manage'],
+                    ['website/media', 'website_media', 'fa-images', 'website', 'website.media.manage'],
+                    ['website/menus', 'website_menus', 'fa-bars', 'website', 'website.builder.manage'],
+                    ['website/forms', 'website_forms', 'fa-list-check', 'website', 'website.forms.manage'],
+                    ['website/portal-users', $websitePortalUsersLabel, 'fa-user-shield', 'website', 'website.portal.view'],
+                ], 'fa-globe');
+            }
+            $navClusterHtml(__('nav_group_platform'), 'fa-sliders', (string) ob_get_clean());
+            ?>
         </nav>
     </aside>
     <div id="rateb-sidebar-backdrop" class="rateb-sidebar-backdrop" hidden></div>
