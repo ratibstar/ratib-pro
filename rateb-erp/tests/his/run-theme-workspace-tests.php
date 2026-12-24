@@ -61,9 +61,10 @@ $assert(HisAccess::clinicalOpen() === false, 'clinical chart access stays closed
 $assert(HisDatabase::databaseName() === 'admin_his', 'HIS database remains admin_his');
 $assert(HisDatabase::erpDatabaseName() !== 'admin_his', 'ERP database stays separate from HIS');
 
-$platform = FacilityWorkspaceCatalog::resolve(0, true);
+$platform = FacilityWorkspaceCatalog::resolve(0, true, '');
 $assert(($platform['type'] ?? '') === 'platform', 'super admin without a company stays in the platform workspace');
 $assert(($platform['clinical_open'] ?? true) === false, 'platform workspace does not open clinical records');
+$assert(($platform['company_id'] ?? -1) === 0, 'platform workspace does not inherit a leftover company');
 
 $hospital = FacilityWorkspaceCatalog::workspace('hospital', 12);
 $clinic = FacilityWorkspaceCatalog::workspace('clinic', 12);
@@ -76,8 +77,28 @@ $assert(($pharmacy['type'] ?? '') === 'pharmacy', 'pharmacy workspace layout is 
 $assert(FacilityWorkspaceCatalog::normalizeType('lab') === 'laboratory', 'lab alias maps to the laboratory workspace');
 $assert(count(FacilityWorkspaceCatalog::layoutIndex()) === 4, 'four facility layouts share one application');
 
+$_GET['workspace'] = 'hospital';
+$assert(FacilityWorkspaceCatalog::requestedPreviewType() === 'hospital', 'hospital layout preview is accepted');
+$previewHospital = FacilityWorkspaceCatalog::resolve(0, true, FacilityWorkspaceCatalog::requestedPreviewType());
+$assert(($previewHospital['type'] ?? '') === 'hospital', 'platform admin can preview the hospital shell');
+$assert(($previewHospital['clinical_open'] ?? true) === false, 'hospital preview keeps clinical records closed');
+$_GET['workspace'] = 'clinic';
+$assert(FacilityWorkspaceCatalog::resolve(0, true)['type'] === 'clinic', 'clinic layout preview is accepted');
+$_GET['workspace'] = 'laboratory';
+$assert(FacilityWorkspaceCatalog::resolve(0, true)['type'] === 'laboratory', 'laboratory layout preview is accepted');
+$_GET['workspace'] = 'pharmacy';
+$assert(FacilityWorkspaceCatalog::resolve(0, true)['type'] === 'pharmacy', 'pharmacy layout preview is accepted');
+$_GET['workspace'] = 'not-a-facility';
+$assert(FacilityWorkspaceCatalog::requestedPreviewType() === '', 'unknown workspace preview values are ignored');
+$assert(FacilityWorkspaceCatalog::resolve(0, true)['type'] === 'platform', 'unknown preview keeps the platform workspace');
+unset($_GET['workspace']);
+
+$catalogSrc = (string) file_get_contents($root . '/app/His/FacilityWorkspaceCatalog.php');
+$assert(str_contains($catalogSrc, 'return max(0, (int) rateb_resolve_ops_company_id());'), 'workspace company resolution keeps a platform Super Admin at company 0');
+
 $assert(str_contains($hisIndex, 'rateb-his-workspace'), 'HIS home renders the workspace shell');
 $assert(str_contains($hisIndex, 'his_workspace_closed'), 'HIS home states that clinical records stay closed');
+$assert(str_contains($hisIndex, "'workspace' => \$layoutType"), 'HIS home links to the facility layout shells');
 $assert(str_contains($ar, "'his_workspace_title' => 'مساحة العمل'"), 'Arabic workspace label is Arabic only');
 $assert(str_contains($en, "'his_workspace_title' => 'Workspace'"), 'English workspace label is English only');
 $assert(!str_contains($ar, "'his_workspace_title' => 'Workspace'"), 'Arabic file does not carry the English workspace title');

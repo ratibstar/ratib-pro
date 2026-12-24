@@ -55,9 +55,13 @@ $statusLabel = static function (string $status) use ($isAr): string {
             <p class="text-muted mt-3 mb-2"><?php echo htmlspecialchars(__('his_workspace_layouts'), ENT_QUOTES, 'UTF-8'); ?></p>
             <div class="rateb-his-layout-index">
                 <?php foreach ($workspaceLayouts as $layout) {
+                    $layoutType = (string) ($layout['type'] ?? '');
                     $layoutLabel = $isAr ? (string) ($layout['title_ar'] ?? '') : (string) ($layout['title_en'] ?? '');
+                    $layoutBase = rateb_app_url('his');
+                    $layoutHref = $layoutBase . (str_contains($layoutBase, '?') ? '&' : '?') . http_build_query(['workspace' => $layoutType]);
+                    $layoutActive = ($workspace['type'] ?? '') === $layoutType;
                     ?>
-                    <span class="rateb-his-layout-chip"><?php echo htmlspecialchars($layoutLabel, ENT_QUOTES, 'UTF-8'); ?></span>
+                    <a class="rateb-his-layout-chip<?php echo $layoutActive ? ' is-active' : ''; ?>" href="<?php echo htmlspecialchars($layoutHref, ENT_QUOTES, 'UTF-8'); ?>" data-rateb-href="<?php echo htmlspecialchars($layoutHref, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($layoutLabel, ENT_QUOTES, 'UTF-8'); ?></a>
                 <?php } ?>
             </div>
             <p class="text-muted mt-3 mb-0"><?php echo htmlspecialchars(__('his_workspace_closed'), ENT_QUOTES, 'UTF-8'); ?></p>

@@ -64,10 +64,15 @@ final class FacilityWorkspaceCatalog
      *   cards:list<array{slug:string,icon:string,title_ar:string,title_en:string,href:string}>
      * }
      */
-    public static function resolve(?int $companyId = null, ?bool $superAdmin = null): array
+    public static function resolve(?int $companyId = null, ?bool $superAdmin = null, ?string $previewType = null): array
     {
         $companyId = $companyId ?? self::currentCompanyId();
         $superAdmin = $superAdmin ?? (function_exists('rateb_is_super_admin') && rateb_is_super_admin());
+        $previewType = $previewType ?? self::requestedPreviewType();
+
+        if ($previewType !== '') {
+            return self::workspace($previewType, $companyId);
+        }
 
         if ($superAdmin && $companyId < 1) {
             return self::workspace(self::PLATFORM, 0);
@@ -129,13 +134,41 @@ final class FacilityWorkspaceCatalog
     public static function currentCompanyId(): int
     {
         if (function_exists('rateb_resolve_ops_company_id')) {
-            $ops = (int) rateb_resolve_ops_company_id();
-            if ($ops > 0) {
-                return $ops;
-            }
+            return max(0, (int) rateb_resolve_ops_company_id());
         }
 
-        return (int) ($_SESSION['rateb_company_id'] ?? 0);
+        if (function_exists('rateb_is_super_admin') && rateb_is_super_admin()) {
+            return 0;
+        }
+
+        $sessionCompany = (int) ($_SESSION['rateb_company_id'] ?? 0);
+        if ($sessionCompany > 0 && function_exists('rateb_adopt_ops_company_id')) {
+            return max(0, (int) rateb_adopt_ops_company_id($sessionCompany));
+        }
+
+        return max(0, $sessionCompany);
+    }
+
+    /**
+     * Layout preview only. Unknown values are ignored so they cannot change tenant context.
+     */
+    public static function requestedPreviewType(): string
+    {
+        $raw = strtolower(trim((string) ($_GET['workspace'] ?? '')));
+        if ($raw === '') {
+            return '';
+        }
+
+        $aliases = [
+            'hospital' => self::HOSPITAL,
+            'clinic' => self::CLINIC,
+            'laboratory' => self::LABORATORY,
+            'lab' => self::LABORATORY,
+            'pharmacy' => self::PHARMACY,
+            'organization' => self::ORGANIZATION,
+        ];
+
+        return $aliases[$raw] ?? '';
     }
 
     private static function typeFromCompanySettings(int $companyId): string

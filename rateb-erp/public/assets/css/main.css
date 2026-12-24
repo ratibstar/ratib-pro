@@ -201,6 +201,13 @@ body.has-tenant-logo .rateb-main {
     color: var(--rateb-text);
     background: var(--rateb-surface-elevated);
     font-size: 0.82rem;
+    text-decoration: none;
+}
+
+.rateb-his-layout-chip.is-active,
+.rateb-his-layout-chip:hover {
+    border-color: var(--rateb-brand-accent, var(--rateb-accent));
+    color: var(--rateb-text);
 }
 
 .rateb-nav-link.active {
