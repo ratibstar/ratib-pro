@@ -1124,7 +1124,7 @@ if ($approvalsOversightJs && rateb_is_super_admin()) {
 
   function hydrateNavLazy(group) {
     if (!group) return;
-    var body = group.querySelector('.rateb-nav-group-body, .rateb-nav-subgroup-body');
+    var body = group.querySelector(':scope > .rateb-nav-group-body, :scope > .rateb-nav-subgroup-body');
     if (!body) return;
     var kids = body.children;
     var tpl = null;

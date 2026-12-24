@@ -1057,11 +1057,18 @@
                 return;
             }
         } catch (eHydr) { /* ignore */ }
-        var body = group.querySelector('.rateb-nav-group-body, .rateb-nav-subgroup-body');
+        var body = group.querySelector(':scope > .rateb-nav-group-body, :scope > .rateb-nav-subgroup-body');
         if (!body) {
             return;
         }
-        var tpl = body.querySelector('template[data-rateb-nav-lazy]');
+        var tpl = null;
+        var kids = body.children;
+        for (var i = 0; i < kids.length; i++) {
+            if (kids[i].tagName === 'TEMPLATE' && kids[i].getAttribute('data-rateb-nav-lazy') !== null) {
+                tpl = kids[i];
+                break;
+            }
+        }
         if (!tpl) {
             return;
         }
@@ -1089,13 +1096,17 @@
         try {
             var path = new URL(href, root.location.href).pathname.replace(/\/+$/, '');
             collapseSidebarNavGroups();
-            document.querySelectorAll('a.rateb-nav-link').forEach(function (a) {
+            document.querySelectorAll('a.rateb-nav-link, button.rateb-nav-link, [data-rateb-dashboard-nav]').forEach(function (a) {
                 var ap = '';
                 try {
-                    ap = new URL(a.getAttribute('data-rateb-href') || a.href, root.location.href)
+                    ap = new URL(a.getAttribute('data-rateb-href') || a.href || '', root.location.href)
                         .pathname.replace(/\/+$/, '');
                 } catch (e) { return; }
-                var on = ap === path || (path.indexOf(ap) === 0 && ap.length > 10);
+                if (!ap) {
+                    return;
+                }
+                var isDashboard = a.getAttribute('data-rateb-dashboard-nav') === '1';
+                var on = ap === path || (!isDashboard && path.indexOf(ap) === 0 && ap.length > 10);
                 a.classList.toggle('active', on);
                 a.classList.toggle('is-nav-pending', on);
                 if (on) {
