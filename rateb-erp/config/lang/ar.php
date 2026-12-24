@@ -1604,6 +1604,7 @@ return [
     'perm_module_dashboard' => 'لوحة التحكم',
     'perm_module_accounting' => 'الحسابات',
     'perm_module_his_foundation' => 'النظام الصحي (HIS)',
+    'his_role_audit_failed' => 'لم يُحفظ تغيير أدوار النظام الصحي لتعذّر كتابة سجل التدقيق.',
     'perm_module_procurement' => 'المشتريات',
     'perm_module_inventory' => 'المخزون',
     'perm_module_suppliers' => 'الموردون',

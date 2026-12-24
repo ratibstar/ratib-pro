@@ -10,6 +10,7 @@ use Rateb\App\Core\RateLimiter;
 use Rateb\App\Core\Response;
 use Rateb\App\Core\SessionManager;
 use Rateb\App\Core\TenantContext;
+use Rateb\App\Foundation\HisAuditFailure;
 use Rateb\App\Models\User;
 use Rateb\App\Services\AuditService;
 use Rateb\App\Services\DashboardService;
@@ -1161,7 +1162,11 @@ final class CompaniesController extends \Rateb\App\Controllers\CrudController
         }
         $this->detachAndDeactivateAgencyForCompany($companyId);
         try {
-            $this->model->delete($companyId);
+            (new \Rateb\App\Services\AuthorizationService())->trackHisRoleChange(
+                ['companies' => [$companyId]],
+                'erp:companies.delete',
+                fn () => $this->model->delete($companyId)
+            );
         } catch (\Throwable $e) {
             // FK leftovers — hide company so it stays off the agency-driven list.
             $this->model->suspend($companyId);
@@ -2517,12 +2522,30 @@ final class UsersController extends \Rateb\App\Controllers\CrudController
             SessionManager::flash('error', __('bulk_none_selected'));
             $this->redirect(rateb_url($this->routePrefix));
         }
-        $deleted = $this->model->deleteMany($ids);
+        try {
+            $deleted = (new \Rateb\App\Services\AuthorizationService())->trackHisRoleChange(
+                ['users' => $ids],
+                'erp:users.bulk_delete',
+                fn () => $this->model->deleteMany($ids)
+            );
+        } catch (HisAuditFailure $e) {
+            SessionManager::flash('error', __('his_role_audit_failed'));
+            $this->redirect(rateb_url($this->routePrefix));
+        }
         foreach ($ids as $id) {
             (new AuditService())->log('bulk_delete', $this->entityName, $id);
         }
         SessionManager::flash('success', __('bulk_deleted', ['count' => $deleted]));
         $this->redirect(rateb_url($this->routePrefix));
+    }
+
+    protected function performDelete(int $id): void
+    {
+        (new \Rateb\App\Services\AuthorizationService())->trackHisRoleChange(
+            ['users' => [$id]],
+            'erp:users.delete',
+            fn () => $this->model->delete($id)
+        );
     }
 
     protected function collectData(): array
@@ -2835,7 +2858,12 @@ final class RolesController extends \Rateb\App\Controllers\CrudController
         $authz = new \Rateb\App\Services\AuthorizationService();
         $scopeCid = (int) ($existing['company_id'] ?? 0);
         $permIds = $authz->filterAssignablePermissionIds($permIds, $scopeCid);
-        $authz->syncRolePermissions($id, $permIds);
+        try {
+            $authz->syncRolePermissions($id, $permIds);
+        } catch (HisAuditFailure $e) {
+            SessionManager::flash('error', __('his_role_audit_failed'));
+            $this->redirect($this->rolesListUrl());
+        }
         (new AuditService())->log('update', 'role_permissions', $id, ['count' => count($permIds)]);
 
         $wantsJson = str_contains((string) ($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json')
@@ -2953,7 +2981,12 @@ final class RolesController extends \Rateb\App\Controllers\CrudController
             $companyId
         );
         $id = $this->model->create($data);
-        $authz->syncRolePermissions($id, $permIds);
+        try {
+            $authz->syncRolePermissions($id, $permIds);
+        } catch (HisAuditFailure $e) {
+            SessionManager::flash('error', __('his_role_audit_failed'));
+            $this->redirect($this->rolesListUrl());
+        }
         (new AuditService())->log('create', $this->entityName, $id, $data);
         SessionManager::flash('success', __('save') . ' OK');
         $this->redirect($this->rolesListUrl());
@@ -2988,8 +3021,15 @@ final class RolesController extends \Rateb\App\Controllers\CrudController
         $permIds = array_map('intval', (array) $this->input('permission_ids', []));
         $authz = new \Rateb\App\Services\AuthorizationService();
         $permIds = $authz->filterAssignablePermissionIds($permIds, (int) ($existing['company_id'] ?? 0));
-        $this->model->update($id, $data);
-        $authz->syncRolePermissions($id, $permIds);
+        try {
+            $authz->trackHisRoleChange(['roles' => [$id]], 'erp:roles.update', function () use ($authz, $id, $data, $permIds): void {
+                $this->model->update($id, $data);
+                $authz->syncRolePermissions($id, $permIds);
+            });
+        } catch (HisAuditFailure $e) {
+            SessionManager::flash('error', __('his_role_audit_failed'));
+            $this->redirect($this->rolesListUrl());
+        }
         (new AuditService())->log('update', $this->entityName, $id, $data);
         SessionManager::flash('success', __('save') . ' OK');
         // Full document load so soft-nav / sidebar cache cannot keep revoked menu links.
@@ -3040,11 +3080,15 @@ final class RolesController extends \Rateb\App\Controllers\CrudController
             SessionManager::flash('error', __('invalid_request'));
             $this->redirect(rateb_url($this->routePrefix));
         }
-        $this->purgeRoleLinks([$id]);
         try {
-            $this->model->delete($id);
+            (new \Rateb\App\Services\AuthorizationService())->trackHisRoleChange(['roles' => [$id]], 'erp:roles.delete', function () use ($id): void {
+                $this->purgeRoleLinks([$id]);
+                $this->model->delete($id);
+            });
             (new AuditService())->log('delete', $this->entityName, $id);
             SessionManager::flash('success', __('delete') . ' OK');
+        } catch (HisAuditFailure $e) {
+            SessionManager::flash('error', __('his_role_audit_failed'));
         } catch (\Throwable $e) {
             SessionManager::flash('error', \Rateb\App\Services\DatabaseErrorService::userMessage($e));
         }
@@ -3072,13 +3116,18 @@ final class RolesController extends \Rateb\App\Controllers\CrudController
             SessionManager::flash('error', __('bulk_none_selected'));
             $this->redirect(rateb_url($this->routePrefix));
         }
-        $this->purgeRoleLinks($ids);
         try {
-            $deleted = $this->model->deleteMany($ids);
+            $deleted = (new \Rateb\App\Services\AuthorizationService())->trackHisRoleChange(['roles' => $ids], 'erp:roles.bulk_delete', function () use ($ids): int {
+                $this->purgeRoleLinks($ids);
+
+                return (int) $this->model->deleteMany($ids);
+            });
             foreach ($ids as $id) {
                 (new AuditService())->log('bulk_delete', $this->entityName, $id);
             }
             SessionManager::flash('success', __('bulk_deleted', ['count' => $deleted]));
+        } catch (HisAuditFailure $e) {
+            SessionManager::flash('error', __('his_role_audit_failed'));
         } catch (\Throwable $e) {
             SessionManager::flash('error', \Rateb\App\Services\DatabaseErrorService::userMessage($e));
         }

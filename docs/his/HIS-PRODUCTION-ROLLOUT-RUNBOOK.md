@@ -4,6 +4,7 @@
 |---|---|
 | Scope | PR #22 (HIS P0 foundation) and its rollout follow-up |
 | Databases | ERP `admin_rateb-erp` (unchanged schema, data-only seed 299) · HIS `admin_his` (HIS-owned schema) |
+| Production engine | MariaDB 10.11.18. Every step below is verified on that exact version by `tests/foundation/run-his-mariadb-compat-tests.php` and the `his-mariadb-10-11-18` CI job |
 | Clinical functionality | Stays closed. Nothing in this runbook opens charts, patients, encounters or orders. |
 | Rule | Every step is run by a named person against a change ticket. No step is automated by deploy or CI. |
 
@@ -24,9 +25,15 @@ history or Git.
 
 ## 1. Pre-deployment checks (read-only)
 
-1. PR #22 CI: **HIS Foundation Tests** green. **POS V2 Tests** fails on migration 291 under MySQL 8; this
-   failure predates the PR and is described in section 10.
-2. Database engine on the production ERP server: `SELECT VERSION();`. Record MariaDB or MySQL and the version.
+1. PR #22 CI: **HIS Foundation Tests** green, both jobs (MySQL 8 and MariaDB 10.11.18). **POS V2 Tests**
+   fails on migration 291 under MySQL 8; this failure predates the PR, does not affect MariaDB and is
+   described in section 10.
+2. Database engine on the production ERP server: `SELECT VERSION();`. Expect `10.11.18-MariaDB…`. Record it.
+   - Anonymous accounts must not exist: `SELECT user, host FROM mysql.user WHERE user = '';` returns 0 rows.
+     An anonymous `''@'localhost'` account is matched before `'user'@'%'` for local logins, so the HIS
+     accounts would be refused (error 1045). Remove anonymous accounts, or create the HIS accounts for
+     the exact host the application connects from.
+   - Record `@@log_bin` and `@@log_bin_trust_function_creators` (needed in section 5).
 3. ERP migrations up to 298 are applied:
    ```sql
    SELECT filename FROM rateb_migrations WHERE filename LIKE '29%' ORDER BY filename;
@@ -96,6 +103,15 @@ Re-running 299 is harmless: it is idempotent and never grants anything.
      or any global (`*.*`) privilege.
 3. Open `rateb-erp/migrations-his/grants/his_app_append_only_grants.example.sql`, substitute the
    placeholders in a scratch copy, and run **phase 1** only (the migrator grant).
+4. **The migrator is the definer of the four append-only triggers.** MariaDB runs each trigger with its
+   definer's rights, and the triggers run on every audit append. Therefore:
+   - never `DROP USER <HIS_MIGRATOR>`: every append then fails with error 1449 (definer does not exist);
+   - never revoke its `TRIGGER` privilege: every append then fails with error 1142;
+   - after section 5, lock it instead: `ALTER USER '<HIS_MIGRATOR>'@'<HIS_APP_HOST>' ACCOUNT LOCK;`.
+     Appends keep working, and the account cannot log in. Unlock it only for a future HIS migration.
+
+   Both failure modes fail closed (the HIS audit page returns 503 and HIS role changes are refused), so
+   neither loses audit history, but both stop HIS until the account is restored.
 
 ## 5. HIS migration targeting `admin_his`
 
@@ -118,8 +134,11 @@ unset RATEB_HIS_MIGRATOR_USER RATEB_HIS_MIGRATOR_PASS RATEB_HIS_MIGRATE_ALLOW_PR
 ```
 
 - **Binary logging.** If `@@log_bin = 1` and `@@log_bin_trust_function_creators = 0`, `CREATE TRIGGER`
-  fails for a non-SUPER account. The DBA sets `SET GLOBAL log_bin_trust_function_creators = 1` for the
-  duration of this step only, then restores the previous value.
+  fails for a non-SUPER account (error 1419). The runner checks this **before any DDL** and stops with
+  `his_migration_binlog_trigger_privilege`, leaving `admin_his` untouched (not even the ledger table is
+  created). The DBA sets `SET GLOBAL log_bin_trust_function_creators = 1` for the duration of this step
+  only, then restores the previous value. Restoring it does not affect the triggers already created.
+- Then lock the migrator (section 4, step 4).
 - **Verify:**
   - `SHOW TABLES FROM admin_his;` lists exactly `his_audit_chain_heads`, `his_foundation_files`,
     `his_org_units`, `his_schema_migrations`, `his_sensitive_audit_log` and `his_user_unit_assignments`.
@@ -170,6 +189,10 @@ template to a throwaway database with throwaway accounts, then checks that:
 
 ## 7. Per-tenant role templates
 
+**Prerequisite:** section 6 is complete and `RATEB_HIS_DB_*` is set. Every change to HIS roles,
+including this one, is written to the tenant's HIS audit chain in the same operation (section 8a). If
+the HIS database is unreachable or the grants are missing, the command changes nothing and exits non-zero.
+
 Run for each **approved** HIS tenant only:
 
 ```bash
@@ -185,6 +208,8 @@ RATEB_HIS_MIGRATE_ALLOW_PRODUCTION=1 php bin/his-role-templates.php --company=<C
   ```
 - Re-running the command restores template grants. A `his.*` permission that someone added by hand to a
   template role is removed. Non-HIS permissions are kept.
+- The first run records one `his_role_permissions_changed` event per template in the tenant's audit
+  chain (10 events). A rerun that changes nothing records nothing.
 
 ## 8. Initial role assignment (first-user bootstrap)
 
@@ -233,6 +258,42 @@ After bootstrap, the tenant's ERP access administrator assigns further HIS roles
 **Users → edit → roles** and edits HIS permissions in the role matrix, where they appear under
 "Hospital Information System (HIS)". Global roles cannot receive `his.*`, and such POST fields are dropped.
 
+## 8a. Role assignment and revocation audit (automatic)
+
+Every ERP code path that can grant, change or revoke a HIS role writes to the tenant's append-only HIS
+audit chain (`admin_his.his_sensitive_audit_log`) before the ERP change commits:
+
+| Path | Source recorded |
+|---|---|
+| Users → create / edit roles | `erp:user_roles` |
+| Company admin creation / linking | `erp:assign_role` |
+| Roles → create / edit / permission matrix / delete / bulk delete | `erp:role_permissions`, `erp:roles.update`, `erp:roles.delete`, `erp:roles.bulk_delete` |
+| Access matrix (platform and tenant) | `erp:access_matrix` |
+| User delete / bulk delete (role links cascade) | `erp:users.delete`, `erp:users.bulk_delete` |
+| Company removal, dedicated-tenant reseeding | `erp:companies.delete`, `erp:dedicated_admin_*`, `erp:company_tenant_remove` |
+| Role templates, revocation and restore CLIs, production reset | `cli:his-role-templates`, `cli:his-revoke-roles …`, `cli:his-restore-roles …`, `cli:production_reset` |
+| First-user bootstrap | `his_bootstrap_role_assigned` (section 8) |
+
+Actions: `his_role_granted`, `his_role_revoked`, `his_role_permissions_changed`, `his_role_grant_denied`,
+and `his_role_change_aborted` (written only if the ERP commit fails after the audit was appended). Each
+payload records the operation, actor user ID, target user ID, company ID, role ID and slug, the HIS
+permissions affected, outcome, source, channel (web or cli) and a UTC timestamp; web requests also
+record IP and user agent.
+
+**Fail closed.** If the audit write fails, the ERP change is rolled back and the screen shows
+"The HIS role change was not saved because its audit record could not be written.". ERP-only role edits never touch the
+HIS database and keep working when it is unavailable.
+
+**Guards.** `his.*` can never be attached to a global role or to `company-full-access`; such matrix
+ticks are dropped, and a forced row makes the next change on that scope fail
+(`his_permissions_on_global_role` / `his_permissions_on_bulk_role`).
+
+Review query (HIS database, read-only):
+```sql
+SELECT seq, action, user_id AS actor, resource_id, created_at FROM his_sensitive_audit_log
+ WHERE company_id = <COMPANY_ID> AND action LIKE 'his_role_%' ORDER BY seq DESC LIMIT 50;
+```
+
 ## 9. Post-deployment verification
 
 Authorization (HTTP, per tenant):
@@ -277,7 +338,9 @@ Re-run the application account smoke test (section 6, step 4).
   on `main` since 2026-11-13, before PR #22. PR #22 does not modify 291. The HIS Foundation workflow is
   unaffected because it does not run the ERP migration chain.
 - **Production impact.**
-  - *MariaDB:* none; 291 applies normally. This is the engine of the local and dev environments.
+  - *MariaDB (production, 10.11.18):* none. The full ERP chain (001–299, including 291) was applied to
+    an empty test database on MariaDB 10.11.18 without errors; 299 seeded 14 `his.*` permissions and
+    no role received any of them.
   - *MySQL 8:* the ERP runner stops at 291, so 292–299 (including the HIS permission seed) never
     apply. Pre-check 3 detects this. Do not continue the HIS rollout until 291 is fixed in its own
     change: replace the two `DROP CONSTRAINT IF EXISTS` statements with an engine-neutral check.
@@ -297,13 +360,13 @@ Use the least invasive level that solves the problem. Do **not**:
 | Level | When | Action | Data effect |
 |---|---|---|---|
 | R1 — kill switch | HIS must disappear now | `define('RATEB_HIS_ACCESS_DISABLED', true);` in the production `config/env/*` file (or `RATEB_HIS_ACCESS_DISABLED=1` in the PHP-FPM environment). Every HIS route returns 404 and the sidebar hides; ERP is untouched | None |
-| R2 — revoke assignments | Wrong people got HIS roles | First export the links: `CREATE TABLE rateb_his_role_links_backup_<date> AS SELECT ur.* FROM rateb_user_roles ur JOIN rateb_roles r ON r.id = ur.role_id WHERE r.slug LIKE 'his-%' [AND r.company_id = <ID>];`. Then delete those same links from `rateb_user_roles` | HIS role links only; restorable from the backup table. Audit history kept |
-| R3 — cut application DB access | Suspected misuse of the HIS DB account | DBA: `REVOKE` the phase-2 grants, or lock `<HIS_APP_USER>`. HIS pages that need the HIS DB fail closed (403/404/503) | None; `admin_his` intact |
-| R4 — code rollback | Defect in the deployed code | Turn on R1 first, then redeploy the previous `main` commit. Leave 299, the templates and `admin_his` in place; the old code ignores them | None. The pre-P0 code shows the HIS navigation shell to any logged-in ERP user (no clinical data). Keep R1 in place, or roll forward instead |
+| R2 — revoke assignments | Wrong people got HIS roles | `RATEB_HIS_MIGRATE_ALLOW_PRODUCTION=1 php bin/his-revoke-roles.php --company=<ID> [--user=<USER_ID>] --operator="<name> / <ticket>" > his-links-<date>.json`. Removes only that tenant's HIS role links, writes one `his_role_revoked` audit event per link, and prints the removed links as JSON. No raw SQL | HIS role links only; restorable from the JSON file. Audit history kept |
+| R3 — cut application DB access | Suspected misuse of the HIS DB account | DBA: `REVOKE` the phase-2 grants, or lock `<HIS_APP_USER>`. HIS pages that need the HIS DB fail closed (403/404/503), and every HIS role change is refused until access is restored | None; `admin_his` intact |
+| R4 — code rollback | Defect in the deployed code | Turn on R1 first, then redeploy the previous `main` commit. Leave 299, the templates and `admin_his` in place; the old code ignores them | None. The pre-P0 code shows the HIS navigation shell to any logged-in ERP user (no clinical data), and it does not audit HIS role changes. Keep R1 in place and freeze HIS role edits, or roll forward instead |
 
-Restoring after R2:
-```sql
-INSERT IGNORE INTO rateb_user_roles SELECT * FROM rateb_his_role_links_backup_<date>;
+Restoring after R2 (audited; re-checks every link against the assignment policy):
+```bash
+RATEB_HIS_MIGRATE_ALLOW_PRODUCTION=1 php bin/his-revoke-roles.php --restore-from=his-links-<date>.json --operator="<name> / <ticket>"
 ```
 
 Restoring after R1: remove the flag.
@@ -314,8 +377,8 @@ Restoring after R1: remove the flag.
 - [ ] PR #22 merged and deploy green (section 2), before any database step
 - [ ] 299 applied and verified (section 3)
 - [ ] `admin_his` created; migrator and application accounts created interactively (section 4)
-- [ ] HIS migration applied as the migrator; tables and triggers verified (section 5)
+- [ ] HIS migration applied as the migrator; tables and triggers verified; migrator locked, not dropped (sections 4–5)
 - [ ] Phase-2 grants applied; application credentials set in the secrets file; smoke test denied UPDATE/DELETE (section 6)
 - [ ] Templates applied for each approved tenant only (section 7)
 - [ ] First HIS administrator bootstrapped per tenant; audit sequence recorded (section 8)
-- [ ] Section 9 HTTP, RBAC-integrity and audit-verify checks pass
+- [ ] Section 9 HTTP, RBAC-integrity and audit-verify checks pass; template events visible in the section 8a review query

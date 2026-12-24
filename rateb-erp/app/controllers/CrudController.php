@@ -561,13 +561,18 @@ abstract class CrudController extends Controller
         }
         try {
             $this->beforeDeleteIds([$id]);
-            $this->model->delete($id);
+            $this->performDelete($id);
             (new AuditService())->log('delete', $this->entityName, $id);
             SessionManager::flash('success', __('delete') . ' OK');
         } catch (\Throwable $e) {
             SessionManager::flash('error', \Rateb\App\Services\DatabaseErrorService::userMessage($e));
         }
         $this->redirect(rateb_url($this->routePrefix));
+    }
+
+    protected function performDelete(int $id): void
+    {
+        $this->model->delete($id);
     }
 
     public function bulkDestroy(): void

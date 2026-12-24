@@ -91,13 +91,14 @@ final class HisMigrationRunner
         $database = $this->assertTarget();
         $log = ['HIS migration target: ' . $database];
         $this->assertNoUnmanagedTables();
-        if (!$dryRun) {
-            $this->ensureLedger();
-        }
         $pending = $this->pending();
         if ($pending === []) {
             $log[] = 'Nothing to apply.';
             return $log;
+        }
+        $this->assertTriggerPrerequisites($pending);
+        if (!$dryRun) {
+            $this->ensureLedger();
         }
         foreach ($pending as $name) {
             if ($dryRun) {
@@ -135,6 +136,39 @@ final class HisMigrationRunner
         }
 
         return $out;
+    }
+
+    /**
+     * With binary logging on and log_bin_trust_function_creators=0, MariaDB/MySQL refuse
+     * CREATE TRIGGER for accounts without SUPER (error 1419). Failing after the tables were
+     * created would leave an unmanaged, half-built database, so check before any DDL runs.
+     *
+     * @param list<string> $pending
+     */
+    private function assertTriggerPrerequisites(array $pending): void
+    {
+        $needsTriggers = false;
+        foreach ($pending as $name) {
+            foreach ($this->load($name)['statements'] as $sql) {
+                if (preg_match('/^\s*CREATE\s+(DEFINER\s*=\s*\S+\s+)?TRIGGER\b/i', (string) $sql)) {
+                    $needsTriggers = true;
+                    break 2;
+                }
+            }
+        }
+        if (!$needsTriggers) {
+            return;
+        }
+        $vars = $this->pdo->query('SELECT @@GLOBAL.log_bin AS log_bin, @@GLOBAL.log_bin_trust_function_creators AS trust')->fetch(PDO::FETCH_ASSOC) ?: [];
+        if ((int) ($vars['log_bin'] ?? 0) !== 1 || (int) ($vars['trust'] ?? 0) === 1) {
+            return;
+        }
+        foreach ($this->pdo->query('SHOW GRANTS FOR CURRENT_USER()')->fetchAll(PDO::FETCH_COLUMN) ?: [] as $grant) {
+            if (preg_match('/^GRANT\s+(ALL PRIVILEGES|.*\bSUPER\b).*\sON\s+\*\.\*\s/i', (string) $grant)) {
+                return;
+            }
+        }
+        throw new RuntimeException('his_migration_binlog_trigger_privilege: set log_bin_trust_function_creators=1 for this run');
     }
 
     /**

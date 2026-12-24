@@ -4,10 +4,10 @@ declare(strict_types=1);
 namespace Rateb\App\Foundation;
 
 use PDO;
-use Throwable;
 
 /**
  * Applies the approved HIS role templates to one tenant inside the shared ERP RBAC tables.
+ * Every template creation or permission change is recorded in the tenant's HIS audit chain.
  * Roles are tenant-owned (company_id set). Only `his.*` grants on these roles are managed;
  * any other permission an admin adds to a template role is left untouched.
  */
@@ -35,23 +35,20 @@ final class HisRoleTemplateService
             throw new \RuntimeException('his_permissions_not_seeded: ' . implode(',', $missing));
         }
 
-        $result = [];
-        $this->erp->beginTransaction();
-        try {
-            foreach (HisPermissionCatalog::roleHooks() as $key => $slugs) {
-                [$roleId, $created] = $this->ensureRole($companyId, $key);
-                $this->syncHisGrants($roleId, $slugs, $permissionIds);
-                $result[$key] = ['role_id' => $roleId, 'created' => $created, 'permissions' => $slugs];
-            }
-            $this->erp->commit();
-        } catch (Throwable $e) {
-            if ($this->erp->inTransaction()) {
-                $this->erp->rollBack();
-            }
-            throw $e;
-        }
+        return (new HisRoleChangeAudit($this->erp))->track(
+            ['companies' => [$companyId]],
+            'cli:his-role-templates',
+            function () use ($companyId, $permissionIds): array {
+                $result = [];
+                foreach (HisPermissionCatalog::roleHooks() as $key => $slugs) {
+                    [$roleId, $created] = $this->ensureRole($companyId, $key);
+                    $this->syncHisGrants($roleId, $slugs, $permissionIds);
+                    $result[$key] = ['role_id' => $roleId, 'created' => $created, 'permissions' => $slugs];
+                }
 
-        return $result;
+                return $result;
+            }
+        );
     }
 
     /** @return array<string, int> */

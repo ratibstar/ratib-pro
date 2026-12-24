@@ -1606,6 +1606,7 @@ return [
     'perm_module_dashboard' => 'Dashboard',
     'perm_module_accounting' => 'Accounting',
     'perm_module_his_foundation' => 'Hospital Information System (HIS)',
+    'his_role_audit_failed' => 'The HIS role change was not saved because its audit record could not be written.',
     'perm_module_procurement' => 'Procurement',
     'perm_module_inventory' => 'Inventory',
     'perm_module_suppliers' => 'Suppliers',

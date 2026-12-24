@@ -305,8 +305,11 @@ final class ProductionResetRunner
             return;
         }
 
-        $this->db->exec('DELETE FROM rateb_user_roles WHERE user_id IN (SELECT id FROM rateb_users WHERE is_super_admin = 0 OR is_super_admin IS NULL)');
-        $this->db->exec('DELETE FROM rateb_users WHERE is_super_admin = 0 OR is_super_admin IS NULL');
+        $hisAudit = new \Rateb\App\Foundation\HisRoleChangeAudit($this->db);
+        $hisAudit->track(['companies' => $hisAudit->hisCompanyIds()], 'cli:production_reset', function (): void {
+            $this->db->exec('DELETE FROM rateb_user_roles WHERE user_id IN (SELECT id FROM rateb_users WHERE is_super_admin = 0 OR is_super_admin IS NULL)');
+            $this->db->exec('DELETE FROM rateb_users WHERE is_super_admin = 0 OR is_super_admin IS NULL');
+        });
     }
 
     private function handleFiles(bool $dryRun, bool $quiet = false): void

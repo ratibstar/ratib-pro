@@ -53,6 +53,7 @@ use Rateb\App\Foundation\ErpRbacHisPermissionSource;
 use Rateb\App\Foundation\HisAuthorizationService;
 use Rateb\App\Foundation\HisBootstrapService;
 use Rateb\App\Foundation\HisPermissionCatalog;
+use Rateb\App\Foundation\HisRoleChangeAudit;
 use Rateb\App\Foundation\HisRoleAssignmentPolicy;
 use Rateb\App\Foundation\HisRoleTemplateService;
 use Rateb\App\Foundation\SensitiveAuditService;
@@ -144,6 +145,7 @@ SQL);
 $authz = new AuthorizationService();
 $templates = new HisRoleTemplateService($erp);
 $auditHis = new SensitiveAuditService($his);
+HisRoleChangeAudit::useAuditFactory(static fn (): SensitiveAuditService => $auditHis);
 $bootstrap = new HisBootstrapService($erp, $auditHis);
 $check('bootstrap refused before permissions and templates exist',
     $throws(static fn () => $bootstrap->bootstrap(1, 1, 'a.admin@test.invalid', 'ops'), 'his_bootstrap_templates_missing'));

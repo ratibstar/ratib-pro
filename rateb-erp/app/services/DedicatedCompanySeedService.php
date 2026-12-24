@@ -82,17 +82,19 @@ final class DedicatedCompanySeedService
         $candidate = $this->findStandardAdminCandidate($userModel, $companyId);
         $keepId = (int) ($candidate['id'] ?? 0);
         if ($keepId > 0) {
-            $userModel->query(
-                'DELETE ur FROM rateb_user_roles ur
-                 INNER JOIN rateb_users u ON u.id = ur.user_id
-                 WHERE u.company_id = :cid AND COALESCE(u.is_super_admin, 0) = 0 AND u.id <> :uid',
-                ['cid' => $companyId, 'uid' => $keepId]
-            );
-            $userModel->query(
-                'DELETE FROM rateb_users
-                 WHERE company_id = :cid AND COALESCE(is_super_admin, 0) = 0 AND id <> :uid',
-                ['cid' => $companyId, 'uid' => $keepId]
-            );
+            $this->withHisRoleAudit(['companies' => [$companyId]], 'erp:dedicated_admin_reset', static function () use ($userModel, $companyId, $keepId): void {
+                $userModel->query(
+                    'DELETE ur FROM rateb_user_roles ur
+                     INNER JOIN rateb_users u ON u.id = ur.user_id
+                     WHERE u.company_id = :cid AND COALESCE(u.is_super_admin, 0) = 0 AND u.id <> :uid',
+                    ['cid' => $companyId, 'uid' => $keepId]
+                );
+                $userModel->query(
+                    'DELETE FROM rateb_users
+                     WHERE company_id = :cid AND COALESCE(is_super_admin, 0) = 0 AND id <> :uid',
+                    ['cid' => $companyId, 'uid' => $keepId]
+                );
+            });
         }
 
         return $this->restoreStandardAdminLogin($companyId);
@@ -119,12 +121,18 @@ final class DedicatedCompanySeedService
 
         if ($candidate !== null) {
             $userId = (int) ($candidate['id'] ?? 0);
-            $userModel->query(
-                'DELETE ur FROM rateb_user_roles ur
-                 INNER JOIN rateb_users u ON u.id = ur.user_id
-                 WHERE u.email = :email AND COALESCE(u.is_super_admin, 0) = 0 AND u.id <> :uid',
+            $duplicates = array_map('intval', array_column($userModel->query(
+                'SELECT id FROM rateb_users WHERE email = :email AND COALESCE(is_super_admin, 0) = 0 AND id <> :uid',
                 ['email' => self::DEFAULT_EMAIL, 'uid' => $userId]
-            );
+            ), 'id'));
+            $this->withHisRoleAudit(['users' => $duplicates], 'erp:dedicated_admin_restore', static function () use ($userModel, $userId): void {
+                $userModel->query(
+                    'DELETE ur FROM rateb_user_roles ur
+                     INNER JOIN rateb_users u ON u.id = ur.user_id
+                     WHERE u.email = :email AND COALESCE(u.is_super_admin, 0) = 0 AND u.id <> :uid',
+                    ['email' => self::DEFAULT_EMAIL, 'uid' => $userId]
+                );
+            });
             $userModel->query(
                 'DELETE FROM rateb_users
                  WHERE email = :email AND COALESCE(is_super_admin, 0) = 0 AND id <> :uid',
@@ -463,16 +471,18 @@ final class DedicatedCompanySeedService
             return (int) $existing['id'];
         }
 
-        $userModel->query(
-            'DELETE ur FROM rateb_user_roles ur
-             INNER JOIN rateb_users u ON u.id = ur.user_id
-             WHERE u.company_id = :cid AND u.is_super_admin = 0 AND u.email <> :email',
-            ['cid' => $companyId, 'email' => $email]
-        );
-        $userModel->query(
-            'DELETE FROM rateb_users WHERE company_id = :cid AND is_super_admin = 0 AND email <> :email',
-            ['cid' => $companyId, 'email' => $email]
-        );
+        $this->withHisRoleAudit(['companies' => [$companyId]], 'erp:dedicated_admin_replace', static function () use ($userModel, $companyId, $email): void {
+            $userModel->query(
+                'DELETE ur FROM rateb_user_roles ur
+                 INNER JOIN rateb_users u ON u.id = ur.user_id
+                 WHERE u.company_id = :cid AND u.is_super_admin = 0 AND u.email <> :email',
+                ['cid' => $companyId, 'email' => $email]
+            );
+            $userModel->query(
+                'DELETE FROM rateb_users WHERE company_id = :cid AND is_super_admin = 0 AND email <> :email',
+                ['cid' => $companyId, 'email' => $email]
+            );
+        });
 
         $payload = [
             'company_id' => $companyId,
@@ -495,13 +505,15 @@ final class DedicatedCompanySeedService
         }
         $db = Database::connection();
         $userModel = new User();
-        $userModel->query(
-            'DELETE ur FROM rateb_user_roles ur
-             INNER JOIN rateb_users u ON u.id = ur.user_id
-             WHERE u.company_id = :cid',
-            ['cid' => $companyId]
-        );
-        $userModel->query('DELETE FROM rateb_users WHERE company_id = :cid', ['cid' => $companyId]);
+        $this->withHisRoleAudit(['companies' => [$companyId]], 'erp:company_tenant_remove', static function () use ($userModel, $companyId): void {
+            $userModel->query(
+                'DELETE ur FROM rateb_user_roles ur
+                 INNER JOIN rateb_users u ON u.id = ur.user_id
+                 WHERE u.company_id = :cid',
+                ['cid' => $companyId]
+            );
+            $userModel->query('DELETE FROM rateb_users WHERE company_id = :cid', ['cid' => $companyId]);
+        });
         (new Subscription())->query('DELETE FROM rateb_subscriptions WHERE company_id = :cid', ['cid' => $companyId]);
         $db->exec('SET FOREIGN_KEY_CHECKS=0');
         $db->prepare('DELETE FROM rateb_branches WHERE company_id = ?')->execute([$companyId]);
@@ -719,5 +731,13 @@ final class DedicatedCompanySeedService
             $authz->assignRole($userId, $roleId);
         }
         $authz->grantDedicatedCompanyAdminSlugs($roleId);
+    }
+
+    /**
+     * @param array{users?:list<int>, roles?:list<int>, companies?:list<int>} $scope
+     */
+    private function withHisRoleAudit(array $scope, string $source, callable $mutation): void
+    {
+        (new \Rateb\App\Foundation\HisRoleChangeAudit(Database::connection()))->track($scope, $source, $mutation);
     }
 }

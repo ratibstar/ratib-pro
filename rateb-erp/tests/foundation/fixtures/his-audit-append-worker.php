@@ -4,7 +4,7 @@ declare(strict_types=1);
 /**
  * Concurrency worker for the Phase 4 foundation suite. Appends N audit entries to one
  * tenant chain in the isolated HIS test database passed on the command line.
- * Usage: php his-audit-append-worker.php <host> <user> <pass> <db> <company_id> <count> <worker_id>
+ * Usage: php his-audit-append-worker.php <host> <user> <pass> <db> <company_id> <count> <worker_id> [<port>]
  */
 
 if (PHP_SAPI !== 'cli') {
@@ -18,13 +18,13 @@ require_once $root . '/app/Foundation/SensitiveAuditService.php';
 
 use Rateb\App\Foundation\SensitiveAuditService;
 
-[, $host, $user, $pass, $db, $companyId, $count, $workerId] = $argv + array_fill(0, 8, '');
+[, $host, $user, $pass, $db, $companyId, $count, $workerId, $port] = $argv + array_fill(0, 9, '');
 if (!preg_match('/^rateb_test_[a-z0-9_]+$/', (string) $db)) {
     fwrite(STDERR, "refusing non-test database\n");
     exit(2);
 }
 
-$pdo = new PDO('mysql:host=' . $host . ';dbname=' . $db . ';charset=utf8mb4', $user, $pass, [
+$pdo = new PDO('mysql:host=' . $host . ';port=' . ((int) $port > 0 ? (int) $port : 3306) . ';dbname=' . $db . ';charset=utf8mb4', $user, $pass, [
     PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
     PDO::ATTR_EMULATE_PREPARES => false,
 ]);

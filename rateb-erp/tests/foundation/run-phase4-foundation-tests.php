@@ -23,6 +23,7 @@ use Rateb\App\Foundation\HisAuditFailure;
 use Rateb\App\Foundation\HisAuthorizationService;
 use Rateb\App\Foundation\HisPermissionCatalog;
 use Rateb\App\Foundation\HisPermissionSource;
+use Rateb\App\Foundation\HisRoleChangeAudit;
 use Rateb\App\Foundation\HisRoleTemplateService;
 use Rateb\App\Foundation\OrganizationStructureService;
 use Rateb\App\Foundation\SensitiveAuditService;
@@ -235,6 +236,14 @@ INSERT INTO rateb_permissions (name, slug, module) VALUES ('Inventory Manage','i
 SQL);
 
 // ---------------------------------------------------------------- RBAC seed + role templates (ERP DB)
+// Template changes are audited; send them to a separate throwaway HIS database so the chain
+// counts asserted below only see this suite's own entries.
+$roleAuditDb = $hisDbName . '_ra';
+$server->exec('DROP DATABASE IF EXISTS `' . $roleAuditDb . '`');
+$server->exec('CREATE DATABASE `' . $roleAuditDb . '` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+$roleAuditHis = $connect($roleAuditDb);
+(new HisMigrationRunner($roleAuditHis, $roleAuditDb, $erpDbName, HisMigrationRunner::defaultDirectory()))->run();
+HisRoleChangeAudit::useAuditFactory(static fn (): SensitiveAuditService => new SensitiveAuditService($roleAuditHis));
 $templates = new HisRoleTemplateService($erp);
 $check('role templates refuse to run before permissions are seeded', $throws(static fn () => $templates->ensureForCompany(1), 'his_permissions_not_seeded'));
 
@@ -527,7 +536,7 @@ $perWorker = 25;
 $procs = [];
 $worker = __DIR__ . '/fixtures/his-audit-append-worker.php';
 for ($w = 1; $w <= $workers; $w++) {
-    $cmd = [PHP_BINARY, $worker, $host, $user, $password, $hisDbName, '1', (string) $perWorker, (string) $w];
+    $cmd = [PHP_BINARY, $worker, $host, $user, $password, $hisDbName, '1', (string) $perWorker, (string) $w, (string) $port];
     $procs[] = proc_open($cmd, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
     $procPipes[] = $pipes;
 }
@@ -699,7 +708,8 @@ $check('deleted entry is detected as a sequence gap', $audit->verifyChain(1)['re
 if (getenv('HIS_TEST_KEEP_DB') !== '1') {
     $erp = null;
     $his = null;
-    foreach ([$erpDbName, $hisDbName] as $name) {
+    $roleAuditHis = null;
+    foreach ([$erpDbName, $hisDbName, $roleAuditDb] as $name) {
         $server->exec('DROP DATABASE IF EXISTS `' . $name . '`');
     }
 }
