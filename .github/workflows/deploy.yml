@@ -5,9 +5,13 @@ on:
     branches:
       - main
     # ai.rateb.sa ships via RATEB AI Campaign only — do not rsync public_html for these paths.
+    # docs/his/** is documentation only. GitHub skips this workflow only when every
+    # changed path matches paths-ignore. A mixed push that also changes any other
+    # path still deploys.
     paths-ignore:
       - 'ai-rateb-sa-source/**'
       - '.github/workflows/ai-rateb-sa.yml'
+      - 'docs/his/**'
   workflow_dispatch:
     inputs:
       full_sync:
