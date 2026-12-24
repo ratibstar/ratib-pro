@@ -193,7 +193,7 @@ final class BranchSeedService
         self::ensureCorePermissions($pdo, $now);
         $pdo->exec(
             'INSERT OR IGNORE INTO rateb_role_permissions (role_id, permission_id)
-             SELECT ' . (int) $roleId . ', id FROM rateb_permissions'
+             SELECT ' . (int) $roleId . ', id FROM rateb_permissions WHERE slug NOT LIKE \'his.%\''
         );
         $pdo->prepare(
             'INSERT OR IGNORE INTO rateb_user_roles (user_id, role_id) VALUES (:u, :r)'

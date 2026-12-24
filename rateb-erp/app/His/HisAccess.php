@@ -53,8 +53,25 @@ final class HisAccess
         ];
     }
 
+    /**
+     * Rollback switch: RATEB_HIS_ACCESS_DISABLED (define() in config/env/* or process env) hides
+     * HIS for everyone without touching any data. It can only deny, never grant.
+     */
+    public static function disabledByOperator(): bool
+    {
+        if (defined('RATEB_HIS_ACCESS_DISABLED')) {
+            return (bool) constant('RATEB_HIS_ACCESS_DISABLED');
+        }
+        $flag = getenv('RATEB_HIS_ACCESS_DISABLED');
+
+        return $flag !== false && in_array(strtolower(trim($flag)), ['1', 'true', 'yes', 'on'], true);
+    }
+
     public static function canOpenShell(): bool
     {
+        if (self::disabledByOperator()) {
+            return false;
+        }
         $ctx = self::context();
         if ($ctx === null) {
             return false;

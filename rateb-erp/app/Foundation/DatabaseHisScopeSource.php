@@ -30,7 +30,8 @@ final class DatabaseHisScopeSource implements HisScopeSource
              JOIN rateb_companies c ON c.id = :cid AND c.status = 'active'
              WHERE u.id = :uid
                AND u.status = 'active'
-               AND (u.company_id = :cid2 OR u.is_super_admin = 1)
+               AND u.company_id = :cid2
+               AND COALESCE(u.is_super_admin, 0) = 0
              LIMIT 1"
         );
         $stmt->execute(['cid' => $companyId, 'uid' => $userId, 'cid2' => $companyId]);

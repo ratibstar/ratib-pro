@@ -1605,6 +1605,7 @@ return [
     'access_control' => 'Access Control',
     'perm_module_dashboard' => 'Dashboard',
     'perm_module_accounting' => 'Accounting',
+    'perm_module_his_foundation' => 'Hospital Information System (HIS)',
     'perm_module_procurement' => 'Procurement',
     'perm_module_inventory' => 'Inventory',
     'perm_module_suppliers' => 'Suppliers',

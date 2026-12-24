@@ -135,6 +135,37 @@ final class HisDatabase
         return self::$pdo;
     }
 
+    /**
+     * Schema-owner connection for bin/his-migrate.php only.
+     * Uses RATEB_HIS_MIGRATOR_USER / RATEB_HIS_MIGRATOR_PASS from the operator's process
+     * environment (the dotenv bridge never loads them) so the application account can stay
+     * append-only. Falls back to the application credentials when no migrator is configured.
+     */
+    public static function migratorConnection(): PDO
+    {
+        $migratorUser = getenv('RATEB_HIS_MIGRATOR_USER');
+        if ($migratorUser === false || trim($migratorUser) === '') {
+            return self::connection();
+        }
+        $name = self::databaseName();
+        if (self::isForbiddenName($name) || strcasecmp($name, self::erpDatabaseName()) === 0) {
+            throw new PDOException('HIS database name is not allowed');
+        }
+        [$host, $port] = self::credentials();
+        $migratorPass = getenv('RATEB_HIS_MIGRATOR_PASS');
+
+        return new PDO(
+            sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', $host, $port, $name),
+            trim($migratorUser),
+            $migratorPass === false ? '' : $migratorPass,
+            [
+                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                PDO::ATTR_EMULATE_PREPARES => false,
+            ]
+        );
+    }
+
     public static function disconnect(): void
     {
         self::$pdo = null;

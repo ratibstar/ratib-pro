@@ -8,6 +8,8 @@ declare(strict_types=1);
  *   php bin/his-migrate.php --target=admin_his [--dry-run]
  *
  * --target must equal the configured HIS database name (RATEB_HIS_DB_NAME, default admin_his).
+ * Connects as RATEB_HIS_MIGRATOR_USER / RATEB_HIS_MIGRATOR_PASS from the shell environment when set
+ * (schema owner); otherwise falls back to the application HIS account.
  * ERP databases are refused. Production hosts are refused unless the operator sets
  * RATEB_HIS_MIGRATE_ALLOW_PRODUCTION=1 for that run.
  */
@@ -41,7 +43,7 @@ if ($env === 'production' && getenv('RATEB_HIS_MIGRATE_ALLOW_PRODUCTION') !== '1
 
 try {
     $runner = new HisMigrationRunner(
-        HisDatabase::connection(),
+        HisDatabase::migratorConnection(),
         $configured,
         HisDatabase::erpDatabaseName(),
         HisMigrationRunner::defaultDirectory()

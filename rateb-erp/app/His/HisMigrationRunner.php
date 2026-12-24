@@ -90,6 +90,7 @@ final class HisMigrationRunner
     {
         $database = $this->assertTarget();
         $log = ['HIS migration target: ' . $database];
+        $this->assertNoUnmanagedTables();
         if (!$dryRun) {
             $this->ensureLedger();
         }
@@ -134,6 +135,24 @@ final class HisMigrationRunner
         }
 
         return $out;
+    }
+
+    /**
+     * Migrations use CREATE TABLE IF NOT EXISTS, so tables created outside this runner would be
+     * kept with whatever shape they have. A database without a ledger must therefore be empty.
+     */
+    private function assertNoUnmanagedTables(): void
+    {
+        if ($this->appliedChecksums() !== []) {
+            return;
+        }
+        $stmt = $this->pdo->prepare(
+            'SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME <> :ledger'
+        );
+        $stmt->execute(['ledger' => self::LEDGER_TABLE]);
+        if ((int) $stmt->fetchColumn() > 0) {
+            throw new RuntimeException('his_migration_target_not_empty');
+        }
     }
 
     private function ensureLedger(): void

@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Rateb\App\Services;
 
+use Rateb\App\Foundation\HisRoleAssignmentPolicy;
 use Rateb\App\Models\Permission;
 use Rateb\App\Models\Role;
 use Rateb\App\Models\User;
@@ -215,12 +216,17 @@ final class AuthorizationService
         if ($roleId < 1) {
             return false;
         }
-        if ($this->userIsSuperAdmin($userId)) {
-            return (new Role())->find($roleId) !== null;
-        }
         $role = (new Role())->find($roleId);
         if (!$role) {
             return false;
+        }
+        if ($this->roleCarriesHisAccess($role)) {
+            $user = (new User())->find($userId);
+
+            return is_array($user) && HisRoleAssignmentPolicy::userMayHold($user, $role);
+        }
+        if ($this->userIsSuperAdmin($userId)) {
+            return true;
         }
         $slug = (string) ($role['slug'] ?? '');
         $companyId = $this->userCompanyId($userId);
@@ -239,6 +245,13 @@ final class AuthorizationService
         }
 
         return (int) ($role['company_id'] ?? 0) === $companyId;
+    }
+
+    /** @param array<string, mixed> $role */
+    private function roleCarriesHisAccess(array $role): bool
+    {
+        return HisRoleAssignmentPolicy::isHisTemplateSlug((string) ($role['slug'] ?? ''))
+            || HisRoleAssignmentPolicy::roleGrantsHis(\Rateb\App\Core\Database::connection(), (int) ($role['id'] ?? 0));
     }
 
     /** @return array<int, int> */
@@ -624,6 +637,10 @@ final class AuthorizationService
             if ($slug !== '' && in_array($slug, $hidden, true)) {
                 continue;
             }
+            // HIS grants live only on tenant roles; global roles never carry HIS access.
+            if (!$tenantScope && HisRoleAssignmentPolicy::isHisSlug($slug)) {
+                continue;
+            }
             if ($tenantScope) {
                 $allowExtra = $slug !== '' && in_array($slug, $dedicatedExtra, true);
                 if (in_array($mod, $platformMods, true) && !$allowExtra) {
@@ -925,7 +942,8 @@ final class AuthorizationService
         $ids = [];
         foreach ($rows as $row) {
             $slug = (string) ($row['slug'] ?? '');
-            if ($slug === '' || in_array($slug, $excluded, true)) {
+            // HIS access is granted only through explicit HIS role assignment, never in bulk.
+            if ($slug === '' || in_array($slug, $excluded, true) || HisRoleAssignmentPolicy::isHisSlug($slug)) {
                 continue;
             }
             $pid = (int) ($row['id'] ?? 0);

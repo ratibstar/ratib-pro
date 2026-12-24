@@ -211,6 +211,13 @@ $assert(!str_contains($html, 'href="his/foundation"'), 'sidebar hides foundation
 $assert(str_contains($html, 'data-his-nav-planned='), 'planned items stay labels');
 $assert(!preg_match('/<a [^>]*href="his\/(audit|billing|foundation|facility|integrations|pharmacy|laboratory|radiology|appointments)"/', $html), 'no denied module rendered as a link');
 
+putenv('RATEB_HIS_ACCESS_DISABLED=1');
+$assert(HisAccess::canOpenShell() === false && HisAccess::canOpenModule('patients') === false && $renderSidebar() === '',
+    'operator kill switch hides HIS from an authorized user');
+putenv('RATEB_HIS_ACCESS_DISABLED=0');
+$assert(HisAccess::canOpenShell(), 'kill switch off restores normal authorization');
+putenv('RATEB_HIS_ACCESS_DISABLED');
+
 // ------------------------------------------------------------- tenant 2 system administrator
 $as(3, 2, 3);
 $assert(HisAccess::canOpenModule('audit') && HisAccess::canOpenModule('foundation'), 'sysadmin opens audit and foundation');

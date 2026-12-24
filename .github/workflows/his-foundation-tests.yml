@@ -17,6 +17,10 @@ on:
       - 'rateb-erp/migrations/299_his_rbac_permissions.sql'
       - 'rateb-erp/tests/foundation/**'
       - 'rateb-erp/tests/his/**'
+      - 'rateb-erp/app/services/AuthorizationService.php'
+      - 'rateb-erp/app/Core/BranchSeedService.php'
+      - 'rateb-erp/config/permission-labels-*.php'
+      - 'rateb-erp/bin/his-*.php'
       - '.github/workflows/his-foundation-tests.yml'
   pull_request:
     paths:
@@ -30,6 +34,10 @@ on:
       - 'rateb-erp/migrations/299_his_rbac_permissions.sql'
       - 'rateb-erp/tests/foundation/**'
       - 'rateb-erp/tests/his/**'
+      - 'rateb-erp/app/services/AuthorizationService.php'
+      - 'rateb-erp/app/Core/BranchSeedService.php'
+      - 'rateb-erp/config/permission-labels-*.php'
+      - 'rateb-erp/bin/his-*.php'
       - '.github/workflows/his-foundation-tests.yml'
   workflow_dispatch:
 
@@ -61,6 +69,9 @@ jobs:
       HIS_TEST_DB_PASS: root
       HIS_TEST_ERP_DB: rateb_test_p0_erp
       HIS_TEST_HIS_DB: rateb_test_p0_his
+      HIS_TEST_REQUIRE_GRANTS: '1'
+      HIS_ROLLOUT_ERP_DB: rateb_test_rollout_erp
+      HIS_ROLLOUT_HIS_DB: rateb_test_rollout_his
 
     steps:
       - name: Checkout
@@ -96,3 +107,7 @@ jobs:
       - name: Phase 4 foundation (isolated test databases)
         working-directory: rateb-erp
         run: php tests/foundation/run-phase4-foundation-tests.php
+
+      - name: HIS rollout (ERP role assignment + first-user bootstrap)
+        working-directory: rateb-erp
+        run: php tests/foundation/run-his-rollout-tests.php

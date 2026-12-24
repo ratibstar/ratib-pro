@@ -189,7 +189,7 @@ foreach (HisPermissionCatalog::slugs() as $slug) {
 }
 $check('ERP migration 299 seeds each of the 14 permissions once', $seedHasAll);
 $check('old ERP-hosted HIS schema migration is gone', !is_file($erpRoot . '/migrations/299_his_shared_foundation.sql'));
-$grantsSql = (string) file_get_contents($erpRoot . '/migrations-his/grants/his_app_append_only_grants.example.sql');
+$grantsSql = (string) preg_replace('/^--.*$/m', '', (string) file_get_contents($erpRoot . '/migrations-his/grants/his_app_append_only_grants.example.sql'));
 $check('append-only grant template gives the app no UPDATE/DELETE on the audit log',
     preg_match('/GRANT[^;]*\b(UPDATE|DELETE)\b[^;]*his_sensitive_audit_log/i', $grantsSql) === 0
     && preg_match('/GRANT\s+SELECT,\s*INSERT\s+ON[^;]*his_sensitive_audit_log/i', $grantsSql) === 1);
@@ -320,6 +320,11 @@ $check('runner refuses a connection pointing at another database',
 $check('ERP database untouched by refused runs',
     (int) $erp->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME LIKE 'his\\_%'")->fetchColumn() === 0);
 
+$his->exec('CREATE TABLE his_sensitive_audit_log (id INT PRIMARY KEY)');
+$check('runner refuses a HIS database holding unmanaged tables',
+    $throws(static fn () => (new HisMigrationRunner($his, $hisDbName, $erpDbName, $hisDir))->run(true), 'his_migration_target_not_empty'));
+$his->exec('DROP TABLE his_sensitive_audit_log');
+
 $runner = new HisMigrationRunner($his, $hisDbName, $erpDbName, $hisDir);
 $dry = $runner->run(true);
 $check('dry run lists 0001 and creates nothing', in_array('Pending: 0001_his_foundation_schema.php', $dry, true)
@@ -434,7 +439,7 @@ $check('role without unit assignment has no unit access', $authz->can(8, 1, 'his
 
 $assign(4, $roleId(1, 'department_manager'));
 $authz = $newAuthz();
-$check('super admin gains HIS access only through an explicit tenant role', $authz->can(4, 1, 'his.audit.view') && $authz->hasAnyHisPermission(4, 2) === false);
+$check('super admin gets no HIS access even with a tenant HIS role row', $authz->can(4, 1, 'his.audit.view') === false && $authz->hasAnyHisPermission(4, 1) === false);
 
 $brokenHis = new HisAuthorizationService(
     new ErpRbacHisPermissionSource($erp),
@@ -560,6 +565,108 @@ foreach ($cleanup as $node) {
     $node->isDir() ? rmdir($node->getPathname()) : unlink($node->getPathname());
 }
 rmdir($storage);
+
+// ---------------------------------------------------------------- append-only accounts from the grant template
+// Uses a throwaway database and throwaway accounts with random passwords; both are dropped afterwards.
+$grantAdminUser = (string) (getenv('HIS_TEST_GRANT_ADMIN_USER') ?: $user);
+$grantAdminPass = (string) (getenv('HIS_TEST_GRANT_ADMIN_PASS') !== false ? getenv('HIS_TEST_GRANT_ADMIN_PASS') : $password);
+$requireGrants = getenv('HIS_TEST_REQUIRE_GRANTS') === '1';
+$grantDb = $hisDbName . '_grants';
+$suffix = bin2hex(random_bytes(3));
+$appUser = 'rtest_his_app_' . $suffix;
+$migUser = 'rtest_his_mig_' . $suffix;
+$appPass = bin2hex(random_bytes(12));
+$migPass = bin2hex(random_bytes(12));
+$grantor = null;
+$restoreTrust = null;
+try {
+    $grantor = new PDO('mysql:host=' . $host . ';port=' . $port . ';charset=utf8mb4', $grantAdminUser, $grantAdminPass, $pdoOptions);
+    $grantor->exec('DROP DATABASE IF EXISTS `' . $grantDb . '`');
+    $grantor->exec('CREATE DATABASE `' . $grantDb . '` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+    $grantor->exec("CREATE USER '{$appUser}'@'%' IDENTIFIED BY '{$appPass}'");
+    $grantor->exec("CREATE USER '{$migUser}'@'%' IDENTIFIED BY '{$migPass}'");
+    $grantor->exec("GRANT SELECT ON `{$grantDb}`.* TO '{$migUser}'@'%'");
+    $grantor->exec("REVOKE SELECT ON `{$grantDb}`.* FROM '{$migUser}'@'%'");
+} catch (Throwable $e) {
+    if ($grantor !== null) {
+        foreach ([$appUser, $migUser] as $account) {
+            try {
+                $grantor->exec("DROP USER IF EXISTS '{$account}'@'%'");
+            } catch (Throwable) {
+            }
+        }
+        $grantor->exec('DROP DATABASE IF EXISTS `' . $grantDb . '`');
+    }
+    $grantor = null;
+    if ($requireGrants) {
+        $check('grant template test requires an account with CREATE USER + GRANT OPTION (' . $e->getMessage() . ')', false);
+    } else {
+        echo 'SKIP: grant template test (set HIS_TEST_GRANT_ADMIN_USER/PASS to a local account with GRANT OPTION): ' . $e->getMessage() . "\n";
+    }
+}
+if ($grantor !== null) {
+    $template = (string) file_get_contents($erpRoot . '/migrations-his/grants/his_app_append_only_grants.example.sql');
+    $rendered = strtr($template, [
+        '{HIS_DB}' => $grantDb, '{HIS_APP_USER}' => $appUser, '{HIS_MIGRATOR}' => $migUser, '{HIS_APP_HOST}' => '%',
+    ]);
+    $statements = array_values(array_filter(array_map('trim', explode(';', (string) preg_replace('/^--.*$/m', '', $rendered)))));
+    $phase1 = array_values(array_filter($statements, static fn ($s) => str_contains($s, $migUser)));
+    $phase2 = array_values(array_filter($statements, static fn ($s) => str_contains($s, $appUser)));
+    $check('grant template has no credentials and no ERP or global scope',
+        preg_match('/IDENTIFIED|PASSWORD|ON\s+\*\.\*|admin_rateb|WITH\s+GRANT\s+OPTION|\bALL\b/i', implode(";\n", $statements)) === 0
+        && count($phase1) + count($phase2) === count($statements));
+
+    if ((int) $grantor->query('SELECT @@log_bin')->fetchColumn() === 1
+        && (int) $grantor->query('SELECT @@log_bin_trust_function_creators')->fetchColumn() === 0) {
+        $grantor->exec('SET GLOBAL log_bin_trust_function_creators = 1');
+        $restoreTrust = 0;
+    }
+    try {
+        foreach ($phase1 as $sql) {
+            $grantor->exec($sql);
+        }
+        $mig = new PDO('mysql:host=' . $host . ';port=' . $port . ';dbname=' . $grantDb . ';charset=utf8mb4', $migUser, $migPass, $pdoOptions);
+        $migLog = (new HisMigrationRunner($mig, $grantDb, $erpDbName, $hisDir))->run();
+        $check('migrator account applies the HIS schema', in_array('Applied: 0001_his_foundation_schema.php', $migLog, true));
+        $mig = null;
+        foreach ($phase2 as $sql) {
+            $grantor->exec($sql);
+        }
+        $app = new PDO('mysql:host=' . $host . ';port=' . $port . ';dbname=' . $grantDb . ';charset=utf8mb4', $appUser, $appPass, $pdoOptions);
+        $appAudit = new SensitiveAuditService($app);
+        $appAudit->append(1, 1, 'his_module_view', 'his_module', 'audit', 1, 'sensitive', null, '192.0.2.1', 'ua');
+        $appAudit->append(1, 1, 'his_module_view', 'his_module', 'audit', 1, 'sensitive', null, '192.0.2.1', 'ua');
+        $check('app account appends and verifies the audit chain', $appAudit->verifyChain(1) === ['ok' => true, 'entries' => 2, 'reason' => null]);
+        $denied = static function (string $sql) use ($app): bool {
+            try {
+                $app->exec($sql);
+            } catch (PDOException $e) {
+                return in_array((int) ($e->errorInfo[1] ?? 0), [1142, 1143, 1044, 1227, 1370], true);
+            }
+
+            return false;
+        };
+        $check('app account: UPDATE on audit log denied by privilege', $denied("UPDATE his_sensitive_audit_log SET action = 'x'"));
+        $check('app account: DELETE on audit log denied by privilege', $denied('DELETE FROM his_sensitive_audit_log'));
+        $check('app account: TRUNCATE on audit log denied', $denied('TRUNCATE TABLE his_sensitive_audit_log'));
+        $check('app account: DELETE on chain head denied', $denied('DELETE FROM his_audit_chain_heads'));
+        $check('app account: cannot drop the append-only triggers', $denied('DROP TRIGGER his_sensitive_audit_no_update'));
+        $check('app account: cannot alter or drop the audit table', $denied('ALTER TABLE his_sensitive_audit_log ADD COLUMN x INT') && $denied('DROP TABLE his_sensitive_audit_log'));
+        $check('app account: cannot create tables', $denied('CREATE TABLE his_x (id INT)'));
+        $check('app account: no access to the ERP database', $denied('SELECT 1 FROM `' . $erpDbName . '`.rateb_users'));
+        $check('app account: rewinding the chain head is still blocked by trigger', $dbFails(static fn () => $app->exec('UPDATE his_audit_chain_heads SET last_seq = 1 WHERE company_id = 1')));
+        $check('app account: chain intact after denied attempts', $appAudit->verifyChain(1)['ok'] === true);
+        $app = null;
+    } finally {
+        if ($restoreTrust !== null) {
+            $grantor->exec('SET GLOBAL log_bin_trust_function_creators = ' . $restoreTrust);
+        }
+        foreach ([$appUser, $migUser] as $account) {
+            $grantor->exec("DROP USER IF EXISTS '{$account}'@'%'");
+        }
+        $grantor->exec('DROP DATABASE IF EXISTS `' . $grantDb . '`');
+    }
+}
 
 // ---------------------------------------------------------------- tamper detection (drops triggers; keep last)
 foreach (['his_sensitive_audit_no_update', 'his_sensitive_audit_no_delete'] as $trigger) {

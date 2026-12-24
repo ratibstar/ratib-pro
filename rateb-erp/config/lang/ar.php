@@ -1603,6 +1603,7 @@ return [
     'access_control' => 'التحكم بالوصول',
     'perm_module_dashboard' => 'لوحة التحكم',
     'perm_module_accounting' => 'الحسابات',
+    'perm_module_his_foundation' => 'النظام الصحي (HIS)',
     'perm_module_procurement' => 'المشتريات',
     'perm_module_inventory' => 'المخزون',
     'perm_module_suppliers' => 'الموردون',
