@@ -23,6 +23,15 @@
     --rateb-table-row-h: 3rem;
     --rateb-table-head-h: 3.25rem;
     --rateb-input-bg: #0f172a;
+    --rateb-dropdown-bg: #1c2940;
+    --rateb-dropdown-text: #e2e8f0;
+    --rateb-modal-bg: #151f32;
+    --rateb-overlay: rgba(2, 6, 23, 0.62);
+    --rateb-header-bg: #151f32;
+    --rateb-on-primary: #f8fafc;
+    --rateb-focus-ring: rgba(59, 130, 246, 0.28);
+    --rateb-brand-primary: var(--rateb-primary);
+    --rateb-brand-accent: var(--rateb-accent);
 }
 
 [data-theme="light"] {
@@ -41,6 +50,15 @@
     --rateb-shadow: 0 4px 24px rgba(30, 58, 95, 0.12);
     --rateb-table-hover: rgba(37, 99, 235, 0.07);
     --rateb-input-bg: #f3f8fe;
+    --rateb-dropdown-bg: #eef5fd;
+    --rateb-dropdown-text: #1a3354;
+    --rateb-modal-bg: #e3effc;
+    --rateb-overlay: rgba(26, 51, 84, 0.38);
+    --rateb-header-bg: #e3effc;
+    --rateb-on-primary: #f8fafc;
+    --rateb-focus-ring: rgba(37, 99, 235, 0.22);
+    --rateb-brand-primary: var(--rateb-primary);
+    --rateb-brand-accent: var(--rateb-accent);
 }
 
 @media (prefers-color-scheme: light) {
@@ -60,6 +78,15 @@
         --rateb-shadow: 0 4px 24px rgba(30, 58, 95, 0.12);
         --rateb-table-hover: rgba(37, 99, 235, 0.07);
         --rateb-input-bg: #f3f8fe;
+        --rateb-dropdown-bg: #eef5fd;
+        --rateb-dropdown-text: #1a3354;
+        --rateb-modal-bg: #e3effc;
+        --rateb-overlay: rgba(26, 51, 84, 0.38);
+        --rateb-header-bg: #e3effc;
+        --rateb-on-primary: #f8fafc;
+        --rateb-focus-ring: rgba(37, 99, 235, 0.22);
+        --rateb-brand-primary: var(--rateb-primary);
+        --rateb-brand-accent: var(--rateb-accent);
     }
 }
 
@@ -77,5 +104,14 @@
         --rateb-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
         --rateb-table-hover: rgba(45, 212, 191, 0.06);
         --rateb-input-bg: #0f172a;
+        --rateb-dropdown-bg: #1c2940;
+        --rateb-dropdown-text: #e2e8f0;
+        --rateb-modal-bg: #151f32;
+        --rateb-overlay: rgba(2, 6, 23, 0.62);
+        --rateb-header-bg: #151f32;
+        --rateb-on-primary: #f8fafc;
+        --rateb-focus-ring: rgba(59, 130, 246, 0.28);
+        --rateb-brand-primary: var(--rateb-primary);
+        --rateb-brand-accent: var(--rateb-accent);
     }
 }

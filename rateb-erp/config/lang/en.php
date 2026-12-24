@@ -5418,4 +5418,8 @@ return [
     'his_module_phase' => 'Phase',
     'his_module_reuses' => 'Reuses ERP resources',
     'his_module_shell_ready' => 'Integration shell is ready. Clinical writes are not opened in this step.',
+    'his_workspace_title' => 'Workspace',
+    'his_workspace_layouts' => 'Facility layouts in the single application',
+    'his_workspace_closed' => 'These cards are layout only. No clinical records are shown and clinical writes stay closed.',
+    'his_platform_no_chart' => 'Platform administration does not open medical charts by default.',
 ];

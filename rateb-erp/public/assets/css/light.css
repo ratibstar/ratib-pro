@@ -49,6 +49,51 @@ html[data-theme="light"] .table {
     --bs-table-hover-bg: var(--rateb-table-hover);
 }
 
+html[data-theme="light"] .dropdown-menu,
+html[data-theme="light"] .modal-content,
+html[data-theme="light"] .offcanvas,
+html[data-theme="light"] .popover {
+    background-color: var(--rateb-dropdown-bg);
+    color: var(--rateb-text);
+    border-color: var(--rateb-border);
+}
+
+html[data-theme="light"] .modal-content,
+html[data-theme="light"] .offcanvas {
+    background-color: var(--rateb-modal-bg);
+}
+
+html[data-theme="light"] .dropdown-item {
+    color: var(--rateb-dropdown-text);
+}
+
+html[data-theme="light"] .rateb-help-nav-btn,
+html[data-theme="light"] .rateb-pwa-nav-btn {
+    color: #0f3d38 !important;
+    border-color: rgba(15, 118, 110, 0.45);
+    background: linear-gradient(135deg, rgba(13, 148, 136, 0.16), rgba(37, 99, 235, 0.1));
+}
+
+html[data-theme="light"] .rateb-connection-indicator.is-online {
+    color: #047857;
+    border-color: rgba(4, 120, 87, 0.35);
+    background: rgba(16, 185, 129, 0.14);
+}
+
+html[data-theme="light"] .rateb-connection-indicator.is-offline {
+    color: #b91c1c;
+}
+
+html[data-theme="light"] .rateb-topbar .btn-outline-secondary {
+    color: var(--rateb-text);
+    border-color: var(--rateb-border);
+}
+
+html[data-theme="light"] .rateb-topbar h1,
+html[data-theme="light"] .rateb-topbar-user {
+    color: var(--rateb-text);
+}
+
 @media (prefers-color-scheme: light) {
     html[data-theme="auto"] {
         --bs-body-bg: #cce0f5;
@@ -95,5 +140,50 @@ html[data-theme="light"] .table {
         --bs-table-color: var(--rateb-text);
         --bs-table-border-color: var(--rateb-border);
         --bs-table-hover-bg: var(--rateb-table-hover);
+    }
+
+    html[data-theme="auto"] .dropdown-menu,
+    html[data-theme="auto"] .modal-content,
+    html[data-theme="auto"] .offcanvas,
+    html[data-theme="auto"] .popover {
+        background-color: var(--rateb-dropdown-bg);
+        color: var(--rateb-text);
+        border-color: var(--rateb-border);
+    }
+
+    html[data-theme="auto"] .modal-content,
+    html[data-theme="auto"] .offcanvas {
+        background-color: var(--rateb-modal-bg);
+    }
+
+    html[data-theme="auto"] .dropdown-item {
+        color: var(--rateb-dropdown-text);
+    }
+
+    html[data-theme="auto"] .rateb-help-nav-btn,
+    html[data-theme="auto"] .rateb-pwa-nav-btn {
+        color: #0f3d38 !important;
+        border-color: rgba(15, 118, 110, 0.45);
+        background: linear-gradient(135deg, rgba(13, 148, 136, 0.16), rgba(37, 99, 235, 0.1));
+    }
+
+    html[data-theme="auto"] .rateb-connection-indicator.is-online {
+        color: #047857;
+        border-color: rgba(4, 120, 87, 0.35);
+        background: rgba(16, 185, 129, 0.14);
+    }
+
+    html[data-theme="auto"] .rateb-connection-indicator.is-offline {
+        color: #b91c1c;
+    }
+
+    html[data-theme="auto"] .rateb-topbar .btn-outline-secondary {
+        color: var(--rateb-text);
+        border-color: var(--rateb-border);
+    }
+
+    html[data-theme="auto"] .rateb-topbar h1,
+    html[data-theme="auto"] .rateb-topbar-user {
+        color: var(--rateb-text);
     }
 }

@@ -99,6 +99,12 @@
         try {
             window.__RATEB_ERP_THEME_BS__ = bs;
         } catch (eWin) { /* ignore */ }
+        try {
+            var themeColor = document.querySelector('meta[name="theme-color"]');
+            if (themeColor) {
+                themeColor.setAttribute('content', bs === 'light' ? '#cce0f5' : '#0b1120');
+            }
+        } catch (eMeta) { /* ignore */ }
         syncThemeButtons(chosen);
         try {
             document.dispatchEvent(new CustomEvent('rateb:themechange', {
