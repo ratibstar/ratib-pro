@@ -3,29 +3,132 @@ declare(strict_types=1);
 
 namespace Rateb\App\His;
 
+use Closure;
 use Rateb\App\Core\Auth;
+use Rateb\App\Core\BranchContext;
+use Rateb\App\Foundation\HisAuthorizationService;
+use Throwable;
 
 /**
- * HIS shell access uses existing ERP authentication.
+ * Request-level HIS access built on HisAuthorizationService.
+ * Requires an authenticated ERP user, a resolved tenant (company), and an explicit
+ * tenant-scoped `his.*` grant. The active facility (ERP branch filter) must be accessible.
  * Clinical chart access stays closed in this phase.
  */
 final class HisAccess
 {
+    private static ?HisAuthorizationService $authorizer = null;
+
+    /** @var (Closure(): ?array{user_id:int, company_id:int, branch_id:?int})|null */
+    private static ?Closure $contextResolver = null;
+
+    /**
+     * Composition seam. The authorizer still evaluates every rule; nothing here grants access.
+     *
+     * @param (Closure(): ?array{user_id:int, company_id:int, branch_id:?int})|null $contextResolver
+     */
+    public static function configure(?HisAuthorizationService $authorizer, ?Closure $contextResolver = null): void
+    {
+        self::$authorizer = $authorizer;
+        self::$contextResolver = $contextResolver;
+    }
+
+    /** @return array{user_id:int, company_id:int, branch_id:?int}|null */
+    public static function context(): ?array
+    {
+        if (self::$contextResolver !== null) {
+            $ctx = (self::$contextResolver)();
+        } else {
+            $ctx = self::requestContext();
+        }
+        if (!is_array($ctx) || (int) ($ctx['user_id'] ?? 0) < 1 || (int) ($ctx['company_id'] ?? 0) < 1) {
+            return null;
+        }
+        $branch = $ctx['branch_id'] ?? null;
+
+        return [
+            'user_id' => (int) $ctx['user_id'],
+            'company_id' => (int) $ctx['company_id'],
+            'branch_id' => $branch !== null && (int) $branch > 0 ? (int) $branch : null,
+        ];
+    }
+
+    /**
+     * Rollback switch: RATEB_HIS_ACCESS_DISABLED (define() in config/env/* or process env) hides
+     * HIS for everyone without touching any data. It can only deny, never grant.
+     */
+    public static function disabledByOperator(): bool
+    {
+        if (defined('RATEB_HIS_ACCESS_DISABLED')) {
+            return (bool) constant('RATEB_HIS_ACCESS_DISABLED');
+        }
+        $flag = getenv('RATEB_HIS_ACCESS_DISABLED');
+
+        return $flag !== false && in_array(strtolower(trim($flag)), ['1', 'true', 'yes', 'on'], true);
+    }
+
     public static function canOpenShell(): bool
     {
-        if (!Auth::check()) {
+        if (self::disabledByOperator()) {
             return false;
         }
-        if (function_exists('rateb_is_super_admin') && rateb_is_super_admin()) {
-            return true;
+        $ctx = self::context();
+        if ($ctx === null) {
+            return false;
+        }
+        $authz = self::authorizer();
+        if ($authz === null || !$authz->hasAnyHisPermission($ctx['user_id'], $ctx['company_id'])) {
+            return false;
         }
 
-        return (int) ($_SESSION['rateb_company_id'] ?? 0) > 0
-            || (int) ($_SESSION['rateb_user_id'] ?? 0) > 0;
+        return $ctx['branch_id'] === null
+            || $authz->canAccessFacility($ctx['user_id'], $ctx['company_id'], $ctx['branch_id']);
+    }
+
+    public static function canOpenModule(string $slug): bool
+    {
+        $permission = HisModuleCatalog::permissionFor($slug);
+        if ($permission === null || !self::canOpenShell()) {
+            return false;
+        }
+        $ctx = self::context();
+        $authz = self::authorizer();
+
+        return $ctx !== null && $authz !== null
+            && $authz->can($ctx['user_id'], $ctx['company_id'], $permission, $ctx['branch_id']);
     }
 
     public static function clinicalOpen(): bool
     {
         return false;
+    }
+
+    private static function authorizer(): ?HisAuthorizationService
+    {
+        if (self::$authorizer === null) {
+            try {
+                self::$authorizer = HisAuthorizationService::forRuntime();
+            } catch (Throwable) {
+                return null;
+            }
+        }
+
+        return self::$authorizer;
+    }
+
+    /** @return array{user_id:int, company_id:int, branch_id:?int}|null */
+    private static function requestContext(): ?array
+    {
+        if (!class_exists(Auth::class) || !Auth::check()) {
+            return null;
+        }
+        $user = Auth::user();
+        $userId = is_array($user) ? (int) ($user['id'] ?? 0) : 0;
+        $companyId = function_exists('rateb_resolve_ops_company_id')
+            ? (int) rateb_resolve_ops_company_id()
+            : (int) ($_SESSION['rateb_company_id'] ?? 0);
+        $branchId = class_exists(BranchContext::class) ? BranchContext::activeFilterBranchId() : null;
+
+        return ['user_id' => $userId, 'company_id' => $companyId, 'branch_id' => $branchId];
     }
 }

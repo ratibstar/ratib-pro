@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace Rateb\App\Services;
 
+use Rateb\App\Foundation\HisRoleAssignmentPolicy;
+use Rateb\App\Foundation\HisRoleChangeAudit;
 use Rateb\App\Models\Permission;
 use Rateb\App\Models\Role;
 use Rateb\App\Models\User;
@@ -164,13 +166,44 @@ final class AuthorizationService
 
     public function assignRole(int $userId, int $roleId): void
     {
-        if (!$this->roleAssignableToUser($userId, $roleId)) {
+        $this->trackHisRoleChange(['users' => [$userId]], 'erp:assign_role', function () use ($userId, $roleId): void {
+            if (!$this->roleAssignableToUser($userId, $roleId)) {
+                $this->noteHisDenial($userId, $roleId);
+
+                return;
+            }
+            (new Role())->query(
+                'INSERT IGNORE INTO rateb_user_roles (user_id, role_id) VALUES (:uid, :rid)',
+                ['uid' => $userId, 'rid' => $roleId]
+            );
+        });
+    }
+
+    /**
+     * Run an ERP RBAC mutation so that every HIS role grant, change or revocation it causes is
+     * written to the tenant's HIS audit chain before the ERP transaction commits.
+     *
+     * @template T
+     * @param array{users?:list<int>, roles?:list<int>, companies?:list<int>} $scope
+     * @param callable(): T $mutation
+     * @return T
+     */
+    public function trackHisRoleChange(array $scope, string $source, callable $mutation): mixed
+    {
+        return (new HisRoleChangeAudit(\Rateb\App\Core\Database::connection()))->track($scope, $source, $mutation);
+    }
+
+    private function noteHisDenial(int $userId, int $roleId): void
+    {
+        $role = (new Role())->find($roleId);
+        if (!$role || !$this->roleCarriesHisAccess($role)) {
             return;
         }
-        (new Role())->query(
-            'INSERT IGNORE INTO rateb_user_roles (user_id, role_id) VALUES (:uid, :rid)',
-            ['uid' => $userId, 'rid' => $roleId]
-        );
+        $user = (new User())->find($userId);
+        $reason = !is_array($user) ? 'user_not_found'
+            : (!empty($user['is_super_admin']) ? 'super_admin'
+            : ((int) ($role['company_id'] ?? 0) < 1 ? 'global_role' : 'not_tenant_member'));
+        HisRoleChangeAudit::noteDenied($userId, $roleId, $reason);
     }
 
     /** @return array<int, int> */
@@ -193,21 +226,22 @@ final class AuthorizationService
     /** @param array<int, int|string> $roleIds */
     public function syncUserRoles(int $userId, array $roleIds): void
     {
-        $db = \Rateb\App\Core\Database::connection();
-        $db->prepare('DELETE FROM rateb_user_roles WHERE user_id = :uid')->execute(['uid' => $userId]);
-        if ($roleIds === []) {
-            return;
-        }
-        $ids = array_values(array_unique(array_filter(array_map('intval', $roleIds), static fn (int $id): bool => $id > 0)));
-        if ($ids === []) {
-            return;
-        }
-        $stmt = $db->prepare('INSERT INTO rateb_user_roles (user_id, role_id) VALUES (:uid, :rid)');
-        foreach ($ids as $rid) {
-            if ($this->roleAssignableToUser($userId, $rid)) {
-                $stmt->execute(['uid' => $userId, 'rid' => $rid]);
+        $this->trackHisRoleChange(['users' => [$userId]], 'erp:user_roles', function () use ($userId, $roleIds): void {
+            $db = \Rateb\App\Core\Database::connection();
+            $db->prepare('DELETE FROM rateb_user_roles WHERE user_id = :uid')->execute(['uid' => $userId]);
+            $ids = array_values(array_unique(array_filter(array_map('intval', $roleIds), static fn (int $id): bool => $id > 0)));
+            if ($ids === []) {
+                return;
             }
-        }
+            $stmt = $db->prepare('INSERT INTO rateb_user_roles (user_id, role_id) VALUES (:uid, :rid)');
+            foreach ($ids as $rid) {
+                if ($this->roleAssignableToUser($userId, $rid)) {
+                    $stmt->execute(['uid' => $userId, 'rid' => $rid]);
+                } else {
+                    $this->noteHisDenial($userId, $rid);
+                }
+            }
+        });
     }
 
     public function roleAssignableToUser(int $userId, int $roleId): bool
@@ -215,12 +249,17 @@ final class AuthorizationService
         if ($roleId < 1) {
             return false;
         }
-        if ($this->userIsSuperAdmin($userId)) {
-            return (new Role())->find($roleId) !== null;
-        }
         $role = (new Role())->find($roleId);
         if (!$role) {
             return false;
+        }
+        if ($this->roleCarriesHisAccess($role)) {
+            $user = (new User())->find($userId);
+
+            return is_array($user) && HisRoleAssignmentPolicy::userMayHold($user, $role);
+        }
+        if ($this->userIsSuperAdmin($userId)) {
+            return true;
         }
         $slug = (string) ($role['slug'] ?? '');
         $companyId = $this->userCompanyId($userId);
@@ -241,6 +280,13 @@ final class AuthorizationService
         return (int) ($role['company_id'] ?? 0) === $companyId;
     }
 
+    /** @param array<string, mixed> $role */
+    private function roleCarriesHisAccess(array $role): bool
+    {
+        return HisRoleAssignmentPolicy::isHisTemplateSlug((string) ($role['slug'] ?? ''))
+            || HisRoleAssignmentPolicy::roleGrantsHis(\Rateb\App\Core\Database::connection(), (int) ($role['id'] ?? 0));
+    }
+
     /** @return array<int, int> */
     public function getRolePermissionIds(int $roleId): array
     {
@@ -255,14 +301,42 @@ final class AuthorizationService
     /** @param array<int, int|string> $permissionIds */
     public function syncRolePermissions(int $roleId, array $permissionIds): void
     {
-        $db = \Rateb\App\Core\Database::connection();
-        $db->prepare('DELETE FROM rateb_role_permissions WHERE role_id = :rid')->execute(['rid' => $roleId]);
-        $stmt = $db->prepare('INSERT INTO rateb_role_permissions (role_id, permission_id) VALUES (:rid, :pid)');
-        foreach (array_unique(array_map('intval', $permissionIds)) as $pid) {
-            if ($pid > 0) {
-                $stmt->execute(['rid' => $roleId, 'pid' => $pid]);
+        $this->trackHisRoleChange(['roles' => [$roleId]], 'erp:role_permissions', function () use ($roleId, $permissionIds): void {
+            $permissionIds = $this->withoutForbiddenHisPermissions($roleId, $permissionIds);
+            $db = \Rateb\App\Core\Database::connection();
+            $db->prepare('DELETE FROM rateb_role_permissions WHERE role_id = :rid')->execute(['rid' => $roleId]);
+            $stmt = $db->prepare('INSERT INTO rateb_role_permissions (role_id, permission_id) VALUES (:rid, :pid)');
+            foreach (array_unique(array_map('intval', $permissionIds)) as $pid) {
+                if ($pid > 0) {
+                    $stmt->execute(['rid' => $roleId, 'pid' => $pid]);
+                }
             }
+        });
+    }
+
+    /**
+     * Global roles and bulk-seeded roles never carry HIS permissions, whatever the caller sends.
+     *
+     * @param array<int, int|string> $permissionIds
+     * @return list<int>
+     */
+    private function withoutForbiddenHisPermissions(int $roleId, array $permissionIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $permissionIds), static fn (int $id): bool => $id > 0)));
+        $role = (new Role())->find($roleId);
+        if ($ids === [] || !$role) {
+            return $ids;
         }
+        $isGlobal = (int) ($role['company_id'] ?? 0) < 1;
+        if (!$isGlobal && !in_array((string) ($role['slug'] ?? ''), HisRoleChangeAudit::BULK_ROLE_SLUGS, true)) {
+            return $ids;
+        }
+        $his = [];
+        foreach ((new Permission())->query("SELECT id FROM rateb_permissions WHERE slug LIKE 'his.%'") as $row) {
+            $his[(int) $row['id']] = true;
+        }
+
+        return array_values(array_filter($ids, static fn (int $id): bool => !isset($his[$id])));
     }
 
     /** @return array<int, array<string, mixed>> */
@@ -462,6 +536,13 @@ final class AuthorizationService
     public function dedupeDuplicateRoles(): int
     {
         $db = \Rateb\App\Core\Database::connection();
+        $hisCompanies = (new HisRoleChangeAudit($db))->hisCompanyIds();
+
+        return $this->trackHisRoleChange(['companies' => $hisCompanies], 'erp:dedupe_roles', fn (): int => $this->dedupeDuplicateRolesUntracked($db));
+    }
+
+    private function dedupeDuplicateRolesUntracked(\PDO $db): int
+    {
 
         $db->exec(
             'INSERT IGNORE INTO rateb_role_permissions (role_id, permission_id)
@@ -562,13 +643,17 @@ final class AuthorizationService
     public function syncMatrixFromPost(array $matrix, ?int $companyId = null): void
     {
         $scopeCid = $companyId === null ? self::resolveMatrixCompanyId() : (int) $companyId;
-        foreach ($this->allRoles($scopeCid) as $role) {
-            $roleId = (int) $role['id'];
-            $roleCompanyId = (int) ($role['company_id'] ?? 0);
-            $permIds = array_map('intval', (array) ($matrix[$roleId] ?? $matrix[(string) $roleId] ?? []));
-            $permIds = $this->filterAssignablePermissionIds($permIds, $roleCompanyId);
-            $this->syncRolePermissions($roleId, $permIds);
-        }
+        $roles = $this->allRoles($scopeCid);
+        $roleIds = array_map(static fn (array $role): int => (int) $role['id'], $roles);
+        $this->trackHisRoleChange(['roles' => $roleIds], 'erp:access_matrix', function () use ($roles, $matrix): void {
+            foreach ($roles as $role) {
+                $roleId = (int) $role['id'];
+                $roleCompanyId = (int) ($role['company_id'] ?? 0);
+                $permIds = array_map('intval', (array) ($matrix[$roleId] ?? $matrix[(string) $roleId] ?? []));
+                $permIds = $this->filterAssignablePermissionIds($permIds, $roleCompanyId);
+                $this->syncRolePermissions($roleId, $permIds);
+            }
+        });
     }
 
     /**
@@ -622,6 +707,10 @@ final class AuthorizationService
             $slug = (string) ($row['slug'] ?? '');
             $mod = (string) ($row['module'] ?? 'general');
             if ($slug !== '' && in_array($slug, $hidden, true)) {
+                continue;
+            }
+            // HIS grants live only on tenant roles; global roles never carry HIS access.
+            if (!$tenantScope && HisRoleAssignmentPolicy::isHisSlug($slug)) {
                 continue;
             }
             if ($tenantScope) {
@@ -878,6 +967,9 @@ final class AuthorizationService
         }
         $db = \Rateb\App\Core\Database::connection();
         foreach ($slugs as $slug) {
+            if (HisRoleAssignmentPolicy::isHisSlug((string) $slug)) {
+                continue;
+            }
             $pid = (new Permission())->queryOne(
                 'SELECT id FROM rateb_permissions WHERE slug = :slug LIMIT 1',
                 ['slug' => $slug]
@@ -925,7 +1017,8 @@ final class AuthorizationService
         $ids = [];
         foreach ($rows as $row) {
             $slug = (string) ($row['slug'] ?? '');
-            if ($slug === '' || in_array($slug, $excluded, true)) {
+            // HIS access is granted only through explicit HIS role assignment, never in bulk.
+            if ($slug === '' || in_array($slug, $excluded, true) || HisRoleAssignmentPolicy::isHisSlug($slug)) {
                 continue;
             }
             $pid = (int) ($row['id'] ?? 0);

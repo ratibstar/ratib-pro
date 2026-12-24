@@ -4,6 +4,8 @@ declare(strict_types=1);
 namespace Rateb\App\Controllers\Company;
 
 use Rateb\App\Core\Controller;
+use Rateb\App\Foundation\HisAuditFailure;
+use Rateb\App\Foundation\SensitiveAuditService;
 use Rateb\App\His\FacilityWorkspaceCatalog;
 use Rateb\App\His\HisAccess;
 use Rateb\App\His\HisDatabase;
@@ -11,6 +13,9 @@ use Rateb\App\His\HisModuleCatalog;
 
 final class HisController extends Controller
 {
+    /** Modules whose page view is a sensitive event and must be audited before rendering. */
+    private const AUDITED_MODULES = ['audit'];
+
     public function index(): void
     {
         if (!HisAccess::canOpenShell()) {
@@ -18,29 +23,46 @@ final class HisController extends Controller
             return;
         }
 
+        $workspace = FacilityWorkspaceCatalog::resolve();
+        if (isset($workspace['cards']) && is_array($workspace['cards'])) {
+            $workspace['cards'] = array_values(array_filter(
+                $workspace['cards'],
+                static function (array $card): bool {
+                    $href = (string) ($card['href'] ?? '');
+
+                    return !str_starts_with($href, 'his/') || HisAccess::canOpenModule(substr($href, 4));
+                }
+            ));
+        }
+
         $this->view('his/index', [
             'title' => __('his_nav'),
             'probe' => HisDatabase::probe(),
             'phases' => HisModuleCatalog::phases(),
-            'modules' => HisModuleCatalog::modules(),
+            'modules' => array_values(array_filter(
+                HisModuleCatalog::modules(),
+                static fn (array $module): bool => HisAccess::canOpenModule((string) $module['slug'])
+            )),
             'reuse' => HisModuleCatalog::erpReuse(),
             'clinicalOpen' => HisAccess::clinicalOpen(),
             'canSeeTechnical' => self::canSeeTechnicalDetails(),
-            'workspace' => FacilityWorkspaceCatalog::resolve(),
+            'workspace' => $workspace,
             'workspaceLayouts' => FacilityWorkspaceCatalog::layoutIndex(),
         ], 'main');
     }
 
     public function module(string $slug): void
     {
-        if (!HisAccess::canOpenShell()) {
+        $module = HisModuleCatalog::module($slug);
+        if ($module === null || !HisAccess::canOpenModule($slug)) {
             $this->notFound();
             return;
         }
 
-        $module = HisModuleCatalog::module($slug);
-        if ($module === null) {
-            $this->notFound();
+        if (in_array($slug, self::AUDITED_MODULES, true) && !self::auditModuleView($slug)) {
+            http_response_code(503);
+            header('Content-Type: text/plain; charset=UTF-8');
+            echo __('his_audit_unavailable');
             return;
         }
 
@@ -56,6 +78,33 @@ final class HisController extends Controller
             'clinicalOpen' => HisAccess::clinicalOpen(),
             'canSeeTechnical' => self::canSeeTechnicalDetails(),
         ], 'main');
+    }
+
+    /** Fails closed: the page is not rendered unless the audit entry commits. */
+    private static function auditModuleView(string $slug): bool
+    {
+        $ctx = HisAccess::context();
+        if ($ctx === null) {
+            return false;
+        }
+        try {
+            SensitiveAuditService::forHis()->append(
+                $ctx['company_id'],
+                $ctx['user_id'],
+                'his_module_view',
+                'his_module',
+                $slug,
+                $ctx['branch_id'],
+                'sensitive',
+                null,
+                isset($_SERVER['REMOTE_ADDR']) ? (string) $_SERVER['REMOTE_ADDR'] : null,
+                isset($_SERVER['HTTP_USER_AGENT']) ? (string) $_SERVER['HTTP_USER_AGENT'] : null
+            );
+        } catch (HisAuditFailure) {
+            return false;
+        }
+
+        return true;
     }
 
     private static function canSeeTechnicalDetails(): bool

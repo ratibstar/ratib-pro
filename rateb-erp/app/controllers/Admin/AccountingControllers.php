@@ -98,7 +98,12 @@ final class AccessControlController extends Controller
         }
         $companyId = (int) $rbac['company_id'];
         $matrix = (array) $this->input('matrix', []);
-        (new \Rateb\App\Services\AuthorizationService())->syncMatrixFromPost($matrix, $companyId > 0 ? $companyId : 0);
+        try {
+            (new \Rateb\App\Services\AuthorizationService())->syncMatrixFromPost($matrix, $companyId > 0 ? $companyId : 0);
+        } catch (\Rateb\App\Foundation\HisAuditFailure $e) {
+            SessionManager::flash('error', __('his_role_audit_failed'));
+            Response::redirect($redirect);
+        }
         (new AuditService())->log('update', 'role_permissions_matrix', null, [
             'roles' => count($matrix),
             'company_id' => $companyId,

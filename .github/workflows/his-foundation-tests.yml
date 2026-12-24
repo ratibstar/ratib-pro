@@ -1,0 +1,192 @@
+name: HIS Foundation Tests
+
+# Runs only against disposable MySQL / MariaDB containers. No repository secrets are
+# used and no production host or database name is ever configured here; the suite
+# itself refuses non-local hosts and database names not prefixed with rateb_test_.
+
+on:
+  push:
+    paths:
+      - 'rateb-erp/app/Foundation/**'
+      - 'rateb-erp/app/His/**'
+      - 'rateb-erp/app/controllers/Company/HisController.php'
+      - 'rateb-erp/views/partials/sidebar-his-nav.php'
+      - 'rateb-erp/views/his/**'
+      - 'rateb-erp/routes/modules/his.php'
+      - 'rateb-erp/migrations-his/**'
+      - 'rateb-erp/migrations/299_his_rbac_permissions.sql'
+      - 'rateb-erp/tests/foundation/**'
+      - 'rateb-erp/tests/his/**'
+      - 'rateb-erp/app/services/AuthorizationService.php'
+      - 'rateb-erp/app/Core/BranchSeedService.php'
+      - 'rateb-erp/config/permission-labels-*.php'
+      - 'rateb-erp/bin/his-*.php'
+      - 'rateb-erp/bin/ProductionResetRunner.php'
+      - 'rateb-erp/app/controllers/Admin/AdminControllers.php'
+      - 'rateb-erp/app/controllers/Admin/AccountingControllers.php'
+      - 'rateb-erp/app/controllers/CrudController.php'
+      - 'rateb-erp/app/services/DedicatedCompanySeedService.php'
+      - '.github/workflows/his-foundation-tests.yml'
+  pull_request:
+    paths:
+      - 'rateb-erp/app/Foundation/**'
+      - 'rateb-erp/app/His/**'
+      - 'rateb-erp/app/controllers/Company/HisController.php'
+      - 'rateb-erp/views/partials/sidebar-his-nav.php'
+      - 'rateb-erp/views/his/**'
+      - 'rateb-erp/routes/modules/his.php'
+      - 'rateb-erp/migrations-his/**'
+      - 'rateb-erp/migrations/299_his_rbac_permissions.sql'
+      - 'rateb-erp/tests/foundation/**'
+      - 'rateb-erp/tests/his/**'
+      - 'rateb-erp/app/services/AuthorizationService.php'
+      - 'rateb-erp/app/Core/BranchSeedService.php'
+      - 'rateb-erp/config/permission-labels-*.php'
+      - 'rateb-erp/bin/his-*.php'
+      - 'rateb-erp/bin/ProductionResetRunner.php'
+      - 'rateb-erp/app/controllers/Admin/AdminControllers.php'
+      - 'rateb-erp/app/controllers/Admin/AccountingControllers.php'
+      - 'rateb-erp/app/controllers/CrudController.php'
+      - 'rateb-erp/app/services/DedicatedCompanySeedService.php'
+      - '.github/workflows/his-foundation-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  his-foundation-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      HIS_TEST_DB_HOST: 127.0.0.1
+      HIS_TEST_DB_PORT: '3306'
+      HIS_TEST_DB_USER: root
+      HIS_TEST_DB_PASS: root
+      HIS_TEST_ERP_DB: rateb_test_p0_erp
+      HIS_TEST_HIS_DB: rateb_test_p0_his
+      HIS_TEST_REQUIRE_GRANTS: '1'
+      HIS_ROLLOUT_ERP_DB: rateb_test_rollout_erp
+      HIS_ROLLOUT_HIS_DB: rateb_test_rollout_his
+      HIS_ROLEAUDIT_ERP_DB: rateb_test_roleaudit_erp
+      HIS_ROLEAUDIT_HIS_DB: rateb_test_roleaudit_his
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo_mysql, mbstring, json
+
+      - name: Wait for MySQL
+        run: |
+          for i in $(seq 1 30); do
+            if mysqladmin ping -h 127.0.0.1 -uroot -proot --silent; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "MySQL did not become ready in time"
+          exit 1
+
+      - name: HIS authorization (route + sidebar)
+        working-directory: rateb-erp
+        run: php tests/his/run-his-authorization-tests.php
+
+      - name: HIS shell and theme regression
+        working-directory: rateb-erp
+        run: |
+          php tests/his/run-his-shell-tests.php
+          php tests/his/run-theme-workspace-tests.php
+
+      - name: Phase 4 foundation (isolated test databases)
+        working-directory: rateb-erp
+        run: php tests/foundation/run-phase4-foundation-tests.php
+
+      - name: HIS rollout (ERP role assignment + first-user bootstrap)
+        working-directory: rateb-erp
+        run: php tests/foundation/run-his-rollout-tests.php
+
+      - name: HIS role assignment / revocation audit
+        working-directory: rateb-erp
+        run: php tests/foundation/run-his-role-audit-tests.php
+
+      - name: HIS rollout compatibility (MySQL 8)
+        working-directory: rateb-erp
+        run: php tests/foundation/run-his-mariadb-compat-tests.php
+
+  # Production engine. Binary logging is on, as on a typical production server, so the
+  # trigger-privilege preflight and the definer rules are exercised.
+  his-mariadb-10-11-18:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      HIS_TEST_DB_HOST: 127.0.0.1
+      HIS_TEST_DB_PORT: '3307'
+      HIS_TEST_DB_USER: root
+      HIS_TEST_DB_PASS: root
+      HIS_TEST_ERP_DB: rateb_test_p0_erp
+      HIS_TEST_HIS_DB: rateb_test_p0_his
+      HIS_TEST_REQUIRE_GRANTS: '1'
+      HIS_TEST_EXPECT_SERVER_VERSION: '10.11.18'
+      HIS_ROLLOUT_ERP_DB: rateb_test_rollout_erp
+      HIS_ROLLOUT_HIS_DB: rateb_test_rollout_his
+      HIS_ROLEAUDIT_ERP_DB: rateb_test_roleaudit_erp
+      HIS_ROLEAUDIT_HIS_DB: rateb_test_roleaudit_his
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo_mysql, mbstring, json
+
+      - name: Start MariaDB 10.11.18 (binary log on)
+        run: |
+          docker run -d --name his-mariadb -p 3307:3306 -e MARIADB_ROOT_PASSWORD=root \
+            mariadb:10.11.18 --log-bin=mysql-bin --server-id=1
+          for i in $(seq 1 45); do
+            if php -r 'try { new PDO("mysql:host=127.0.0.1;port=3307", "root", "root"); exit(0); } catch (Throwable $e) { exit(1); }'; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs his-mariadb
+          exit 1
+
+      - name: Phase 4 foundation on MariaDB 10.11.18
+        working-directory: rateb-erp
+        run: php tests/foundation/run-phase4-foundation-tests.php
+
+      - name: HIS rollout on MariaDB 10.11.18
+        working-directory: rateb-erp
+        run: php tests/foundation/run-his-rollout-tests.php
+
+      - name: HIS role audit on MariaDB 10.11.18
+        working-directory: rateb-erp
+        run: php tests/foundation/run-his-role-audit-tests.php
+
+      - name: HIS rollout compatibility on MariaDB 10.11.18
+        working-directory: rateb-erp
+        run: php tests/foundation/run-his-mariadb-compat-tests.php

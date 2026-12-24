@@ -74,6 +74,31 @@ final class HisModuleCatalog
         return null;
     }
 
+    /** HIS permission required to open each module page. Unknown modules have none and are denied. */
+    public static function permissionFor(string $slug): ?string
+    {
+        $map = [
+            'foundation' => 'his.foundation.admin',
+            'facility' => 'his.foundation.admin',
+            'integrations' => 'his.foundation.admin',
+            'inventory' => 'his.foundation.admin',
+            'workforce' => 'his.foundation.admin',
+            'audit' => 'his.audit.view',
+            'patients' => 'his.patient.read',
+            'appointments' => 'his.appointment.manage',
+            'encounters' => 'his.encounter.manage',
+            'inpatient' => 'his.encounter.manage',
+            'specialty' => 'his.encounter.manage',
+            'orders' => 'his.order.write',
+            'pharmacy' => 'his.pharmacy.dispense',
+            'laboratory' => 'his.lab.verify',
+            'radiology' => 'his.radiology.report',
+            'billing' => 'his.billing.finalize',
+        ];
+
+        return self::module($slug) !== null ? ($map[$slug] ?? null) : null;
+    }
+
     /** @return list<array{erp:string,his_use:string}> */
     public static function erpReuse(): array
     {

@@ -8,6 +8,7 @@ use PDO;
 /**
  * Private file foundation for later clinical documents.
  * Reuses ERP storage conventions: files stay outside the web root.
+ * Metadata lives in admin_his (his_foundation_files); pass the HisDatabase connection.
  * Phase 4 stores synthetic fixtures only.
  */
 final class FoundationFileService
@@ -53,7 +54,7 @@ final class FoundationFileService
 
         $sha = hash('sha256', $contents);
         $stmt = $this->pdo->prepare(
-            'INSERT INTO rateb_foundation_files
+            'INSERT INTO his_foundation_files
              (company_id, branch_id, owner_user_id, original_name, stored_name, mime_type, byte_size, sha256, classification)
              VALUES (:cid, :bid, :uid, :orig, :stored, :mime, :size, :sha, :cls)'
         );
