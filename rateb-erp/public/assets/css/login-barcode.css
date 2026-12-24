@@ -412,6 +412,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-wrap: wrap;
     gap: 0.75rem;
     margin-bottom: 0.85rem;
 }
@@ -443,9 +444,9 @@
 
 /* Reference text kept out of the way until asked for. */
 .login-hints {
-    border: 1px solid rgba(148, 163, 184, 0.25);
+    border: 1px solid var(--rateb-border);
     border-radius: 10px;
-    background: rgba(15, 23, 42, 0.45);
+    background: var(--rateb-surface-elevated);
     padding: 0.45rem 0.7rem;
     font-size: 0.8rem;
     color: var(--rateb-text-muted, #93a4bf);

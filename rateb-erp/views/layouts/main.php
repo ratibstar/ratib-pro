@@ -599,7 +599,13 @@ if ($approvalsOversightJs && rateb_is_super_admin()) {
     <title><?php echo Rateb\App\Core\View::escape($title ?? RATEB_APP_NAME); ?> | <?php echo Rateb\App\Core\View::escape(function_exists('rateb_erp_brand_display_name') ? rateb_erp_brand_display_name() : __('rateb_erp')); ?></title>
     <link rel="icon" href="<?php echo Rateb\App\Core\View::escape(function_exists('rateb_erp_brand_favicon_url') ? rateb_erp_brand_favicon_url() : rateb_public_url('favicon.ico')); ?>" type="<?php echo function_exists('rateb_erp_brand_logo_url') && rateb_erp_brand_logo_url() !== '' ? 'image/png' : 'image/svg+xml'; ?>">
     <link rel="manifest" href="<?php echo rateb_public_url('manifest.webmanifest'); ?>">
-    <meta name="theme-color" content="#0f1117">
+    <meta name="theme-color" content="#0b1120">
+    <?php
+    $ratebBrandCss = function_exists('rateb_erp_brand_css') ? rateb_erp_brand_css() : '';
+    if ($ratebBrandCss !== '') {
+        echo '<style id="rateb-brand-tokens">' . $ratebBrandCss . '</style>';
+    }
+    ?>
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
