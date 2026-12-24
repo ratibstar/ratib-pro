@@ -47,8 +47,12 @@ $assert(str_contains($sidebar, 'HisLucideIcons'), 'sidebar partial uses Lucide i
 $assert(str_contains($sidebar, 'data-nav-group-toggle'), 'HIS groups stay collapsible');
 $assert(str_contains($sidebar, 'data-rateb-nav-lazy'), 'collapsed HIS groups keep the lazy sidebar pattern');
 $assert(str_contains($sidebar, 'rateb-nav-link--planned'), 'planned HIS modules are marked in the sidebar');
+$assert(str_contains($sidebar, 'data-his-nav-planned'), 'planned HIS modules render as non-clickable items');
+$assert(str_contains($sidebar, 'rateb_entity_perms'), 'HIS ERP links reuse existing entity permission checks');
+$assert(str_contains($sidebar, 'facilityTypeForNav'), 'HIS navigation uses the tenant facility type');
 $assert(!str_contains($sidebar, 'target="_blank"'), 'HIS sidebar stays in the current tab');
 $assert(!str_contains($sidebar, 'his/blood-bank'), 'planned blood bank has no fabricated route');
+$assert(HisNavigationCatalog::hrefFor(['status' => HisNavigationCatalog::PLANNED, 'href' => 'his/blood-bank'], true) === null, 'planned blood bank never resolves to a route');
 
 $navCounts = HisNavigationCatalog::counts();
 $assert($navCounts['groups'] === 21, 'HIS navigation has 21 groups');
@@ -80,6 +84,51 @@ foreach (HisNavigationCatalog::groups() as $group) {
 }
 $assert(!$plannedHaveRoutes, 'planned modules have no routes');
 $assert($partialUseShells, 'partial modules reuse existing HIS shell routes');
+
+$routeBlob = '';
+$routeFiles = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root . '/routes'));
+foreach ($routeFiles as $routeFile) {
+    if ($routeFile->isFile() && str_ends_with($routeFile->getFilename(), '.php')) {
+        $routeBlob .= (string) file_get_contents($routeFile->getPathname());
+    }
+}
+$missingRoutes = [];
+foreach (HisNavigationCatalog::linkedHrefs(true) as $href) {
+    if ($href === 'his') {
+        if (!str_contains($routeBlob, "his')") && !str_contains($routeBlob, "'his'")) {
+            $missingRoutes[] = $href;
+        }
+        continue;
+    }
+    if (str_starts_with($href, 'his/')) {
+        $slug = substr($href, 4);
+        if (HisModuleCatalog::module($slug) === null || !str_contains($routeBlob, 'his/{slug}')) {
+            $missingRoutes[] = $href;
+        }
+        continue;
+    }
+    $needle = $href;
+    if (!str_contains($routeBlob, $needle) && !str_contains($routeBlob, "'" . $needle . "'") && !str_contains($routeBlob, '/' . $needle)) {
+        $missingRoutes[] = $href;
+    }
+}
+$assert($missingRoutes === [], 'every existing HIS navigation link maps to a registered route');
+$bloodBank = null;
+foreach (HisNavigationCatalog::groups() as $group) {
+    foreach ($group['items'] as $item) {
+        if (($item['id'] ?? '') === 'blood-bank') {
+            $bloodBank = $item;
+        }
+    }
+}
+$assert(is_array($bloodBank) && ($bloodBank['status'] ?? '') === HisNavigationCatalog::PLANNED && empty($bloodBank['href']), 'blood bank stays a planned item with no route');
+$clinicLab = [];
+foreach (HisNavigationCatalog::visibleGroups('clinic') as $group) {
+    foreach ($group['items'] as $item) {
+        $clinicLab[] = (string) ($item['id'] ?? '');
+    }
+}
+$assert(!in_array('blood-bank', $clinicLab, true), 'clinic facility type does not expose blood bank');
 
 $hospitalGroups = HisNavigationCatalog::visibleGroups('hospital');
 $clinicGroups = HisNavigationCatalog::visibleGroups('clinic');

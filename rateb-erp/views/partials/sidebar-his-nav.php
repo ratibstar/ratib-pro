@@ -14,8 +14,7 @@ require_once RATEB_ROOT . '/app/His/HisNavigationCatalog.php';
 require_once RATEB_ROOT . '/app/His/HisLucideIcons.php';
 require_once RATEB_ROOT . '/app/His/FacilityWorkspaceCatalog.php';
 
-$hisWorkspace = \Rateb\App\His\FacilityWorkspaceCatalog::resolve();
-$hisFacilityType = (string) ($hisWorkspace['type'] ?? 'organization');
+$hisFacilityType = \Rateb\App\His\HisNavigationCatalog::facilityTypeForNav();
 $hisGroups = \Rateb\App\His\HisNavigationCatalog::visibleGroups($hisFacilityType);
 $hisSuperAdmin = function_exists('rateb_is_super_admin') && rateb_is_super_admin();
 $hisCompanyAccess = $hisSuperAdmin
@@ -27,13 +26,23 @@ $hisItemVisible = static function (array $item) use ($hisSuperAdmin, $hisCompany
         return false;
     }
     if (!empty($item['erp'])) {
+        $href = \Rateb\App\His\HisNavigationCatalog::hrefFor($item, $hisSuperAdmin) ?? (string) ($item['href'] ?? '');
+        $entity = function_exists('rateb_entity_perms')
+            ? rateb_entity_perms($href)
+            : ['module' => '', 'view' => ''];
         $module = (string) ($item['module'] ?? '');
         $perm = (string) ($item['perm'] ?? '');
+        if ($module === '') {
+            $module = (string) ($entity['module'] ?? '');
+        }
+        if ($perm === '') {
+            $perm = (string) ($entity['view'] ?? '');
+        }
         if (in_array($module, ['access_control', 'access'], true) && !$hisCompanyAccess) {
             return false;
         }
         if ($perm === '' && $module === '') {
-            return true;
+            return $hisSuperAdmin;
         }
         if (function_exists('rateb_nav_can') && !rateb_nav_can($perm, $module)) {
             return false;
@@ -62,7 +71,8 @@ $hisRenderItem = static function (array $item) use ($hisEsc, $hisSuperAdmin, $hi
     $href = \Rateb\App\His\HisNavigationCatalog::hrefFor($item, $hisSuperAdmin);
 
     if ($status === \Rateb\App\His\HisNavigationCatalog::PLANNED || $href === null) {
-        echo '<span class="rateb-nav-link rateb-nav-link--planned" aria-disabled="true" title="' . $hisEsc(__('his_nav_planned_hint')) . '">';
+        $plannedId = $hisEsc((string) ($item['id'] ?? 'planned'));
+        echo '<span class="rateb-nav-link rateb-nav-link--planned" role="text" tabindex="-1" aria-disabled="true" data-his-nav-planned="' . $plannedId . '" title="' . $hisEsc(__('his_nav_planned_hint')) . '">';
         echo $icon;
         echo '<span>' . $hisEsc($label) . '</span>';
         echo '<span class="rateb-nav-status rateb-nav-status--planned">' . $hisEsc(__('his_nav_status_planned')) . '</span>';

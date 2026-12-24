@@ -281,6 +281,40 @@ final class HisNavigationCatalog
         return array_values(array_unique($keys));
     }
 
+    /**
+     * Facility type used by HIS navigation.
+     * Company users keep their tenant facility type. A workspace preview query
+     * cannot widen the sidebar for a tenant user.
+     */
+    public static function facilityTypeForNav(): string
+    {
+        $superAdmin = function_exists('rateb_is_super_admin') && rateb_is_super_admin();
+        $workspace = $superAdmin
+            ? FacilityWorkspaceCatalog::resolve()
+            : FacilityWorkspaceCatalog::resolve(null, false, '');
+
+        return (string) ($workspace['type'] ?? FacilityWorkspaceCatalog::ORGANIZATION);
+    }
+
+    /** @return list<string> */
+    public static function linkedHrefs(bool $superAdmin = false): array
+    {
+        $hrefs = [];
+        foreach (self::groups() as $group) {
+            foreach ($group['items'] as $item) {
+                $href = self::hrefFor($item, $superAdmin);
+                if ($href !== null) {
+                    $hrefs[] = $href;
+                }
+                if ($superAdmin && !empty($item['href']) && ($item['status'] ?? '') !== self::PLANNED) {
+                    $hrefs[] = (string) $item['href'];
+                }
+            }
+        }
+
+        return array_values(array_unique($hrefs));
+    }
+
     public static function hrefFor(array $item, bool $superAdmin): ?string
     {
         if (($item['status'] ?? '') === self::PLANNED) {

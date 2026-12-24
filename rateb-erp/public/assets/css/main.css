@@ -1026,6 +1026,7 @@ body.has-tenant-logo .rateb-main {
 .rateb-nav-link--planned {
     cursor: default;
     opacity: 0.78;
+    pointer-events: none;
 }
 
 .rateb-nav-link--planned:hover {

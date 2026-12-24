@@ -84,6 +84,7 @@ $hisNavCss = (string) file_get_contents($root . '/public/assets/css/main.css');
 $hisNavRtl = (string) file_get_contents($root . '/public/assets/css/rtl.css');
 $assert(str_contains($hisNavCss, '.rateb-lucide'), 'HIS navigation icons use the shared Lucide size');
 $assert(str_contains($hisNavCss, '.rateb-nav-status--planned'), 'planned HIS badges use theme-safe sidebar colors');
+$assert(str_contains($hisNavCss, 'pointer-events: none'), 'planned HIS items cannot be clicked');
 $assert(str_contains($hisNavRtl, '.rateb-his-nav-group'), 'HIS navigation keeps RTL spacing');
 $assert(str_contains($themeJs, 'rateb_erp_theme'), 'theme persistence key stays unchanged');
 $assert(HisDatabase::databaseName() === 'admin_his', 'HIS database remains admin_his');
