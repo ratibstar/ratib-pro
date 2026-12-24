@@ -5534,6 +5534,7 @@ return [
     'his_nav_status_partial' => 'جزئي',
     'his_nav_status_planned' => 'مخطط',
     'his_nav_planned_hint' => 'وحدة مخططة. هذه الشاشة غير متاحة بعد.',
+    'his_audit_unavailable' => 'سجل تدقيق نظام المعلومات الصحية غير متاح. لا يمكن فتح هذه الصفحة قبل تسجيل الوصول.',
     'his_nav_group_overview' => 'النظرة العامة ولوحات المتابعة',
     'his_nav_group_facilities' => 'المنشآت والإدارة الطبية',
     'his_nav_group_patients' => 'إدارة المرضى',

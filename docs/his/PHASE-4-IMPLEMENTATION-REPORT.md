@@ -11,6 +11,20 @@
 
 This report covers the shared foundation that will serve RATEB ERP and later HIS work. Existing ERP modules were reused. No clinical chart, patient master, encounter, or order screens were added.
 
+## P0 remediation (supersedes the database and authorization notes below)
+
+| Area | Current design |
+|---|---|
+| Databases | `admin_rateb-erp` stays the ERP database. HIS-owned tables live only in `admin_his`, created by `rateb-erp/bin/his-migrate.php` from `rateb-erp/migrations-his/` (ledger `his_schema_migrations`, checksums, target must equal the configured HIS database and never an ERP name). HIS rows hold ERP company, branch, user and HR department IDs as plain scalars; there are no cross-database foreign keys. |
+| ERP migration 299 | `migrations/299_his_rbac_permissions.sql` only seeds the 14 `his.*` permissions into the ERP RBAC catalog. It creates no tables. |
+| Departments | A HIS department is a placement of an ERP `rateb_hr_departments` row in a facility (branch). Its name is read from ERP; clinics, units and wards hang under it in the same facility. |
+| Authorization | HIS routes, the HIS home module list and the HIS sidebar all go through `HisAccess` → `HisAuthorizationService`: authenticated user + resolved tenant + active membership in an active company + an explicit `his.*` grant from a role owned by that tenant + facility (ERP branch) access, and unit scope where a unit is given. Global roles and the super-admin flag grant nothing. Any lookup failure denies. |
+| Role templates | `bin/his-role-templates.php --company=ID` creates or syncs the 10 tenant roles (`his-physician` … `his-system-administrator`), touching only their `his.*` grants. |
+| Audit | `his_sensitive_audit_log` in `admin_his`; the hash covers every stored field; appends lock the tenant chain head (`FOR UPDATE`) with unique `(company_id, chain_seq)` and `(company_id, prev_hash)`; triggers block UPDATE/DELETE; `migrations-his/grants/*.example.sql` is the DBA template for an append-only app account. Audit write failure raises `HisAuditFailure` and the audited page returns 503 instead of rendering. |
+| Tests | `tests/foundation/run-phase4-foundation-tests.php` (isolated `rateb_test_*` databases only) and `tests/his/run-his-authorization-tests.php`; CI workflow `.github/workflows/his-foundation-tests.yml` uses a disposable MySQL container. |
+
+Rollout order (owner-run, not performed by the agent): ERP migration 299 → `his-migrate.php --target=admin_his` → `his-role-templates.php --company=ID` per tenant → assign roles. Until then the HIS shell and sidebar stay hidden for every user, including the super admin.
+
 ---
 
 ## 1. Components implemented

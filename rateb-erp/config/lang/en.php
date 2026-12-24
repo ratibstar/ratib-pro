@@ -5495,6 +5495,7 @@ return [
     'his_nav_status_partial' => 'Partial',
     'his_nav_status_planned' => 'Planned',
     'his_nav_planned_hint' => 'Planned module. This screen is not available yet.',
+    'his_audit_unavailable' => 'The HIS audit log is unavailable. This page cannot open until the access is recorded.',
     'his_nav_group_overview' => 'Overview and dashboards',
     'his_nav_group_facilities' => 'Facilities and medical administration',
     'his_nav_group_patients' => 'Patient management',

@@ -5,6 +5,8 @@ declare(strict_types=1);
  * HIS navigation lives inside the existing ERP shell.
  * Groups collapse with the current sidebar behavior.
  * Planned modules are labels only. Clinical charts stay closed.
+ * Visibility follows HisAccess: tenant context plus an explicit his.* grant; linked HIS
+ * modules also require their own module permission.
  */
 if (!class_exists(\Rateb\App\His\HisAccess::class) || !\Rateb\App\His\HisAccess::canOpenShell()) {
     return;
@@ -47,6 +49,12 @@ $hisItemVisible = static function (array $item) use ($hisSuperAdmin, $hisCompany
         if (function_exists('rateb_nav_can') && !rateb_nav_can($perm, $module)) {
             return false;
         }
+
+        return true;
+    }
+    $hisHref = (string) ($item['href'] ?? '');
+    if (str_starts_with($hisHref, 'his/') && ($item['status'] ?? '') !== \Rateb\App\His\HisNavigationCatalog::PLANNED) {
+        return \Rateb\App\His\HisAccess::canOpenModule(substr($hisHref, 4));
     }
 
     return true;
