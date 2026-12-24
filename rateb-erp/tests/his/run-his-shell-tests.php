@@ -38,6 +38,10 @@ $assert(count(HisModuleCatalog::erpReuse()) >= 7, 'ERP master-data reuse map is 
 $sidebar = (string) file_get_contents($root . '/views/partials/sidebar-his-nav.php');
 $assert(str_contains($sidebar, 'his_nav'), 'sidebar partial uses HIS nav label');
 $assert(str_contains($sidebar, 'fa-hospital'), 'sidebar partial uses HIS icon');
+$assert(str_contains($sidebar, 'target="_blank"'), 'main HIS nav item opens a new tab');
+$assert(str_contains($sidebar, 'rel="noopener noreferrer"'), 'main HIS nav item sets noopener noreferrer');
+$assert(str_contains($sidebar, "rateb_app_url('his')") || str_contains($sidebar, 'admin/ops/his'), 'main HIS nav item uses the existing HIS route');
+$assert(str_contains($sidebar, 'his/patients'), 'HIS submenu remains present');
 
 $ops = (string) file_get_contents($root . '/views/partials/sidebar-ops-nav.php');
 $assert(str_contains($ops, 'sidebar-his-nav.php'), 'ops sidebar includes HIS nav');
