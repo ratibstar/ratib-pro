@@ -53,6 +53,9 @@ $en = (string) file_get_contents($root . '/config/lang/en.php');
 $assert(str_contains($ar, "'his_nav' => 'النظام الطبي'"), 'Arabic HIS nav label is Arabic only');
 $assert(str_contains($en, "'his_nav' => 'Medical system'"), 'English HIS nav label is English only');
 $assert(str_contains($ar, "'nav_group_home' => 'الرئيسية'"), 'Arabic home cluster label exists');
+$navInstant = (string) file_get_contents($root . '/public/assets/js/erp-nav-instant.js');
+$assert(str_contains($navInstant, 'button.rateb-nav-link, [data-rateb-dashboard-nav]'), 'active nav restore includes the dashboard button');
+$assert(str_contains($navInstant, ':scope > .rateb-nav-group-body'), 'lazy nav hydrate stays on the opened group body');
 
 $manifest = (string) file_get_contents($root . '/routes/manifest.php');
 $assert(str_contains($manifest, "routes/modules/his.php"), 'route manifest loads HIS module');
