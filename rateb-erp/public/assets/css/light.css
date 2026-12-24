@@ -2,10 +2,11 @@
 
 html[data-theme="light"],
 html[data-bs-theme="light"] {
-    --bs-body-bg: #cce0f5;
-    --bs-body-color: #1a3354;
-    --bs-border-color: #b8cfe8;
-    --bs-tertiary-bg: #e8f2fb;
+    --bs-body-bg: var(--rateb-bg);
+    --bs-body-color: var(--rateb-text);
+    --bs-border-color: var(--rateb-border);
+    --bs-tertiary-bg: var(--rateb-surface-elevated);
+    --bs-primary: var(--rateb-primary);
 }
 
 html[data-theme="light"] body.rateb-app,
@@ -96,10 +97,11 @@ html[data-theme="light"] .rateb-topbar-user {
 
 @media (prefers-color-scheme: light) {
     html[data-theme="auto"] {
-        --bs-body-bg: #cce0f5;
-        --bs-body-color: #1a3354;
-        --bs-border-color: #b8cfe8;
-        --bs-tertiary-bg: #e8f2fb;
+        --bs-body-bg: var(--rateb-bg);
+        --bs-body-color: var(--rateb-text);
+        --bs-border-color: var(--rateb-border);
+        --bs-tertiary-bg: var(--rateb-surface-elevated);
+        --bs-primary: var(--rateb-primary);
     }
 
     html[data-theme="auto"] body.rateb-app {

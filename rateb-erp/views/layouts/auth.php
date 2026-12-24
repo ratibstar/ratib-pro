@@ -3,7 +3,7 @@ $locale = rateb_locale();
 $dir = rateb_is_rtl() ? 'rtl' : 'ltr';
 ?>
 <!DOCTYPE html>
-<html lang="<?php echo Rateb\App\Core\View::escape($locale); ?>" dir="<?php echo $dir; ?>" data-theme-scope="erp" data-theme="dark" data-bs-theme="dark">
+<html lang="<?php echo Rateb\App\Core\View::escape($locale); ?>" dir="<?php echo $dir; ?>" data-theme-scope="erp" data-theme="dark" data-bs-theme="dark" data-rateb-palette="ocean-dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -11,12 +11,15 @@ $dir = rateb_is_rtl() ? 'rtl' : 'ltr';
     <script>
     (function () {
         try {
-            var mode = localStorage.getItem('rateb_erp_theme') || localStorage.getItem('rateb_theme') || 'dark';
-            var bs = mode === 'auto'
-                ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
-                : (mode === 'light' ? 'light' : 'dark');
-            document.documentElement.setAttribute('data-theme', mode);
-            document.documentElement.setAttribute('data-bs-theme', bs);
+            var raw = localStorage.getItem('rateb_erp_theme') || localStorage.getItem('rateb_theme') || 'ocean-dark';
+            var palettes = {'ocean-light':1,'emerald-light':1,'royal-light':1,'sunset-light':1,'ocean-dark':1,'emerald-dark':1,'royal-dark':1,'sunset-dark':1};
+            var prefersDark = !(window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
+            var palette = palettes[raw] ? raw : (raw === 'light' ? 'ocean-light' : (raw === 'auto' ? (prefersDark ? 'ocean-dark' : 'ocean-light') : 'ocean-dark'));
+            var bs = palette.indexOf('-light') !== -1 ? 'light' : 'dark';
+            var root = document.documentElement;
+            root.setAttribute('data-rateb-palette', palette);
+            root.setAttribute('data-theme', bs);
+            root.setAttribute('data-bs-theme', bs);
             window.__RATEB_ERP_THEME_BS__ = bs;
         } catch (e) {}
     })();
@@ -77,10 +80,8 @@ $dir = rateb_is_rtl() ? 'rtl' : 'ltr';
                    class="btn btn-outline-secondary<?php echo $locale === 'ar' ? ' active' : ''; ?>"
                    data-rateb-full-nav="1">عربي</a>
             </div>
-            <div class="btn-group btn-group-sm rateb-auth-theme" role="group" aria-label="<?php echo Rateb\App\Core\View::escape(__('theme_dark')); ?>">
-                <button type="button" class="btn btn-outline-secondary" data-theme-choice="light" title="<?php echo Rateb\App\Core\View::escape(__('theme_light')); ?>" aria-pressed="false"><i class="fas fa-sun"></i></button>
-                <button type="button" class="btn btn-outline-secondary" data-theme-choice="dark" title="<?php echo Rateb\App\Core\View::escape(__('theme_dark')); ?>" aria-pressed="false"><i class="fas fa-moon"></i></button>
-                <button type="button" class="btn btn-outline-secondary" data-theme-choice="auto" title="<?php echo Rateb\App\Core\View::escape(__('theme_auto')); ?>" aria-pressed="false"><i class="fas fa-circle-half-stroke"></i></button>
+            <div class="rateb-auth-theme">
+                <?php Rateb\App\Core\View::partial('theme-palette', ['themePaletteId' => 'rateb-auth-theme-palette']); ?>
             </div>
         </div>
         <?php Rateb\App\Core\View::partial('flash'); ?>
