@@ -32,6 +32,9 @@
     --rateb-focus-ring: rgba(59, 130, 246, 0.28);
     --rateb-brand-primary: var(--rateb-primary);
     --rateb-brand-accent: var(--rateb-accent);
+    --rateb-gradient-from: #1e3a8a;
+    --rateb-gradient-to: #22d3ee;
+    --rateb-gradient: linear-gradient(135deg, var(--rateb-gradient-from), var(--rateb-gradient-to));
 }
 
 [data-theme="light"] {
@@ -59,6 +62,9 @@
     --rateb-focus-ring: rgba(37, 99, 235, 0.22);
     --rateb-brand-primary: var(--rateb-primary);
     --rateb-brand-accent: var(--rateb-accent);
+    --rateb-gradient-from: #1e3a8a;
+    --rateb-gradient-to: #06b6d4;
+    --rateb-gradient: linear-gradient(135deg, var(--rateb-gradient-from), var(--rateb-gradient-to));
 }
 
 @media (prefers-color-scheme: light) {
@@ -113,5 +119,210 @@
         --rateb-focus-ring: rgba(59, 130, 246, 0.28);
         --rateb-brand-primary: var(--rateb-primary);
         --rateb-brand-accent: var(--rateb-accent);
+        --rateb-gradient-from: #1e3a8a;
+        --rateb-gradient-to: #22d3ee;
+        --rateb-gradient: linear-gradient(135deg, var(--rateb-gradient-from), var(--rateb-gradient-to));
     }
+}
+
+/* Eight coordinated palettes. data-theme stays light/dark so existing sheets keep working. */
+[data-rateb-palette="ocean-light"] {
+    --rateb-primary: #1d4ed8;
+    --rateb-primary-dark: #1e3a8a;
+    --rateb-accent: #0891b2;
+    --rateb-bg: #d7e8f8;
+    --rateb-surface: #eaf3fc;
+    --rateb-surface-elevated: #f4f9fe;
+    --rateb-sidebar: #16365c;
+    --rateb-sidebar-text: #dbeafe;
+    --rateb-sidebar-active: #1e4d7b;
+    --rateb-text: #16365c;
+    --rateb-text-muted: #3f628c;
+    --rateb-border: #b7d0ea;
+    --rateb-table-hover: rgba(8, 145, 178, 0.08);
+    --rateb-input-bg: #f5faff;
+    --rateb-dropdown-bg: #f4f9fe;
+    --rateb-dropdown-text: #16365c;
+    --rateb-modal-bg: #eaf3fc;
+    --rateb-header-bg: #eaf3fc;
+    --rateb-focus-ring: rgba(29, 78, 216, 0.24);
+    --rateb-gradient-from: #1e3a8a;
+    --rateb-gradient-to: #06b6d4;
+    --rateb-gradient: linear-gradient(135deg, var(--rateb-gradient-from), var(--rateb-gradient-to));
+}
+
+[data-rateb-palette="emerald-light"] {
+    --rateb-primary: #047857;
+    --rateb-primary-dark: #065f46;
+    --rateb-accent: #0f766e;
+    --rateb-bg: #d7efe6;
+    --rateb-surface: #e8f7f1;
+    --rateb-surface-elevated: #f3fbf7;
+    --rateb-sidebar: #134e3a;
+    --rateb-sidebar-text: #d1fae5;
+    --rateb-sidebar-active: #1b6b4f;
+    --rateb-text: #134e3a;
+    --rateb-text-muted: #3f6f5c;
+    --rateb-border: #b7ddcf;
+    --rateb-table-hover: rgba(15, 118, 110, 0.08);
+    --rateb-input-bg: #f4fcf8;
+    --rateb-dropdown-bg: #f3fbf7;
+    --rateb-dropdown-text: #134e3a;
+    --rateb-modal-bg: #e8f7f1;
+    --rateb-header-bg: #e8f7f1;
+    --rateb-focus-ring: rgba(4, 120, 87, 0.24);
+    --rateb-gradient-from: #065f46;
+    --rateb-gradient-to: #2dd4bf;
+    --rateb-gradient: linear-gradient(135deg, var(--rateb-gradient-from), var(--rateb-gradient-to));
+}
+
+[data-rateb-palette="royal-light"] {
+    --rateb-primary: #4f46e5;
+    --rateb-primary-dark: #4338ca;
+    --rateb-accent: #7c3aed;
+    --rateb-bg: #e4e0f8;
+    --rateb-surface: #eeebfb;
+    --rateb-surface-elevated: #f6f4fd;
+    --rateb-sidebar: #312e81;
+    --rateb-sidebar-text: #e0e7ff;
+    --rateb-sidebar-active: #4338ca;
+    --rateb-text: #312e81;
+    --rateb-text-muted: #5b5694;
+    --rateb-border: #cfc8ef;
+    --rateb-table-hover: rgba(124, 58, 237, 0.08);
+    --rateb-input-bg: #f8f7fe;
+    --rateb-dropdown-bg: #f6f4fd;
+    --rateb-dropdown-text: #312e81;
+    --rateb-modal-bg: #eeebfb;
+    --rateb-header-bg: #eeebfb;
+    --rateb-focus-ring: rgba(79, 70, 229, 0.24);
+    --rateb-gradient-from: #4338ca;
+    --rateb-gradient-to: #8b5cf6;
+    --rateb-gradient: linear-gradient(135deg, var(--rateb-gradient-from), var(--rateb-gradient-to));
+}
+
+[data-rateb-palette="sunset-light"] {
+    --rateb-primary: #c2410c;
+    --rateb-primary-dark: #9a3412;
+    --rateb-accent: #e11d48;
+    --rateb-bg: #f8e6d8;
+    --rateb-surface: #fdf1e8;
+    --rateb-surface-elevated: #fff7f1;
+    --rateb-sidebar: #7c2d12;
+    --rateb-sidebar-text: #ffedd5;
+    --rateb-sidebar-active: #9a3412;
+    --rateb-text: #7c2d12;
+    --rateb-text-muted: #9a5b3c;
+    --rateb-border: #efd0bb;
+    --rateb-table-hover: rgba(225, 29, 72, 0.07);
+    --rateb-input-bg: #fff8f3;
+    --rateb-dropdown-bg: #fff7f1;
+    --rateb-dropdown-text: #7c2d12;
+    --rateb-modal-bg: #fdf1e8;
+    --rateb-header-bg: #fdf1e8;
+    --rateb-focus-ring: rgba(194, 65, 12, 0.24);
+    --rateb-gradient-from: #d97706;
+    --rateb-gradient-to: #fb7185;
+    --rateb-gradient: linear-gradient(135deg, var(--rateb-gradient-from), var(--rateb-gradient-to));
+}
+
+[data-rateb-palette="ocean-dark"] {
+    --rateb-primary: #38bdf8;
+    --rateb-primary-dark: #0284c7;
+    --rateb-accent: #22d3ee;
+    --rateb-bg: #0b1120;
+    --rateb-surface: #151f32;
+    --rateb-surface-elevated: #1c2940;
+    --rateb-sidebar: #070d18;
+    --rateb-sidebar-text: #cbd5e1;
+    --rateb-sidebar-active: #16324f;
+    --rateb-text: #e2e8f0;
+    --rateb-text-muted: #94a3b8;
+    --rateb-border: #2a3a52;
+    --rateb-table-hover: rgba(34, 211, 238, 0.07);
+    --rateb-input-bg: #0f172a;
+    --rateb-dropdown-bg: #1c2940;
+    --rateb-dropdown-text: #e2e8f0;
+    --rateb-modal-bg: #151f32;
+    --rateb-header-bg: #151f32;
+    --rateb-focus-ring: rgba(56, 189, 248, 0.28);
+    --rateb-gradient-from: #1e3a8a;
+    --rateb-gradient-to: #22d3ee;
+    --rateb-gradient: linear-gradient(135deg, var(--rateb-gradient-from), var(--rateb-gradient-to));
+}
+
+[data-rateb-palette="emerald-dark"] {
+    --rateb-primary: #34d399;
+    --rateb-primary-dark: #059669;
+    --rateb-accent: #2dd4bf;
+    --rateb-bg: #071410;
+    --rateb-surface: #0f241c;
+    --rateb-surface-elevated: #163328;
+    --rateb-sidebar: #04100c;
+    --rateb-sidebar-text: #d1fae5;
+    --rateb-sidebar-active: #145c45;
+    --rateb-text: #e7f8f1;
+    --rateb-text-muted: #8fb9a8;
+    --rateb-border: #23483a;
+    --rateb-table-hover: rgba(45, 212, 191, 0.07);
+    --rateb-input-bg: #0b1c16;
+    --rateb-dropdown-bg: #163328;
+    --rateb-dropdown-text: #e7f8f1;
+    --rateb-modal-bg: #0f241c;
+    --rateb-header-bg: #0f241c;
+    --rateb-focus-ring: rgba(52, 211, 153, 0.28);
+    --rateb-gradient-from: #064e3b;
+    --rateb-gradient-to: #2dd4bf;
+    --rateb-gradient: linear-gradient(135deg, var(--rateb-gradient-from), var(--rateb-gradient-to));
+}
+
+[data-rateb-palette="royal-dark"] {
+    --rateb-primary: #818cf8;
+    --rateb-primary-dark: #6366f1;
+    --rateb-accent: #a78bfa;
+    --rateb-bg: #0d0b1a;
+    --rateb-surface: #17142b;
+    --rateb-surface-elevated: #211c3a;
+    --rateb-sidebar: #090814;
+    --rateb-sidebar-text: #ddd6fe;
+    --rateb-sidebar-active: #3b3480;
+    --rateb-text: #ece9ff;
+    --rateb-text-muted: #a5a0c9;
+    --rateb-border: #322c52;
+    --rateb-table-hover: rgba(167, 139, 250, 0.08);
+    --rateb-input-bg: #120f22;
+    --rateb-dropdown-bg: #211c3a;
+    --rateb-dropdown-text: #ece9ff;
+    --rateb-modal-bg: #17142b;
+    --rateb-header-bg: #17142b;
+    --rateb-focus-ring: rgba(129, 140, 248, 0.3);
+    --rateb-gradient-from: #312e81;
+    --rateb-gradient-to: #8b5cf6;
+    --rateb-gradient: linear-gradient(135deg, var(--rateb-gradient-from), var(--rateb-gradient-to));
+}
+
+[data-rateb-palette="sunset-dark"] {
+    --rateb-primary: #f59e0b;
+    --rateb-primary-dark: #d97706;
+    --rateb-accent: #fb923c;
+    --rateb-bg: #14110e;
+    --rateb-surface: #221c16;
+    --rateb-surface-elevated: #2c241c;
+    --rateb-sidebar: #0c0a08;
+    --rateb-sidebar-text: #fde8c8;
+    --rateb-sidebar-active: #7c4a12;
+    --rateb-text: #f8efe4;
+    --rateb-text-muted: #c4b09a;
+    --rateb-border: #3d3228;
+    --rateb-table-hover: rgba(245, 158, 11, 0.08);
+    --rateb-input-bg: #1a1511;
+    --rateb-dropdown-bg: #2c241c;
+    --rateb-dropdown-text: #f8efe4;
+    --rateb-modal-bg: #221c16;
+    --rateb-header-bg: #221c16;
+    --rateb-on-primary: #1c140c;
+    --rateb-focus-ring: rgba(245, 158, 11, 0.3);
+    --rateb-gradient-from: #292524;
+    --rateb-gradient-to: #f59e0b;
+    --rateb-gradient: linear-gradient(135deg, var(--rateb-gradient-from), var(--rateb-gradient-to));
 }
