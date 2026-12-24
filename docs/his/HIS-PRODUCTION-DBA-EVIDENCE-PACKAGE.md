@@ -2,7 +2,16 @@
 
 Read-only collection sheet for Section 1 of [`HIS-PRODUCTION-ROLLOUT-RUNBOOK.md`](HIS-PRODUCTION-ROLLOUT-RUNBOOK.md).
 
-This package does not authorize initialization. Do not run `INSERT`, `UPDATE`, `DELETE`, `CREATE`, `ALTER`, `DROP`, `GRANT`, migrations, bootstrap, or account changes. Paste each SQL block into phpMyAdmin SQL and record the raw result on the change ticket.
+This package does not authorize initialization. Do not run `INSERT`, `UPDATE`, `DELETE`, `CREATE`, `ALTER`, `DROP`, `GRANT`, `SET GLOBAL`, migrations, bootstrap, or account changes. Paste each SQL block into phpMyAdmin SQL and record the raw result on the change ticket.
+
+Schema names below were confirmed from the repository before this package was updated:
+
+- ERP ledger: `rateb_migrations.filename` (`rateb-erp/migrations/013_p0_hardening.sql`)
+- ERP RBAC: `rateb_permissions.slug`, `rateb_permissions.module`, `rateb_roles.slug`, `rateb_role_permissions.role_id`, `rateb_role_permissions.permission_id`, `rateb_permissions.id` (`rateb-erp/migrations/001_initial_schema.sql`)
+- HIS ledger: `his_schema_migrations` with columns `version`, `checksum`, `description`, `applied_at` (`rateb-erp/app/His/HisMigrationRunner.php`)
+- HIS migration file present in the repository: `0001_his_foundation_schema.php`
+- MariaDB catalog used by the HIS runner: `information_schema.TABLES` columns `TABLE_SCHEMA` and `TABLE_NAME`
+- MariaDB catalog for database names: `information_schema.SCHEMATA` column `SCHEMA_NAME`
 
 Merged and deployed code, for the ticket header only:
 
@@ -11,20 +20,22 @@ Merged and deployed code, for the ticket header only:
 
 ## How to run in phpMyAdmin
 
-1. Use a DBA account. Do not use the ERP application account or a future HIS application account.
-2. For ERP queries, select database `admin_rateb-erp` first. The runbook names that database and the tables below; it does not name any other ERP database.
+1. Use a DBA account that can see every database on the server. Do not use the ERP application account or a future HIS application account. `information_schema` shows only databases the current account can access, so a limited account can return 0 rows for a database that exists.
+2. For ERP queries, select database `admin_rateb-erp` first.
 3. Run one block at a time. Copy the result grid into the ticket. Do not edit rows from the phpMyAdmin table view.
 4. If a statement errors, record the exact error text and stop that item. Do not retry with a rewritten query.
+5. Every SQL statement in this package is a `SELECT` or `SHOW`. None of them changes data or server settings.
 
 ## Queries that need DBA privileges
 
 | Item | Why DBA |
 |---|---|
-| `SELECT user, host FROM mysql.user WHERE user = '';` | Reads `mysql.user`. An ordinary application account is not expected to have this privilege. The runbook assigns this check to the pre-deployment review and does not name a lesser account. |
-| `SHOW TABLES FROM admin_his;` | Requires visibility of `admin_his`. The runbook does not name the account that may run it. Use the DBA account. |
+| `SELECT user, host FROM mysql.user WHERE user = '';` | Reads `mysql.user`. |
+| `information_schema.SCHEMATA` and `information_schema.TABLES` queries for `admin_his` | The result is complete only when the account can see `admin_his`. |
+| `SHOW TABLES FROM admin_his;` | Requires visibility of `admin_his`. |
+| `SELECT version, checksum, description, applied_at FROM admin_his.his_schema_migrations ...` | Requires `SELECT` on that table, and only after the existence checks below show the table is present. |
+| phpMyAdmin **Variables** tab, or `SELECT @@GLOBAL.log_bin ...` | phpMyAdmin shows "Not enough privilege to view server variables and settings" when the account cannot read them. |
 | Backup listing and restore test | Not SQL in this package. The runbook assigns backups to the DBA. |
-
-`SELECT VERSION();` and the ERP `SELECT` statements below read server or ERP data. The runbook does not say they require DBA privileges. Run them as the DBA anyway so the ticket has one collector.
 
 ## 1. Database version
 
@@ -36,16 +47,29 @@ SELECT VERSION();
 
 Expected interpretation, from the runbook: the value should be `10.11.18-MariaDB…`. Record the exact returned string. If it is not MariaDB 10.11.18, stop and do not continue the HIS rollout on this evidence alone.
 
+The statements in this package use `SELECT`, `SHOW`, and `information_schema` forms documented for MariaDB and used by MariaDB 10.11. They do not use MySQL 8-only syntax.
+
 ## 2. Binary logging settings
 
-Section 1 says to record `@@log_bin` and `@@log_bin_trust_function_creators`. It does not print a `SELECT` statement for either variable.
+Section 1 says to record `@@log_bin` and `@@log_bin_trust_function_creators`. The HIS migration runner reads the same values with:
 
-Do not invent a query here. In phpMyAdmin, open **Variables** (or the server status/variables screen the DBA already uses) and record the displayed values of:
+```sql
+SELECT @@GLOBAL.log_bin AS log_bin, @@GLOBAL.log_bin_trust_function_creators AS trust;
+```
 
-- `log_bin`
-- `log_bin_trust_function_creators`
+That statement is read-only. Record both returned values.
 
-Expected interpretation, from Section 5, not from a Section 1 query: these values are needed before the HIS migration. If `@@log_bin = 1` and `@@log_bin_trust_function_creators = 0`, `CREATE TRIGGER` fails for a non-SUPER account with error 1419, and the HIS migration runner stops with `his_migration_binlog_trigger_privilege` before any DDL. Recording the current values does not authorize changing them. Any later `SET GLOBAL` belongs to the migration step, not this preflight.
+phpMyAdmin instructions, read-only:
+
+1. Log in to phpMyAdmin as the DBA.
+2. Click the server name, or the phpMyAdmin logo, so the page is the server view and not a database view.
+3. Open the **Variables** tab. phpMyAdmin loads this page with `SHOW GLOBAL VARIABLES`.
+4. In the filter box, type `log_bin`. Do not click **Edit** or **Save**.
+5. Record the **Value** of the row whose variable name is `log_bin`. phpMyAdmin may display the name with spaces, as `log bin`. Ignore other rows such as `log_bin_basename` or `log_bin_index`.
+6. Change the filter to `log_bin_trust_function_creators`. Record the **Value** of that row only. Do not click **Edit** or **Save**.
+7. If the page says there is not enough privilege to view server variables, record that message and use the `SELECT @@GLOBAL...` statement above instead. If that statement also fails, mark this item **NOT VERIFIED**.
+
+Expected interpretation, from Section 5: these values are needed before the HIS migration. If `@@log_bin = 1` and `@@log_bin_trust_function_creators = 0`, `CREATE TRIGGER` fails for a non-SUPER account with error 1419, and the HIS migration runner stops with `his_migration_binlog_trigger_privilege` before any DDL. Recording the current values does not authorize changing them.
 
 ## 3. Anonymous accounts
 
@@ -65,22 +89,31 @@ Select database `admin_rateb-erp`.
 SELECT filename FROM rateb_migrations WHERE filename LIKE '29%' ORDER BY filename;
 ```
 
-Expected interpretation for this preflight, from Section 1: the result should show `291_…` through `298_…`. If `291` is missing on a MySQL 8 server, stop and read runbook Section 10. Production is documented as MariaDB, where 291 is expected to apply; still record whether `291` is present.
+Expected interpretation for this preflight, from Section 1: the result should show `291_…` through `298_…`. The repository files for that range are:
 
-Migration 299 must not be treated as applied during this preflight. Section 1 does not give a separate "299 is absent" query. Use the list above:
+- `291_auto_ref_foundation.sql`
+- `292_auto_ref_catalog.sql`
+- `293_auto_ref_permissions.sql`
+- `294_auto_ref_open_models.sql`
+- `295_auto_ref_open_search_indexes.sql`
+- `296_auto_ref_us_sources.sql`
+- `297_auto_ref_gulf_foundation.sql`
+- `298_auto_ref_rights_conflicts.sql`
 
-- If no filename equal to `299_his_rbac_permissions.sql` is returned, 299 is not recorded as applied.
+If `291_auto_ref_foundation.sql` is missing on a MySQL 8 server, stop and read runbook Section 10. Production is documented as MariaDB; still record whether `291_auto_ref_foundation.sql` is present.
+
+Migration 299 must not be treated as applied during this preflight. Use the list above:
+
+- If `299_his_rbac_permissions.sql` is not returned, 299 is not recorded as applied.
 - If that filename is returned, record it and stop. Do not re-run migrations from this package.
 
-Section 3 contains this later verification query. Its runbook expectation is **after** 299 is applied (`-- 1 row`). It is included only so the DBA can see the runbook text. It is not the preflight pass condition.
+Section 3 contains this later verification query. Its runbook expectation is **after** 299 is applied (`-- 1 row`). It is not the preflight pass condition.
 
 ```sql
 SELECT filename FROM rateb_migrations WHERE filename = '299_his_rbac_permissions.sql';
 ```
 
 Preflight interpretation of that Section 3 query: 0 rows means 299 is not recorded. 1 row means 299 is already recorded; stop and report it. Do not apply 299 from this package.
-
-The runbook does not give a query that lists migration files 001 through 290. Do not invent one.
 
 ## 5. HIS permissions and HIS roles
 
@@ -93,7 +126,7 @@ SELECT COUNT(*) FROM rateb_roles WHERE slug LIKE 'his-%';
 
 Expected interpretation: 0 and 0. Any non-zero count means HIS RBAC data already exists. Record the counts and stop. Do not delete permissions or roles.
 
-Section 3 also contains these queries. Their runbook expectations apply only after migration 299 (`14` permission rows, and `0` role grants). They are not Section 1 pass conditions. They are listed so the DBA does not confuse them with the preflight counts:
+Section 3 also contains these queries. Their runbook expectations apply only after migration 299 (`14` permission rows, and `0` role grants). They are not Section 1 pass conditions.
 
 ```sql
 SELECT COUNT(*) FROM rateb_permissions WHERE slug LIKE 'his.%' AND module = 'his_foundation';
@@ -101,37 +134,87 @@ SELECT COUNT(*) FROM rateb_role_permissions rp JOIN rateb_permissions p ON p.id 
  WHERE p.slug LIKE 'his.%';
 ```
 
-Before initialization, the Section 1 counts are the required evidence. If those counts are 0, these Section 3 queries are unnecessary for the preflight.
+## 6. `admin_his` existence, table count, and migration state
 
-## 6. `admin_his` existence and tables
+Run these in order. Do not interpret a later query until the earlier result is recorded.
 
-Section 1 does not provide a query that tests whether `admin_his` exists. Do not invent `SHOW DATABASES`, `information_schema` lookups, or any other existence query.
+### 6.1 Does `admin_his` exist?
 
-The only runbook statement is:
+```sql
+SELECT SCHEMA_NAME
+FROM information_schema.SCHEMATA
+WHERE SCHEMA_NAME = 'admin_his';
+```
+
+| Result | Meaning |
+|---|---|
+| 0 rows | `admin_his` does not exist, provided the DBA account can see every database. Stop Section 6 here. Do not run the table-count or migration-state queries. Record "database does not exist". |
+| 1 row, `SCHEMA_NAME` = `admin_his` | `admin_his` exists. Continue to 6.2. |
+| More than 1 row, or an error | Record the raw result and stop. |
+
+A table count of 0 is not proof that the database is missing. Run 6.1 first.
+
+### 6.2 Table count, only when 6.1 returned `admin_his`
+
+```sql
+SELECT COUNT(*) AS table_count
+FROM information_schema.TABLES
+WHERE TABLE_SCHEMA = 'admin_his';
+```
+
+```sql
+SELECT TABLE_NAME, TABLE_TYPE
+FROM information_schema.TABLES
+WHERE TABLE_SCHEMA = 'admin_his'
+ORDER BY TABLE_NAME;
+```
 
 ```sql
 SHOW TABLES FROM admin_his;
 ```
 
-Expected interpretation:
-
-- If phpMyAdmin reports that the database does not exist, record that exact error. Section 1 treats a missing database as acceptable before initialization. This package does not create it.
-- If the statement succeeds and returns no tables, record table count 0.
-- If it returns tables, record every table name. Section 1 allows tables only when they are recorded in `his_schema_migrations`. The runbook does not provide the query that compares those tables with `his_schema_migrations`. Do not invent that query. Record the table list and stop.
-- The runner refuses a database holding unmanaged tables (`his_migration_target_not_empty`).
-
-## 7. Queries the runbook does not provide
-
-Do not guess these. Mark the matching ticket item **NOT VERIFIED** until the owner supplies an approved query or a non-SQL record.
-
-| Missing evidence | What the runbook actually says |
+| Result | Meaning |
 |---|---|
-| Exact SQL for `@@log_bin` and `@@log_bin_trust_function_creators` | Section 1 says to record the two variables. It does not print the `SELECT` statements. |
-| Whether `admin_his` exists | Section 1 says "if it exists" and then gives only `SHOW TABLES FROM admin_his;`. |
-| Table count as a `COUNT(*)` | Section 1 says `SHOW TABLES FROM admin_his;` must be empty, or contain only tables recorded in `his_schema_migrations`. It does not give a count query. |
-| Ledger comparison for existing `admin_his` tables | No `SELECT` from `his_schema_migrations` is provided in Section 1. |
+| `table_count` = 0, and both listings return no rows | Database exists and contains zero tables. |
+| `table_count` > 0 | Database exists and contains tables. Record every `TABLE_NAME` and `TABLE_TYPE`. Continue to 6.3. |
+| The three results disagree, or any statement errors | Record the raw results and stop. |
+
+The HIS runner treats a database with no ledger rows as empty only when it has no tables other than `his_schema_migrations`. It refuses unmanaged tables with `his_migration_target_not_empty`.
+
+### 6.3 HIS migration state, only when 6.1 returned `admin_his`
+
+First confirm whether the ledger table confirmed in `HisMigrationRunner` is present:
+
+```sql
+SELECT TABLE_NAME
+FROM information_schema.TABLES
+WHERE TABLE_SCHEMA = 'admin_his'
+  AND TABLE_NAME = 'his_schema_migrations';
+```
+
+| Result | Meaning |
+|---|---|
+| 0 rows | The ledger table is absent. Do not run the ledger `SELECT`. If 6.2 recorded zero tables, record "no HIS migration ledger". If 6.2 recorded other tables, record those table names and stop. |
+| 1 row | The ledger table exists. Run the ledger query below. |
+
+```sql
+SELECT version, checksum, description, applied_at
+FROM admin_his.his_schema_migrations
+ORDER BY version;
+```
+
+The runner stores the migration file name in `version` and the file SHA-256 in `checksum`. The only migration file in `rateb-erp/migrations-his/` is `0001_his_foundation_schema.php`. Record every returned row. This package does not invent an expected checksum. Before initialization, any ledger row means HIS migration state already exists; record it and stop.
+
+Do not run the ledger `SELECT` when 6.1 returned 0 rows, or when the ledger-table check returned 0 rows. That `SELECT` would fail because the database or table is absent, and that error is not a substitute for the checks above.
+
+## 7. Evidence this package still does not collect with SQL
+
+Mark the matching ticket item from the non-SQL checklist. Do not invent a lookup query.
+
+| Evidence | What the runbook actually says |
+|---|---|
 | Approved tenant list | Section 1 requires company IDs on the change ticket. It gives no SQL to discover or approve tenants. |
-| Named first HIS administrator | Section 1 requires an active tenant user, not a super admin, with e-mail. It gives no SQL to look up that user. Later bootstrap rules are refusal conditions, not a preflight lookup query. |
+| Named first HIS administrator | Section 1 requires an active tenant user, not a super admin, with e-mail. It gives no SQL to look up that user. |
 | Backup location, timestamp, or restore proof | Section 1 requires backups and restore confirmation. It gives no SQL and no backup path. |
 
 ## 8. Non-SQL checklist
@@ -170,4 +253,10 @@ The runbook path is `/admin/ops/his`. It does not state the full production URL.
 
 Record one line per item: PASS, FAIL, or NOT VERIFIED, plus the raw evidence.
 
-Initialization approval may be considered only when every Section 1 item above is PASS and every missing-query item is either resolved by the owner or explicitly accepted as NOT VERIFIED. This package itself is not that approval, and it does not initialize `admin_his`.
+For `admin_his`, the ticket line must be one of:
+
+- database does not exist
+- database exists but has zero tables
+- database exists and contains tables
+
+Initialization approval may be considered only when every Section 1 item above is PASS. This package itself is not that approval, and it does not initialize `admin_his`.
