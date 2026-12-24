@@ -150,7 +150,7 @@ WHERE SCHEMA_NAME = 'admin_his';
 
 | Result | Meaning |
 |---|---|
-| 0 rows | `admin_his` does not exist, provided the DBA account can see every database. Do not run the table-count or migration-state queries. Record the Section 6.4 state "Missing database". |
+| 0 rows | `admin_his` does not exist, provided the DBA account can see every database. Do not run the table-count or migration-state queries. Record the Section 6.4 classification "FRESH — database does not exist". |
 | 1 row, `SCHEMA_NAME` = `admin_his` | `admin_his` exists. Continue to 6.2. |
 | More than 1 row, or an error | Record the raw result and stop. |
 
@@ -185,7 +185,7 @@ SHOW TABLES FROM admin_his;
 
 `HisMigrationRunner` connects to the already selected HIS database. It does not create `admin_his`. If the ledger table is absent, `appliedChecksums()` returns no rows. If the ledger table exists, the runner reads `version` and `checksum`. It stores the migration file name in `version` and the file SHA-256 in `checksum` when a migration is applied. The only migration file in `rateb-erp/migrations-his/` is `0001_his_foundation_schema.php`.
 
-When the ledger has no rows, the runner counts tables other than `his_schema_migrations`. A count above zero stops the run with `his_migration_target_not_empty`. When the ledger has at least one row, that unmanaged-table check is skipped. The runner then compares each recorded `checksum` with the current file and stops on `his_migration_checksum_mismatch` if they differ. A recorded migration whose checksum matches is left applied. If every repository migration is already recorded, the runner reports `Nothing to apply.`
+When the ledger has no rows, the runner counts tables other than `his_schema_migrations`. A count above zero stops the run with `his_migration_target_not_empty`. When the ledger has at least one row, that unmanaged-table check is skipped. The runner then compares the recorded `checksum` only for migration files present in `rateb-erp/migrations-his/`. A difference stops the run with `his_migration_checksum_mismatch`. A ledger `version` that is not one of those files is not compared. A recorded migration whose checksum matches is left applied. If every repository migration is already recorded, the runner reports `Nothing to apply.`
 
 First confirm whether the ledger table is present:
 
@@ -209,21 +209,29 @@ ORDER BY version;
 
 Record every returned row. This package does not invent an expected checksum.
 
+Checksum comparison, without SQL: the runner stores `hash_file('sha256', ...)` of each migration file in `checksum`. For each ledger row whose `version` is `0001_his_foundation_schema.php`, compute the SHA-256 of that file from the deployed tree `rateb-erp/migrations-his/0001_his_foundation_schema.php` and compare it with the recorded `checksum`. Record both values. A difference is a checksum mismatch. Do not write an expected checksum into this package.
+
 Do not run the ledger `SELECT` when 6.1 returned 0 rows, or when the ledger-table check returned 0 rows. That `SELECT` would fail because the database or table is absent, and that error is not a substitute for the checks above.
 
-### 6.4 Runner states to record
+### 6.4 State classifications
 
-Use the results from 6.1 through 6.3. Record exactly one state.
+Use the results from 6.1 through 6.3. Record exactly one classification. If a known migration checksum mismatches, use `FAIL — checksum mismatch` even when the table list is also inconsistent.
 
-| State | Evidence | `HisMigrationRunner` behavior | Section 1 record |
+A fresh, uninitialized database is one that does not exist, or exists with zero tables. An already initialized HIS database is one whose tables are fully accounted for by valid ledger records and whose checksums match. Section 1 allows an existing `admin_his` when `SHOW TABLES` is empty, or when it contains only tables recorded in `his_schema_migrations`.
+
+The ledger stores migration versions, not table names. After `0001_his_foundation_schema.php` is applied, the runner creates `his_schema_migrations`, and that migration creates `his_org_units`, `his_user_unit_assignments`, `his_audit_chain_heads`, `his_sensitive_audit_log`, and `his_foundation_files`. Runbook Section 5 lists those same six tables. Tables are fully accounted for only when the table list is exactly those six names, the only ledger `version` is `0001_his_foundation_schema.php`, and the recorded `checksum` matches the SHA-256 of that file.
+
+| Classification | Evidence | `HisMigrationRunner` behavior | Preflight record |
 |---|---|---|---|
-| Missing database | 6.1 returns 0 rows | The migrator connection uses `dbname=admin_his`. The runner never starts and does not create the database. | Section 1 allows a missing database before initialization. Record "database does not exist". This is not approval to create it. |
-| Existing database with zero tables | 6.1 returns `admin_his`, 6.2 `table_count` = 0, ledger table absent | No ledger rows. No tables other than the ledger. The runner may proceed. A dry run creates nothing. | Record "database exists but has zero tables". |
-| Existing database with only an empty migration ledger | The only table is `his_schema_migrations`, and the ledger `SELECT` returns 0 rows | Same empty-ledger check as above. No tables other than the ledger, so the runner may proceed. | Record the empty ledger. Section 1 requires an existing database to be empty, or to contain only tables recorded in `his_schema_migrations`. An empty ledger records no migration version. Do not mark this state PASS. |
-| Existing database with applied migration records | Ledger `SELECT` returns one or more rows | The unmanaged-table check is skipped. Matching checksums stay applied. A checksum mismatch stops the run. This package does not re-run the migration. | Record every ledger row and every table name. Before first initialization, applied records mean HIS migration state already exists. Stop. |
-| Existing database with unmanaged tables | Ledger absent or ledger `SELECT` returns 0 rows, and at least one table other than `his_schema_migrations` is present | The runner stops with `his_migration_target_not_empty`. | Record every table name. This state is FAIL. |
+| FRESH — database does not exist | 6.1 returns 0 rows | The migrator connection uses `dbname=admin_his`. The runner never starts and does not create the database. | Section 1 allows a missing database before a fresh initialization. This is not approval to create it. |
+| FRESH — database exists with zero tables | 6.1 returns `admin_his`, 6.2 `table_count` = 0, ledger table absent | No ledger rows. No tables other than the ledger. The runner may proceed. A dry run creates nothing. | Section 1 is satisfied for a fresh initialization only if every other mandatory item is also PASS. |
+| FAIL — empty migration ledger | The only table is `his_schema_migrations`, and the ledger `SELECT` returns 0 rows | The runner treats the ledger as having no rows and may proceed, because no table other than the ledger exists. | Section 1 requires an existing database to be empty, or to contain only tables recorded in `his_schema_migrations`. An empty ledger records no migration. This state is inconsistent. FAIL and stop. |
+| ALREADY INITIALIZED — NOT A FRESH INITIALIZATION | Ledger `version` is `0001_his_foundation_schema.php`, the recorded `checksum` matches the file SHA-256, and the tables are exactly the six names above | The unmanaged-table check is skipped because the ledger has a row. The matching checksum stays applied. With no other repository migration, the runner reports `Nothing to apply.` | Section 1 is satisfied because the tables are recorded through `his_schema_migrations`. Do not initialize this database again. |
+| FAIL — checksum mismatch | A ledger row for `0001_his_foundation_schema.php` has a `checksum` that differs from the file SHA-256 | The runner stops with `his_migration_checksum_mismatch`. | FAIL and stop. Do not re-run the migration from this package. |
+| FAIL — unmanaged tables | The ledger is absent or has 0 rows, and at least one table other than `his_schema_migrations` is present | The runner stops with `his_migration_target_not_empty`. | FAIL and stop. Record every table name. |
+| FAIL — inconsistent migration state | Any other combination, including a ledger `version` other than `0001_his_foundation_schema.php`, a matching ledger row with a missing or extra table, or ledger rows that do not account for the tables present | If the ledger has any row, the runner skips the unmanaged-table check. It still stops on a checksum mismatch for a known migration file. It does not repair an inconsistent table list. | FAIL and stop. Do not treat the skipped unmanaged-table check as a pass. |
 
-If the ledger has rows and the table list also contains a table that is not one of the tables created by the recorded migration, record that fact. Do not treat the runner's skipped unmanaged-table check as a Section 1 pass. Section 5 of the runbook lists the tables expected only after the HIS migration has been applied: `his_audit_chain_heads`, `his_foundation_files`, `his_org_units`, `his_schema_migrations`, `his_sensitive_audit_log`, and `his_user_unit_assignments`. That list is a post-migration check, not the preflight pass condition.
+An already initialized database must not be initialized again. A fresh initialization may be considered only when the classification is one of the two FRESH states and every mandatory preflight item is PASS. FAIL stops the preflight.
 
 ## 7. Evidence this package still does not collect with SQL
 
@@ -277,7 +285,7 @@ Mandatory Section 1 requirements for this preflight are:
 - `log_bin` and `log_bin_trust_function_creators` recorded.
 - ERP migrations `291` through `298` recorded as applied, and `299_his_rbac_permissions.sql` not recorded as applied.
 - HIS permission count and HIS role count both recorded as 0.
-- `admin_his` state recorded. Section 1 passes when the database does not exist, or when it exists and has zero tables. An empty ledger, applied migration records, or unmanaged tables are not a pass for this pre-initialization collection.
+- `admin_his` classification recorded from Section 6.4.
 - Full logical backup of `admin_rateb-erp` recorded, covering at least `rateb_permissions`, `rateb_roles`, `rateb_role_permissions`, `rateb_user_roles`, and `rateb_migrations`.
 - Backup of `admin_his` recorded when that database exists. If it does not exist, record that the runbook condition "if it exists" does not apply.
 - Restore of those backups confirmed by an actual restore test.
@@ -289,6 +297,12 @@ The runbook does not authorize a waiver of any of these requirements. This packa
 
 The authenticated access checks and the "no role assigned" checklist item are collection records in this package. They also require PASS. They are not a substitute for the Section 1 records above.
 
-For `admin_his`, the ticket line must use one state from Section 6.4.
+For `admin_his`, the ticket line must use one classification from Section 6.4.
 
-A completed evidence ticket is not initialization approval. Approval of PR #23 is not initialization approval. This package does not initialize `admin_his`. Production initialization stays blocked until a later, separate approval is given after every mandatory item above is PASS.
+A fresh initialization requires every mandatory item above to be PASS, and the `admin_his` classification to be `FRESH — database does not exist` or `FRESH — database exists with zero tables`.
+
+`ALREADY INITIALIZED — NOT A FRESH INITIALIZATION` means the HIS schema is already present and accounted for. Do not initialize that database again. That classification is not a fresh-initialization PASS.
+
+Any `FAIL` classification stops the preflight.
+
+A completed evidence ticket is not initialization approval. Approval of PR #23 is not initialization approval. This package does not initialize `admin_his`. Production initialization stays blocked until a later, separate approval is given.
