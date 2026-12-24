@@ -356,3 +356,34 @@ $adminSection = static function (
         }
     }, $sectionBadge, $badgeClass, $badgeTitleKey);
 };
+
+$navClusterHtml = static function (string $title, string $icon, string $html) use ($renderNavGroup): void {
+    if (trim(strip_tags($html)) === '' && !str_contains($html, 'rateb-nav-')) {
+        return;
+    }
+    $hasActive = str_contains($html, ' active') || str_contains($html, ' is-open');
+    $renderNavGroup($title, $icon, $hasActive, static function () use ($html): void {
+        echo $html;
+    });
+};
+
+$navCluster = static function (string $title, string $icon, callable $renderBody) use ($navClusterHtml): void {
+    ob_start();
+    $renderBody();
+    $navClusterHtml($title, $icon, (string) ob_get_clean());
+};
+
+$navClusterStack = [];
+$navClusterBegin = static function (string $title, string $icon) use (&$navClusterStack): void {
+    $navClusterStack[] = [$title, $icon];
+    ob_start();
+};
+$navClusterEnd = static function () use (&$navClusterStack, $navClusterHtml): void {
+    $frame = array_pop($navClusterStack);
+    $html = (string) ob_get_clean();
+    if (!is_array($frame)) {
+        echo $html;
+        return;
+    }
+    $navClusterHtml((string) $frame[0], (string) $frame[1], $html);
+};

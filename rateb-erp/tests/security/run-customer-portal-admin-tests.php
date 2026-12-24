@@ -773,7 +773,7 @@ $check('entity resource website-portal-users maps view/manage', ($entityPerms['w
 ]);
 $opsSrc = (string) file_get_contents($root . '/routes/modules/ops.php');
 $check('routes file is loaded from the Website block in ops.php', strpos($opsSrc, "require RATEB_ROOT . '/routes/modules/website-portal-users.php';") !== false);
-$navSrc = (string) file_get_contents($root . '/views/partials/sidebar-ops-nav.php');
+$navSrc = (string) file_get_contents($root . '/views/layouts/main.php');
 $check('sidebar: Portal Users entry uses website.portal.view', strpos($navSrc, "['website/portal-users', \$websitePortalUsersLabel, 'fa-user-shield', 'website', 'website.portal.view']") !== false);
 
 // --- CSRF (static): every POST handler runs guardPost() before the service

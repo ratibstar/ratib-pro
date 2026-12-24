@@ -132,6 +132,59 @@ body.has-tenant-logo .rateb-main {
     margin: 0.12rem 0.4rem;
 }
 
+.rateb-nav-group > .rateb-nav-group-body > .rateb-nav-group {
+    margin: 0.08rem 0.15rem 0.08rem 0.35rem;
+}
+
+.rateb-nav-group > .rateb-nav-group-body > .rateb-nav-link {
+    margin-inline-start: 0.55rem;
+}
+
+.rateb-his-module-card {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    min-height: 3.4rem;
+    padding: 0.75rem 0.9rem;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 10px;
+    color: inherit;
+    text-decoration: none;
+}
+
+.rateb-his-module-card:hover {
+    border-color: rgba(148, 163, 184, 0.45);
+}
+
+.rateb-his-phases {
+    display: grid;
+    gap: 0.45rem;
+    padding-inline-start: 1.2rem;
+}
+
+.rateb-his-phases li {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+    align-items: center;
+}
+
+.rateb-his-phase-status {
+    flex-shrink: 0;
+    font-size: 0.78rem;
+    padding: 0.12rem 0.45rem;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.16);
+}
+
+.rateb-his-phase-status--complete {
+    background: rgba(34, 197, 94, 0.16);
+}
+
+.rateb-his-phase-status--in_progress {
+    background: rgba(59, 130, 246, 0.16);
+}
+
 .rateb-nav-group-toggle {
     display: flex;
     align-items: center;

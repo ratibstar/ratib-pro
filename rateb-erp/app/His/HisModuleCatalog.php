@@ -43,22 +43,22 @@ final class HisModuleCatalog
     public static function modules(): array
     {
         return [
-            ['slug' => 'foundation', 'phase' => 4, 'icon' => 'fa-sitemap', 'title_ar' => 'الأساس المشترك', 'title_en' => 'Shared foundation', 'reuses' => 'companies, branches, users, roles', 'clinical' => false],
-            ['slug' => 'facility', 'phase' => 4, 'icon' => 'fa-hospital', 'title_ar' => 'المنشآت والأقسام', 'title_en' => 'Facilities and departments', 'reuses' => 'companies, branches', 'clinical' => false],
-            ['slug' => 'patients', 'phase' => 6, 'icon' => 'fa-id-card', 'title_ar' => 'سجل المرضى', 'title_en' => 'Patient registry', 'reuses' => 'companies', 'clinical' => true],
-            ['slug' => 'appointments', 'phase' => 6, 'icon' => 'fa-calendar-check', 'title_ar' => 'المواعيد', 'title_en' => 'Appointments', 'reuses' => 'branches, users', 'clinical' => true],
-            ['slug' => 'encounters', 'phase' => 6, 'icon' => 'fa-notes-medical', 'title_ar' => 'الزيارات والملف الطبي', 'title_en' => 'Encounters and EMR', 'reuses' => 'users, branches', 'clinical' => true],
-            ['slug' => 'orders', 'phase' => 6, 'icon' => 'fa-file-medical', 'title_ar' => 'الأوامر الطبية', 'title_en' => 'Clinical orders', 'reuses' => 'users', 'clinical' => true],
-            ['slug' => 'pharmacy', 'phase' => 6, 'icon' => 'fa-pills', 'title_ar' => 'الصيدلية', 'title_en' => 'Pharmacy', 'reuses' => 'inventory, warehouses', 'clinical' => true],
-            ['slug' => 'laboratory', 'phase' => 6, 'icon' => 'fa-flask', 'title_ar' => 'المختبر', 'title_en' => 'Laboratory', 'reuses' => 'users', 'clinical' => true],
-            ['slug' => 'radiology', 'phase' => 6, 'icon' => 'fa-x-ray', 'title_ar' => 'الأشعة', 'title_en' => 'Radiology', 'reuses' => 'users', 'clinical' => true],
-            ['slug' => 'billing', 'phase' => 5, 'icon' => 'fa-file-invoice-dollar', 'title_ar' => 'الفوترة الطبية', 'title_en' => 'Medical billing', 'reuses' => 'accounting, invoices', 'clinical' => false],
-            ['slug' => 'inventory', 'phase' => 5, 'icon' => 'fa-boxes-stacked', 'title_ar' => 'مخزون المستلزمات', 'title_en' => 'Clinical inventory', 'reuses' => 'inventory, batches', 'clinical' => false],
-            ['slug' => 'workforce', 'phase' => 5, 'icon' => 'fa-user-doctor', 'title_ar' => 'الكادر الطبي', 'title_en' => 'Clinical workforce', 'reuses' => 'employees, users, roles', 'clinical' => false],
-            ['slug' => 'inpatient', 'phase' => 6, 'icon' => 'fa-bed', 'title_ar' => 'التنويم والأسرة', 'title_en' => 'Inpatient and beds', 'reuses' => 'branches', 'clinical' => true],
-            ['slug' => 'specialty', 'phase' => 7, 'icon' => 'fa-heart-pulse', 'title_ar' => 'التخصصات', 'title_en' => 'Specialty modules', 'reuses' => 'branches, users', 'clinical' => true],
-            ['slug' => 'integrations', 'phase' => 8, 'icon' => 'fa-plug', 'title_ar' => 'التكاملات', 'title_en' => 'Integrations', 'reuses' => 'accounting', 'clinical' => false],
-            ['slug' => 'audit', 'phase' => 4, 'icon' => 'fa-shield-halved', 'title_ar' => 'التدقيق والصلاحيات', 'title_en' => 'Audit and permissions', 'reuses' => 'users, roles', 'clinical' => false],
+            ['slug' => 'foundation', 'phase' => 4, 'icon' => 'fa-sitemap', 'title_ar' => 'الأساس المشترك', 'title_en' => 'Shared foundation', 'reuses' => 'companies, branches, users, roles', 'reuses_ar' => 'الشركات، الفروع، المستخدمون، الأدوار', 'clinical' => false],
+            ['slug' => 'facility', 'phase' => 4, 'icon' => 'fa-hospital', 'title_ar' => 'المنشآت والأقسام', 'title_en' => 'Facilities and departments', 'reuses' => 'companies, branches', 'reuses_ar' => 'الشركات، الفروع', 'clinical' => false],
+            ['slug' => 'patients', 'phase' => 6, 'icon' => 'fa-id-card', 'title_ar' => 'سجل المرضى', 'title_en' => 'Patient registry', 'reuses' => 'companies', 'reuses_ar' => 'الشركات', 'clinical' => true],
+            ['slug' => 'appointments', 'phase' => 6, 'icon' => 'fa-calendar-check', 'title_ar' => 'المواعيد', 'title_en' => 'Appointments', 'reuses' => 'branches, users', 'reuses_ar' => 'الفروع، المستخدمون', 'clinical' => true],
+            ['slug' => 'encounters', 'phase' => 6, 'icon' => 'fa-notes-medical', 'title_ar' => 'الزيارات والملف الطبي', 'title_en' => 'Encounters and EMR', 'reuses' => 'users, branches', 'reuses_ar' => 'المستخدمون، الفروع', 'clinical' => true],
+            ['slug' => 'orders', 'phase' => 6, 'icon' => 'fa-file-medical', 'title_ar' => 'الأوامر الطبية', 'title_en' => 'Clinical orders', 'reuses' => 'users', 'reuses_ar' => 'المستخدمون', 'clinical' => true],
+            ['slug' => 'pharmacy', 'phase' => 6, 'icon' => 'fa-pills', 'title_ar' => 'الصيدلية', 'title_en' => 'Pharmacy', 'reuses' => 'inventory, warehouses', 'reuses_ar' => 'المخزون، المستودعات', 'clinical' => true],
+            ['slug' => 'laboratory', 'phase' => 6, 'icon' => 'fa-flask', 'title_ar' => 'المختبر', 'title_en' => 'Laboratory', 'reuses' => 'users', 'reuses_ar' => 'المستخدمون', 'clinical' => true],
+            ['slug' => 'radiology', 'phase' => 6, 'icon' => 'fa-x-ray', 'title_ar' => 'الأشعة', 'title_en' => 'Radiology', 'reuses' => 'users', 'reuses_ar' => 'المستخدمون', 'clinical' => true],
+            ['slug' => 'billing', 'phase' => 5, 'icon' => 'fa-file-invoice-dollar', 'title_ar' => 'الفوترة الطبية', 'title_en' => 'Medical billing', 'reuses' => 'accounting, invoices', 'reuses_ar' => 'المحاسبة، الفواتير', 'clinical' => false],
+            ['slug' => 'inventory', 'phase' => 5, 'icon' => 'fa-boxes-stacked', 'title_ar' => 'مخزون المستلزمات', 'title_en' => 'Clinical inventory', 'reuses' => 'inventory, batches', 'reuses_ar' => 'المخزون، الدفعات', 'clinical' => false],
+            ['slug' => 'workforce', 'phase' => 5, 'icon' => 'fa-user-doctor', 'title_ar' => 'الكادر الطبي', 'title_en' => 'Clinical workforce', 'reuses' => 'employees, users, roles', 'reuses_ar' => 'الموظفون، المستخدمون، الأدوار', 'clinical' => false],
+            ['slug' => 'inpatient', 'phase' => 6, 'icon' => 'fa-bed', 'title_ar' => 'التنويم والأسرة', 'title_en' => 'Inpatient and beds', 'reuses' => 'branches', 'reuses_ar' => 'الفروع', 'clinical' => true],
+            ['slug' => 'specialty', 'phase' => 7, 'icon' => 'fa-heart-pulse', 'title_ar' => 'التخصصات', 'title_en' => 'Specialty modules', 'reuses' => 'branches, users', 'reuses_ar' => 'الفروع، المستخدمون', 'clinical' => true],
+            ['slug' => 'integrations', 'phase' => 8, 'icon' => 'fa-plug', 'title_ar' => 'التكاملات', 'title_en' => 'Integrations', 'reuses' => 'accounting', 'reuses_ar' => 'المحاسبة', 'clinical' => false],
+            ['slug' => 'audit', 'phase' => 4, 'icon' => 'fa-shield-halved', 'title_ar' => 'التدقيق والصلاحيات', 'title_en' => 'Audit and permissions', 'reuses' => 'users, roles', 'reuses_ar' => 'المستخدمون، الأدوار', 'clinical' => false],
         ];
     }
 
@@ -78,13 +78,13 @@ final class HisModuleCatalog
     public static function erpReuse(): array
     {
         return [
-            ['erp' => 'rateb_companies', 'his_use' => 'tenant / organization'],
-            ['erp' => 'rateb_branches', 'his_use' => 'facility'],
-            ['erp' => 'rateb_users', 'his_use' => 'login identity'],
-            ['erp' => 'rateb_roles / permissions', 'his_use' => 'authorization'],
-            ['erp' => 'inventory / warehouses / batches', 'his_use' => 'pharmacy and supplies'],
-            ['erp' => 'accounting / invoices', 'his_use' => 'medical billing postings'],
-            ['erp' => 'HR employees', 'his_use' => 'practitioners linked to users'],
+            ['erp' => 'rateb_companies', 'his_use' => 'tenant / organization', 'erp_ar' => 'الشركات', 'erp_en' => 'Companies', 'use_ar' => 'المستأجر والمنشأة', 'use_en' => 'Tenant and organization'],
+            ['erp' => 'rateb_branches', 'his_use' => 'facility', 'erp_ar' => 'الفروع', 'erp_en' => 'Branches', 'use_ar' => 'المنشأة الطبية', 'use_en' => 'Medical facility'],
+            ['erp' => 'rateb_users', 'his_use' => 'login identity', 'erp_ar' => 'المستخدمون', 'erp_en' => 'Users', 'use_ar' => 'هوية الدخول', 'use_en' => 'Login identity'],
+            ['erp' => 'rateb_roles / permissions', 'his_use' => 'authorization', 'erp_ar' => 'الأدوار والصلاحيات', 'erp_en' => 'Roles and permissions', 'use_ar' => 'التفويض', 'use_en' => 'Authorization'],
+            ['erp' => 'inventory / warehouses / batches', 'his_use' => 'pharmacy and supplies', 'erp_ar' => 'المخزون والمستودعات والدفعات', 'erp_en' => 'Inventory, warehouses, and batches', 'use_ar' => 'الصيدلية والمستلزمات', 'use_en' => 'Pharmacy and supplies'],
+            ['erp' => 'accounting / invoices', 'his_use' => 'medical billing postings', 'erp_ar' => 'المحاسبة والفواتير', 'erp_en' => 'Accounting and invoices', 'use_ar' => 'ترحيل الفوترة الطبية', 'use_en' => 'Medical billing postings'],
+            ['erp' => 'HR employees', 'his_use' => 'practitioners linked to users', 'erp_ar' => 'موظفو الموارد البشرية', 'erp_en' => 'HR employees', 'use_ar' => 'الممارسون المرتبطون بالمستخدمين', 'use_en' => 'Practitioners linked to users'],
         ];
     }
 }

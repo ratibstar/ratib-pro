@@ -24,6 +24,7 @@ final class HisController extends Controller
             'modules' => HisModuleCatalog::modules(),
             'reuse' => HisModuleCatalog::erpReuse(),
             'clinicalOpen' => HisAccess::clinicalOpen(),
+            'canSeeTechnical' => self::canSeeTechnicalDetails(),
         ], 'main');
     }
 
@@ -40,11 +41,26 @@ final class HisController extends Controller
             return;
         }
 
+        $locale = function_exists('rateb_locale') ? strtolower((string) rateb_locale()) : 'ar';
+        $moduleTitle = str_starts_with($locale, 'ar')
+            ? (string) ($module['title_ar'] ?? __('his_nav'))
+            : (string) ($module['title_en'] ?? __('his_nav'));
+
         $this->view('his/module', [
-            'title' => __('his_nav'),
+            'title' => $moduleTitle,
             'module' => $module,
             'probe' => HisDatabase::probe(),
             'clinicalOpen' => HisAccess::clinicalOpen(),
+            'canSeeTechnical' => self::canSeeTechnicalDetails(),
         ], 'main');
+    }
+
+    private static function canSeeTechnicalDetails(): bool
+    {
+        if (function_exists('rateb_is_super_admin') && rateb_is_super_admin()) {
+            return true;
+        }
+
+        return function_exists('rateb_can') && rateb_can('settings.manage');
     }
 }
