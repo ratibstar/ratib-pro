@@ -84,6 +84,15 @@
     margin-inline-start: 0;
 }
 
+[dir="rtl"] .rateb-nav-link .rateb-lucide,
+[dir="rtl"] .rateb-nav-group-toggle .rateb-lucide {
+    margin-inline-start: 0;
+}
+
+[dir="rtl"] .rateb-his-nav-group .rateb-nav-link {
+    padding: 0.4rem 1.85rem 0.4rem 0.85rem;
+}
+
 [dir="rtl"] .rateb-topbar {
     flex-direction: row;
     padding-inline: 1.35rem 1.5rem;

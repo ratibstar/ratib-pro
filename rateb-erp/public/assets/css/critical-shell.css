@@ -54,6 +54,9 @@ button.rateb-nav-link{width:calc(100% - 1rem);background:transparent;border-top:
 .rateb-nav-link.active{background:linear-gradient(135deg,var(--rateb-gradient-from,var(--rateb-sidebar-active)),var(--rateb-gradient-to,var(--rateb-accent)));color:#fff;border-left-color:var(--rateb-accent)}
 .rateb-nav-link i{width:1.15rem;flex-shrink:0;text-align:center}
 .rateb-nav-link span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rateb-lucide{width:1.05rem;height:1.05rem;flex-shrink:0;display:block}
+.rateb-nav-link span.rateb-nav-status{flex:0 0 auto;font-size:.62rem;font-weight:700}
+.rateb-nav-link--planned{cursor:default;opacity:.78;pointer-events:none}
 .rateb-main{flex:1 1 auto;margin-left:268px;width:calc(100% - 268px);max-width:calc(100% - 268px);display:flex;flex-direction:column;min-width:0}
 .rateb-topbar{background:var(--rateb-surface);border-bottom:1px solid var(--rateb-border);padding:.75rem 1.5rem;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:900}
 .rateb-content{padding:1.5rem}

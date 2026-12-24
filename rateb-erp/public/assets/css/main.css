@@ -974,3 +974,62 @@ body.has-tenant-logo .rateb-main {
         top: 8.25rem;
     }
 }
+
+.rateb-lucide {
+    width: 1.05rem;
+    height: 1.05rem;
+    flex-shrink: 0;
+    display: block;
+}
+
+.rateb-nav-group-toggle .rateb-lucide.rateb-nav-group-icon {
+    width: 1rem;
+    height: 1rem;
+    opacity: 0.9;
+}
+
+.rateb-nav-link .rateb-lucide {
+    width: 1.05rem;
+    height: 1.05rem;
+    opacity: 0.92;
+}
+
+.rateb-his-nav-group .rateb-nav-link {
+    gap: 0.55rem;
+    padding-block: 0.4rem;
+}
+
+.rateb-nav-link span.rateb-nav-status {
+    flex: 0 0 auto;
+    max-width: 4.6rem;
+    padding: 0.05rem 0.35rem;
+    border-radius: 999px;
+    font-size: 0.62rem;
+    font-weight: 700;
+    line-height: 1.3;
+    letter-spacing: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.rateb-nav-status--partial {
+    background: rgba(251, 191, 36, 0.18);
+    color: #fde68a;
+}
+
+.rateb-nav-status--planned {
+    background: rgba(148, 163, 184, 0.18);
+    color: #cbd5e1;
+}
+
+.rateb-nav-link--planned {
+    cursor: default;
+    opacity: 0.78;
+    pointer-events: none;
+}
+
+.rateb-nav-link--planned:hover {
+    background: transparent;
+    color: var(--rateb-sidebar-text);
+}

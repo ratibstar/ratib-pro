@@ -9,9 +9,15 @@ $root = dirname(__DIR__, 2);
 require_once $root . '/app/His/HisDatabase.php';
 require_once $root . '/app/His/HisModuleCatalog.php';
 require_once $root . '/app/His/HisAccess.php';
+require_once $root . '/app/His/FacilityWorkspaceCatalog.php';
+require_once $root . '/app/His/HisNavigationCatalog.php';
+require_once $root . '/app/His/HisLucideIcons.php';
 
+use Rateb\App\His\HisAccess;
 use Rateb\App\His\HisDatabase;
+use Rateb\App\His\HisLucideIcons;
 use Rateb\App\His\HisModuleCatalog;
+use Rateb\App\His\HisNavigationCatalog;
 
 $failed = 0;
 $passed = 0;
@@ -36,11 +42,118 @@ $assert(HisModuleCatalog::module('pharmacy')['reuses'] === 'inventory, warehouse
 $assert(count(HisModuleCatalog::erpReuse()) >= 7, 'ERP master-data reuse map is present');
 
 $sidebar = (string) file_get_contents($root . '/views/partials/sidebar-his-nav.php');
-$assert(str_contains($sidebar, 'his_nav_home'), 'sidebar partial uses HIS home label');
-$assert(str_contains($sidebar, 'fa-hospital'), 'sidebar partial uses HIS icon');
-$assert(str_contains($sidebar, 'his/laboratory'), 'sidebar includes laboratory');
-$assert(str_contains($sidebar, 'his/radiology'), 'sidebar includes radiology');
+$assert(str_contains($sidebar, 'HisNavigationCatalog'), 'sidebar partial uses the HIS navigation catalog');
+$assert(str_contains($sidebar, 'HisLucideIcons'), 'sidebar partial uses Lucide icons');
+$assert(str_contains($sidebar, 'data-nav-group-toggle'), 'HIS groups stay collapsible');
+$assert(str_contains($sidebar, 'data-rateb-nav-lazy'), 'collapsed HIS groups keep the lazy sidebar pattern');
+$assert(str_contains($sidebar, 'rateb-nav-link--planned'), 'planned HIS modules are marked in the sidebar');
+$assert(str_contains($sidebar, 'data-his-nav-planned'), 'planned HIS modules render as non-clickable items');
+$assert(str_contains($sidebar, 'rateb_entity_perms'), 'HIS ERP links reuse existing entity permission checks');
+$assert(str_contains($sidebar, 'facilityTypeForNav'), 'HIS navigation uses the tenant facility type');
 $assert(!str_contains($sidebar, 'target="_blank"'), 'HIS sidebar stays in the current tab');
+$assert(!str_contains($sidebar, 'his/blood-bank'), 'planned blood bank has no fabricated route');
+$assert(HisNavigationCatalog::hrefFor(['status' => HisNavigationCatalog::PLANNED, 'href' => 'his/blood-bank'], true) === null, 'planned blood bank never resolves to a route');
+
+$navCounts = HisNavigationCatalog::counts();
+$assert($navCounts['groups'] === 21, 'HIS navigation has 21 groups');
+$assert($navCounts['items'] >= 120, 'HIS navigation includes the approved submodules');
+$assert($navCounts['existing'] > 0 && $navCounts['partial'] > 0 && $navCounts['planned'] > 0, 'HIS navigation separates existing, partial, and planned modules');
+$assert(HisAccess::clinicalOpen() === false, 'clinical chart access stays closed');
+
+$plannedHaveRoutes = false;
+$partialUseShells = true;
+$icons = HisLucideIcons::paths();
+foreach (HisNavigationCatalog::groups() as $group) {
+    $assert(isset($icons[$group['icon']]), 'group icon exists for ' . $group['id']);
+    foreach ($group['items'] as $item) {
+        $assert(isset($icons[$item['icon']]), 'item icon exists for ' . $item['id']);
+        if (($item['status'] ?? '') === HisNavigationCatalog::PLANNED && !empty($item['href'])) {
+            $plannedHaveRoutes = true;
+        }
+        if (($item['status'] ?? '') === HisNavigationCatalog::PARTIAL) {
+            $href = (string) ($item['href'] ?? '');
+            if ($href === '' || !str_starts_with($href, 'his/')) {
+                $partialUseShells = false;
+            }
+            $slug = substr($href, 4);
+            if (HisModuleCatalog::module($slug) === null) {
+                $partialUseShells = false;
+            }
+        }
+    }
+}
+$assert(!$plannedHaveRoutes, 'planned modules have no routes');
+$assert($partialUseShells, 'partial modules reuse existing HIS shell routes');
+
+$routeBlob = '';
+$routeFiles = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root . '/routes'));
+foreach ($routeFiles as $routeFile) {
+    if ($routeFile->isFile() && str_ends_with($routeFile->getFilename(), '.php')) {
+        $routeBlob .= (string) file_get_contents($routeFile->getPathname());
+    }
+}
+$missingRoutes = [];
+foreach (HisNavigationCatalog::linkedHrefs(true) as $href) {
+    if ($href === 'his') {
+        if (!str_contains($routeBlob, "his')") && !str_contains($routeBlob, "'his'")) {
+            $missingRoutes[] = $href;
+        }
+        continue;
+    }
+    if (str_starts_with($href, 'his/')) {
+        $slug = substr($href, 4);
+        if (HisModuleCatalog::module($slug) === null || !str_contains($routeBlob, 'his/{slug}')) {
+            $missingRoutes[] = $href;
+        }
+        continue;
+    }
+    $needle = $href;
+    if (!str_contains($routeBlob, $needle) && !str_contains($routeBlob, "'" . $needle . "'") && !str_contains($routeBlob, '/' . $needle)) {
+        $missingRoutes[] = $href;
+    }
+}
+$assert($missingRoutes === [], 'every existing HIS navigation link maps to a registered route');
+$bloodBank = null;
+foreach (HisNavigationCatalog::groups() as $group) {
+    foreach ($group['items'] as $item) {
+        if (($item['id'] ?? '') === 'blood-bank') {
+            $bloodBank = $item;
+        }
+    }
+}
+$assert(is_array($bloodBank) && ($bloodBank['status'] ?? '') === HisNavigationCatalog::PLANNED && empty($bloodBank['href']), 'blood bank stays a planned item with no route');
+$clinicLab = [];
+foreach (HisNavigationCatalog::visibleGroups('clinic') as $group) {
+    foreach ($group['items'] as $item) {
+        $clinicLab[] = (string) ($item['id'] ?? '');
+    }
+}
+$assert(!in_array('blood-bank', $clinicLab, true), 'clinic facility type does not expose blood bank');
+
+$hospitalGroups = HisNavigationCatalog::visibleGroups('hospital');
+$clinicGroups = HisNavigationCatalog::visibleGroups('clinic');
+$labGroups = HisNavigationCatalog::visibleGroups('laboratory');
+$pharmacyGroups = HisNavigationCatalog::visibleGroups('pharmacy');
+$groupIds = static fn (array $groups): array => array_map(static fn (array $group): string => (string) $group['id'], $groups);
+$assert(count($hospitalGroups) === 21, 'hospital workspace shows all 21 HIS groups');
+$assert(!in_array('inpatient', $groupIds($clinicGroups), true), 'clinic workspace hides inpatient care');
+$assert(!in_array('surgery', $groupIds($clinicGroups), true), 'clinic workspace hides surgery');
+$assert(!in_array('radiology', $groupIds($labGroups), true), 'laboratory workspace hides radiology');
+$assert(!in_array('pharmacy', $groupIds($labGroups), true), 'laboratory workspace hides pharmacy');
+$assert(in_array('pharmacy', $groupIds($pharmacyGroups), true), 'pharmacy workspace keeps pharmacy');
+$assert(!in_array('laboratory', $groupIds($pharmacyGroups), true), 'pharmacy workspace hides laboratory');
+
+$reuseHrefs = [];
+foreach (HisNavigationCatalog::groups() as $group) {
+    foreach ($group['items'] as $item) {
+        if (!empty($item['erp'])) {
+            $reuseHrefs[] = (string) $item['href'];
+        }
+    }
+}
+foreach (['inventory', 'warehouses', 'purchase-orders', 'suppliers', 'assets', 'hr/employees', 'payroll', 'accounting', 'cash-vouchers'] as $erpHref) {
+    $assert(in_array($erpHref, $reuseHrefs, true), 'HIS navigation reuses ERP route ' . $erpHref);
+}
 
 $ops = (string) file_get_contents($root . '/views/partials/sidebar-ops-nav.php');
 $assert(str_contains($ops, 'sidebar-his-nav.php'), 'ops sidebar includes HIS nav');
@@ -65,6 +178,19 @@ $assert(str_contains($ar, "'attachments' => 'المرفقات'"), 'Arabic attach
 $assert(str_contains($en, "'attachments' => 'Attachments'"), 'English attachments label exists');
 $assert(str_contains($ar, "'his_nav_laboratory' => 'المختبر'"), 'Arabic laboratory nav label exists');
 $assert(str_contains($en, "'his_nav_pharmacy' => 'Pharmacy'"), 'English pharmacy nav label exists');
+$enMap = include $root . '/config/lang/en.php';
+$arMap = include $root . '/config/lang/ar.php';
+$missingLabels = [];
+foreach (HisNavigationCatalog::labelKeys() as $labelKey) {
+    if (!isset($enMap[$labelKey]) || !isset($arMap[$labelKey])) {
+        $missingLabels[] = $labelKey;
+    }
+}
+$assert($missingLabels === [], 'every HIS navigation label has Arabic and English text');
+$assert(($arMap['his_nav_group_overview'] ?? '') === 'النظرة العامة ولوحات المتابعة', 'Arabic overview group label is Arabic only');
+$assert(($enMap['his_nav_group_overview'] ?? '') === 'Overview and dashboards', 'English overview group label is English only');
+$assert(($arMap['his_nav_status_planned'] ?? '') === 'مخطط', 'Arabic planned status label exists');
+$assert(($enMap['his_nav_status_partial'] ?? '') === 'Partial', 'English partial status label exists');
 $assert(str_contains($ar, "'theme_sunset_dark' => 'غروب داكن'"), 'Arabic sunset dark palette label exists');
 $assert(str_contains($en, "'theme_royal_light' => 'Royal Light'"), 'English royal light palette label exists');
 $posEn = (string) file_get_contents($root . '/modules/pos/config/lang/en.php');
