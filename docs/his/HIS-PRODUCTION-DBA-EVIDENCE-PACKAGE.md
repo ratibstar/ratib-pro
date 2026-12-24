@@ -2,7 +2,9 @@
 
 Read-only collection sheet for Section 1 of [`HIS-PRODUCTION-ROLLOUT-RUNBOOK.md`](HIS-PRODUCTION-ROLLOUT-RUNBOOK.md).
 
-This package does not authorize initialization. Do not run `INSERT`, `UPDATE`, `DELETE`, `CREATE`, `ALTER`, `DROP`, `GRANT`, `SET GLOBAL`, migrations, bootstrap, or account changes. Paste each SQL block into phpMyAdmin SQL and record the raw result on the change ticket.
+This package does not authorize production initialization. Approval of PR #23, a review of this file, or a PASS result on the change ticket does not authorize creating `admin_his`, running migrations, bootstrap, grants, or any other production database step. Those steps require a later, separate initialization approval. The runbook assigns production steps to named roles on a change ticket. It does not authorize a waiver of any Section 1 requirement, and this package does not create one.
+
+Do not run `INSERT`, `UPDATE`, `DELETE`, `CREATE`, `ALTER`, `DROP`, `GRANT`, `SET GLOBAL`, migrations, bootstrap, or account changes. Paste each SQL block into phpMyAdmin SQL and record the raw result on the change ticket.
 
 Schema names below were confirmed from the repository before this package was updated:
 
@@ -67,7 +69,7 @@ phpMyAdmin instructions, read-only:
 4. In the filter box, type `log_bin`. Do not click **Edit** or **Save**.
 5. Record the **Value** of the row whose variable name is `log_bin`. phpMyAdmin may display the name with spaces, as `log bin`. Ignore other rows such as `log_bin_basename` or `log_bin_index`.
 6. Change the filter to `log_bin_trust_function_creators`. Record the **Value** of that row only. Do not click **Edit** or **Save**.
-7. If the page says there is not enough privilege to view server variables, record that message and use the `SELECT @@GLOBAL...` statement above instead. If that statement also fails, mark this item **NOT VERIFIED**.
+7. If the page says there is not enough privilege to view server variables, record that message and use the `SELECT @@GLOBAL...` statement above instead. If that statement also fails, mark this item **NOT VERIFIED**. Recording the values is a mandatory Section 1 requirement. **NOT VERIFIED** is not a pass.
 
 Expected interpretation, from Section 5: these values are needed before the HIS migration. If `@@log_bin = 1` and `@@log_bin_trust_function_creators = 0`, `CREATE TRIGGER` fails for a non-SUPER account with error 1419, and the HIS migration runner stops with `his_migration_binlog_trigger_privilege` before any DDL. Recording the current values does not authorize changing them.
 
@@ -148,7 +150,7 @@ WHERE SCHEMA_NAME = 'admin_his';
 
 | Result | Meaning |
 |---|---|
-| 0 rows | `admin_his` does not exist, provided the DBA account can see every database. Stop Section 6 here. Do not run the table-count or migration-state queries. Record "database does not exist". |
+| 0 rows | `admin_his` does not exist, provided the DBA account can see every database. Do not run the table-count or migration-state queries. Record the Section 6.4 state "Missing database". |
 | 1 row, `SCHEMA_NAME` = `admin_his` | `admin_his` exists. Continue to 6.2. |
 | More than 1 row, or an error | Record the raw result and stop. |
 
@@ -175,15 +177,17 @@ SHOW TABLES FROM admin_his;
 
 | Result | Meaning |
 |---|---|
-| `table_count` = 0, and both listings return no rows | Database exists and contains zero tables. |
+| `table_count` = 0, and both listings return no rows | Database exists and contains zero tables. Continue to 6.3 only to confirm the ledger table is absent. Do not run the ledger `SELECT`. |
 | `table_count` > 0 | Database exists and contains tables. Record every `TABLE_NAME` and `TABLE_TYPE`. Continue to 6.3. |
 | The three results disagree, or any statement errors | Record the raw results and stop. |
 
-The HIS runner treats a database with no ledger rows as empty only when it has no tables other than `his_schema_migrations`. It refuses unmanaged tables with `his_migration_target_not_empty`.
-
 ### 6.3 HIS migration state, only when 6.1 returned `admin_his`
 
-First confirm whether the ledger table confirmed in `HisMigrationRunner` is present:
+`HisMigrationRunner` connects to the already selected HIS database. It does not create `admin_his`. If the ledger table is absent, `appliedChecksums()` returns no rows. If the ledger table exists, the runner reads `version` and `checksum`. It stores the migration file name in `version` and the file SHA-256 in `checksum` when a migration is applied. The only migration file in `rateb-erp/migrations-his/` is `0001_his_foundation_schema.php`.
+
+When the ledger has no rows, the runner counts tables other than `his_schema_migrations`. A count above zero stops the run with `his_migration_target_not_empty`. When the ledger has at least one row, that unmanaged-table check is skipped. The runner then compares each recorded `checksum` with the current file and stops on `his_migration_checksum_mismatch` if they differ. A recorded migration whose checksum matches is left applied. If every repository migration is already recorded, the runner reports `Nothing to apply.`
+
+First confirm whether the ledger table is present:
 
 ```sql
 SELECT TABLE_NAME
@@ -194,7 +198,7 @@ WHERE TABLE_SCHEMA = 'admin_his'
 
 | Result | Meaning |
 |---|---|
-| 0 rows | The ledger table is absent. Do not run the ledger `SELECT`. If 6.2 recorded zero tables, record "no HIS migration ledger". If 6.2 recorded other tables, record those table names and stop. |
+| 0 rows | The ledger table is absent. Do not run the ledger `SELECT`. |
 | 1 row | The ledger table exists. Run the ledger query below. |
 
 ```sql
@@ -203,30 +207,43 @@ FROM admin_his.his_schema_migrations
 ORDER BY version;
 ```
 
-The runner stores the migration file name in `version` and the file SHA-256 in `checksum`. The only migration file in `rateb-erp/migrations-his/` is `0001_his_foundation_schema.php`. Record every returned row. This package does not invent an expected checksum. Before initialization, any ledger row means HIS migration state already exists; record it and stop.
+Record every returned row. This package does not invent an expected checksum.
 
 Do not run the ledger `SELECT` when 6.1 returned 0 rows, or when the ledger-table check returned 0 rows. That `SELECT` would fail because the database or table is absent, and that error is not a substitute for the checks above.
 
+### 6.4 Runner states to record
+
+Use the results from 6.1 through 6.3. Record exactly one state.
+
+| State | Evidence | `HisMigrationRunner` behavior | Section 1 record |
+|---|---|---|---|
+| Missing database | 6.1 returns 0 rows | The migrator connection uses `dbname=admin_his`. The runner never starts and does not create the database. | Section 1 allows a missing database before initialization. Record "database does not exist". This is not approval to create it. |
+| Existing database with zero tables | 6.1 returns `admin_his`, 6.2 `table_count` = 0, ledger table absent | No ledger rows. No tables other than the ledger. The runner may proceed. A dry run creates nothing. | Record "database exists but has zero tables". |
+| Existing database with only an empty migration ledger | The only table is `his_schema_migrations`, and the ledger `SELECT` returns 0 rows | Same empty-ledger check as above. No tables other than the ledger, so the runner may proceed. | Record the empty ledger. Section 1 requires an existing database to be empty, or to contain only tables recorded in `his_schema_migrations`. An empty ledger records no migration version. Do not mark this state PASS. |
+| Existing database with applied migration records | Ledger `SELECT` returns one or more rows | The unmanaged-table check is skipped. Matching checksums stay applied. A checksum mismatch stops the run. This package does not re-run the migration. | Record every ledger row and every table name. Before first initialization, applied records mean HIS migration state already exists. Stop. |
+| Existing database with unmanaged tables | Ledger absent or ledger `SELECT` returns 0 rows, and at least one table other than `his_schema_migrations` is present | The runner stops with `his_migration_target_not_empty`. | Record every table name. This state is FAIL. |
+
+If the ledger has rows and the table list also contains a table that is not one of the tables created by the recorded migration, record that fact. Do not treat the runner's skipped unmanaged-table check as a Section 1 pass. Section 5 of the runbook lists the tables expected only after the HIS migration has been applied: `his_audit_chain_heads`, `his_foundation_files`, `his_org_units`, `his_schema_migrations`, `his_sensitive_audit_log`, and `his_user_unit_assignments`. That list is a post-migration check, not the preflight pass condition.
+
 ## 7. Evidence this package still does not collect with SQL
 
-Mark the matching ticket item from the non-SQL checklist. Do not invent a lookup query.
+Record these on the change ticket from the non-SQL checklist. Do not invent a lookup query. A missing record is **NOT VERIFIED**, and **NOT VERIFIED** is not a pass.
 
 | Evidence | What the runbook actually says |
 |---|---|
 | Approved tenant list | Section 1 requires company IDs on the change ticket. It gives no SQL to discover or approve tenants. |
-| Named first HIS administrator | Section 1 requires an active tenant user, not a super admin, with e-mail. It gives no SQL to look up that user. |
 | Backup location, timestamp, or restore proof | Section 1 requires backups and restore confirmation. It gives no SQL and no backup path. |
 
 ## 8. Non-SQL checklist
 
-Complete these outside phpMyAdmin. Do not treat a missing record as a pass.
+Complete these outside phpMyAdmin. A missing record is **NOT VERIFIED**. Do not treat **NOT VERIFIED** as a pass.
 
 ### Backups and restore
 
 - [ ] A full logical backup of `admin_rateb-erp` exists. Record path or backup job name, timestamp, and who took it.
 - [ ] That backup covers at least `rateb_permissions`, `rateb_roles`, `rateb_role_permissions`, `rateb_user_roles`, and `rateb_migrations`. Record how this was confirmed.
 - [ ] If `admin_his` exists, a backup of `admin_his` exists. Record path, timestamp, and owner. If `admin_his` does not exist, record that and mark this item not applicable.
-- [ ] Restoration has actually been tested. Record the restore target, date, and result. A backup file's existence is not restore proof. If restoration was not tested, mark this item **NOT VERIFIED**.
+- [ ] Restoration has actually been tested. Record the restore target, date, and result. A backup file's existence is not restore proof. If restoration was not tested, mark this item **NOT VERIFIED**. Restore confirmation is mandatory. **NOT VERIFIED** is not a pass.
 
 ### Tenant approvals and first administrators
 
@@ -251,12 +268,27 @@ The runbook path is `/admin/ops/his`. It does not state the full production URL.
 
 ## 9. Ticket result
 
-Record one line per item: PASS, FAIL, or NOT VERIFIED, plus the raw evidence.
+Record one line per mandatory item: PASS, FAIL, or NOT VERIFIED, plus the raw evidence.
 
-For `admin_his`, the ticket line must be one of:
+Mandatory Section 1 requirements for this preflight are:
 
-- database does not exist
-- database exists but has zero tables
-- database exists and contains tables
+- Database version recorded, and the recorded value is MariaDB 10.11.18.
+- Anonymous-account query recorded, with 0 rows.
+- `log_bin` and `log_bin_trust_function_creators` recorded.
+- ERP migrations `291` through `298` recorded as applied, and `299_his_rbac_permissions.sql` not recorded as applied.
+- HIS permission count and HIS role count both recorded as 0.
+- `admin_his` state recorded. Section 1 passes when the database does not exist, or when it exists and has zero tables. An empty ledger, applied migration records, or unmanaged tables are not a pass for this pre-initialization collection.
+- Full logical backup of `admin_rateb-erp` recorded, covering at least `rateb_permissions`, `rateb_roles`, `rateb_role_permissions`, `rateb_user_roles`, and `rateb_migrations`.
+- Backup of `admin_his` recorded when that database exists. If it does not exist, record that the runbook condition "if it exists" does not apply.
+- Restore of those backups confirmed by an actual restore test.
+- Approved company IDs recorded on the change ticket.
+- For each approved company ID, the named first HIS administrator recorded: an active tenant user, not a super admin, with e-mail.
+- User notice recorded.
 
-Initialization approval may be considered only when every Section 1 item above is PASS. This package itself is not that approval, and it does not initialize `admin_his`.
+The runbook does not authorize a waiver of any of these requirements. This package does not name a waiver approver, because the runbook does not provide one. A mandatory item that is FAIL or NOT VERIFIED stays unresolved. It must not be accepted as NOT VERIFIED in order to continue.
+
+The authenticated access checks and the "no role assigned" checklist item are collection records in this package. They also require PASS. They are not a substitute for the Section 1 records above.
+
+For `admin_his`, the ticket line must use one state from Section 6.4.
+
+A completed evidence ticket is not initialization approval. Approval of PR #23 is not initialization approval. This package does not initialize `admin_his`. Production initialization stays blocked until a later, separate approval is given after every mandatory item above is PASS.
