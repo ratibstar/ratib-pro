@@ -3,7 +3,7 @@ $locale = rateb_locale();
 $dir = rateb_is_rtl() ? 'rtl' : 'ltr';
 ?>
 <!DOCTYPE html>
-<html lang="<?php echo Rateb\App\Core\View::escape($locale); ?>" dir="<?php echo $dir; ?>" data-theme-scope="erp" data-theme="dark" data-bs-theme="dark">
+<html lang="<?php echo Rateb\App\Core\View::escape($locale); ?>" dir="<?php echo $dir; ?>" data-theme-scope="erp" data-theme="dark" data-bs-theme="dark" data-rateb-palette="ocean-dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -11,10 +11,16 @@ $dir = rateb_is_rtl() ? 'rtl' : 'ltr';
     <script>
     (function () {
         try {
-            var mode = localStorage.getItem('rateb_erp_theme') || localStorage.getItem('rateb_theme') || 'dark';
-            var bs = mode === 'light' ? 'light' : 'dark';
-            document.documentElement.setAttribute('data-theme', mode);
-            document.documentElement.setAttribute('data-bs-theme', bs);
+            var raw = localStorage.getItem('rateb_erp_theme') || localStorage.getItem('rateb_theme') || 'ocean-dark';
+            var palettes = {'ocean-light':1,'emerald-light':1,'royal-light':1,'sunset-light':1,'ocean-dark':1,'emerald-dark':1,'royal-dark':1,'sunset-dark':1};
+            var prefersDark = !(window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
+            var palette = palettes[raw] ? raw : (raw === 'light' ? 'ocean-light' : (raw === 'auto' ? (prefersDark ? 'ocean-dark' : 'ocean-light') : 'ocean-dark'));
+            var bs = palette.indexOf('-light') !== -1 ? 'light' : 'dark';
+            var root = document.documentElement;
+            root.setAttribute('data-rateb-palette', palette);
+            root.setAttribute('data-theme', bs);
+            root.setAttribute('data-bs-theme', bs);
+            window.__RATEB_ERP_THEME_BS__ = bs;
         } catch (e) {}
     })();
     </script>
@@ -29,9 +35,31 @@ $dir = rateb_is_rtl() ? 'rtl' : 'ltr';
     <link href="<?php echo rateb_fontawesome_css(); ?>" rel="stylesheet">
     <link href="<?php echo rateb_asset('css/variables.css'); ?>" rel="stylesheet">
     <link href="<?php echo rateb_asset('css/main.css'); ?>" rel="stylesheet">
-    <link href="<?php echo rateb_asset('css/dark.css'); ?>" rel="stylesheet">
+    <link id="rateb-theme-css"
+          href="<?php echo rateb_asset('css/dark.css'); ?>"
+          data-dark-href="<?php echo rateb_asset('css/dark.css'); ?>"
+          data-light-href="<?php echo rateb_asset('css/light.css'); ?>"
+          rel="stylesheet">
+    <script>
+    (function () {
+        try {
+            var link = document.getElementById('rateb-theme-css');
+            if (!link) return;
+            var bs = window.__RATEB_ERP_THEME_BS__ || 'dark';
+            var next = bs === 'light' ? link.getAttribute('data-light-href') : link.getAttribute('data-dark-href');
+            if (next) link.setAttribute('href', next);
+        } catch (eTheme) {}
+    })();
+    </script>
     <link href="<?php echo rateb_asset('css/rtl.css'); ?>" rel="stylesheet">
     <link href="<?php echo rateb_asset('css/login-barcode.css'); ?>" rel="stylesheet">
+    <meta name="theme-color" content="#0b1120">
+    <?php
+    $ratebBrandCss = function_exists('rateb_erp_brand_css') ? rateb_erp_brand_css() : '';
+    if ($ratebBrandCss !== '') {
+        echo '<style id="rateb-brand-tokens">' . $ratebBrandCss . '</style>';
+    }
+    ?>
 </head>
 <body class="rateb-auth-page">
     <?php /* Decorative only: single-locale taglines, transform-driven drift, hidden from AT. */ ?>
@@ -51,6 +79,9 @@ $dir = rateb_is_rtl() ? 'rtl' : 'ltr';
                 <a href="<?php echo htmlspecialchars(function_exists('rateb_locale_switch_url') ? rateb_locale_switch_url('ar') : rateb_erp_locale_base_url('ar'), ENT_QUOTES, 'UTF-8'); ?>"
                    class="btn btn-outline-secondary<?php echo $locale === 'ar' ? ' active' : ''; ?>"
                    data-rateb-full-nav="1">عربي</a>
+            </div>
+            <div class="rateb-auth-theme">
+                <?php Rateb\App\Core\View::partial('theme-palette', ['themePaletteId' => 'rateb-auth-theme-palette']); ?>
             </div>
         </div>
         <?php Rateb\App\Core\View::partial('flash'); ?>

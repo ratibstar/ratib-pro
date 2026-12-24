@@ -77,7 +77,7 @@
         <button type="button" class="btn btn-outline-info btn-sm mt-2 w-100" id="barcode-webcam-start">
             <i class="fas fa-camera" aria-hidden="true"></i> <?php echo __('barcode_start_camera'); ?>
         </button>
-        <div id="barcode-webcam-viewport" class="barcode-webcam-viewport mt-2 d-none" aria-label="Camera scanner"></div>
+        <div id="barcode-webcam-viewport" class="barcode-webcam-viewport mt-2 d-none" aria-label="<?php echo Rateb\App\Core\View::escape(__('barcode_camera_scanner')); ?>"></div>
     </div>
 
     <?php /* Open by default: the pairing QR is the point of the barcode tab, not an extra. */ ?>

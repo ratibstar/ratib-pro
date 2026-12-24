@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Rateb\App\Controllers\Company;
 
 use Rateb\App\Core\Controller;
+use Rateb\App\His\FacilityWorkspaceCatalog;
 use Rateb\App\His\HisAccess;
 use Rateb\App\His\HisDatabase;
 use Rateb\App\His\HisModuleCatalog;
@@ -25,6 +26,8 @@ final class HisController extends Controller
             'reuse' => HisModuleCatalog::erpReuse(),
             'clinicalOpen' => HisAccess::clinicalOpen(),
             'canSeeTechnical' => self::canSeeTechnicalDetails(),
+            'workspace' => FacilityWorkspaceCatalog::resolve(),
+            'workspaceLayouts' => FacilityWorkspaceCatalog::layoutIndex(),
         ], 'main');
     }
 

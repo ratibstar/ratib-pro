@@ -227,3 +227,43 @@ if (!function_exists('rateb_erp_brand_favicon_url')) {
         return function_exists('rateb_public_url') ? rateb_public_url('favicon.ico') : '/favicon.ico';
     }
 }
+
+if (!function_exists('rateb_erp_brand_hex')) {
+    function rateb_erp_brand_hex(string $value): string
+    {
+        $value = trim($value);
+        if (preg_match('/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/', $value) !== 1) {
+            return '';
+        }
+
+        return strtoupper($value);
+    }
+}
+
+if (!function_exists('rateb_erp_brand_css')) {
+    /**
+     * Facility branding may tint accents only. Text, surface, and background tokens stay theme-owned.
+     */
+    function rateb_erp_brand_css(): string
+    {
+        $brand = function_exists('rateb_erp_pinned_brand') ? rateb_erp_pinned_brand() : null;
+        if (!is_array($brand)) {
+            return '';
+        }
+        $primary = rateb_erp_brand_hex((string) ($brand['primary'] ?? ''));
+        $accent = rateb_erp_brand_hex((string) ($brand['accent'] ?? ''));
+        if ($primary === '' && $accent === '') {
+            return '';
+        }
+        $rules = [':root, [data-theme="dark"], [data-theme="light"], [data-theme="auto"] {'];
+        if ($primary !== '') {
+            $rules[] = '--rateb-brand-primary:' . $primary . ';';
+        }
+        if ($accent !== '') {
+            $rules[] = '--rateb-brand-accent:' . $accent . ';';
+        }
+        $rules[] = '}';
+
+        return implode('', $rules);
+    }
+}

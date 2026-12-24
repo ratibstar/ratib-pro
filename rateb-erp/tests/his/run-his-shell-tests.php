@@ -57,6 +57,23 @@ $assert(str_contains($en, "'marketing_section' => 'Marketing'"), 'English market
 $assert(str_contains($en, "'marketing_newsletter' => 'Bulk newsletter'"), 'English marketing newsletter label exists');
 $assert(str_contains($ar, "'low_stock' => 'مخزون منخفض'"), 'Arabic low stock label exists');
 $assert(str_contains($en, "'low_stock' => 'Low stock'"), 'English low stock label exists');
+$assert(str_contains($ar, "'website_portal_users' => 'مستخدمو البوابة'"), 'Arabic portal users nav label exists');
+$assert(str_contains($en, "'website_portal_users' => 'Portal users'"), 'English portal users nav label exists');
+$assert(str_contains($ar, "'barcode_validating' => 'جاري التحقق…'"), 'Arabic badge login status label exists');
+$assert(str_contains($en, "'barcode_validating' => 'Processing…'"), 'English badge login status label exists');
+$assert(str_contains($ar, "'attachments' => 'المرفقات'"), 'Arabic attachments label exists');
+$assert(str_contains($en, "'attachments' => 'Attachments'"), 'English attachments label exists');
+$assert(str_contains($ar, "'his_nav_laboratory' => 'المختبر'"), 'Arabic laboratory nav label exists');
+$assert(str_contains($en, "'his_nav_pharmacy' => 'Pharmacy'"), 'English pharmacy nav label exists');
+$assert(str_contains($ar, "'theme_sunset_dark' => 'غروب داكن'"), 'Arabic sunset dark palette label exists');
+$assert(str_contains($en, "'theme_royal_light' => 'Royal Light'"), 'English royal light palette label exists');
+$posEn = (string) file_get_contents($root . '/modules/pos/config/lang/en.php');
+$posAr = (string) file_get_contents($root . '/modules/pos/config/lang/ar.php');
+$assert(str_contains($posEn, "'pos_shifts' => 'Shifts'"), 'POS English shift label stays in the POS language pack');
+$assert(str_contains($posAr, "'pos_shifts' => 'الورديات'"), 'POS Arabic shift label stays in the POS language pack');
+$navInstant = (string) file_get_contents($root . '/public/assets/js/erp-nav-instant.js');
+$assert(str_contains($navInstant, 'button.rateb-nav-link, [data-rateb-dashboard-nav]'), 'active nav restore includes the dashboard button');
+$assert(str_contains($navInstant, ':scope > .rateb-nav-group-body'), 'lazy nav hydrate stays on the opened group body');
 
 $manifest = (string) file_get_contents($root . '/routes/manifest.php');
 $assert(str_contains($manifest, "routes/modules/his.php"), 'route manifest loads HIS module');

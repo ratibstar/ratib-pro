@@ -147,6 +147,80 @@ html[data-bs-theme="light"] {
     background: var(--rateb-sidebar-active);
 }
 
+.rateb-app .dropdown-menu,
+.rateb-auth-page .dropdown-menu {
+    background-color: var(--rateb-dropdown-bg);
+    color: var(--rateb-dropdown-text);
+    border-color: var(--rateb-border);
+    box-shadow: var(--rateb-shadow);
+}
+
+.rateb-app .dropdown-item,
+.rateb-auth-page .dropdown-item {
+    color: var(--rateb-dropdown-text);
+}
+
+.rateb-app .dropdown-item:hover,
+.rateb-app .dropdown-item:focus,
+.rateb-auth-page .dropdown-item:hover,
+.rateb-auth-page .dropdown-item:focus {
+    background-color: var(--rateb-surface-elevated);
+    color: var(--rateb-text);
+}
+
+.rateb-app .dropdown-divider,
+.rateb-auth-page .dropdown-divider {
+    border-top-color: var(--rateb-border);
+}
+
+.rateb-app .modal-content,
+.rateb-app .offcanvas,
+.rateb-app .popover {
+    background-color: var(--rateb-modal-bg);
+    color: var(--rateb-text);
+    border-color: var(--rateb-border);
+}
+
+.rateb-app .modal-header,
+.rateb-app .modal-footer,
+.rateb-app .offcanvas-header {
+    border-color: var(--rateb-border);
+}
+
+.rateb-app .modal-backdrop,
+.rateb-app .offcanvas-backdrop {
+    background-color: var(--rateb-overlay);
+}
+
+.rateb-app .list-group-item {
+    background-color: var(--rateb-surface);
+    color: var(--rateb-text);
+    border-color: var(--rateb-border);
+}
+
+.rateb-app .nav-tabs {
+    border-bottom-color: var(--rateb-border);
+}
+
+.rateb-app .nav-tabs .nav-link {
+    color: var(--rateb-text-muted);
+}
+
+.rateb-app .nav-tabs .nav-link.active {
+    background-color: var(--rateb-surface);
+    color: var(--rateb-text);
+    border-color: var(--rateb-border) var(--rateb-border) var(--rateb-surface);
+}
+
+.rateb-app .btn-close {
+    filter: invert(1) grayscale(1);
+}
+
+[data-theme="light"] .rateb-app .btn-close,
+[data-bs-theme="light"] .rateb-app .btn-close {
+    filter: none;
+}
+
 /* TinyMCE / WYSIWYG — match ERP dark theme */
 [data-theme="dark"] .tox-tinymce,
 [data-theme="dark"] .tox .tox-toolbar,

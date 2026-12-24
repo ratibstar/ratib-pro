@@ -9,6 +9,11 @@ $locale = function_exists('rateb_locale') ? (string) rateb_locale() : 'ar';
 $isAr = str_starts_with(strtolower($locale), 'ar');
 $connected = !empty($probe['connected']);
 $canSeeTechnical = !empty($canSeeTechnical);
+$workspace = is_array($workspace ?? null) ? $workspace : [];
+$workspaceLayouts = is_array($workspaceLayouts ?? null) ? $workspaceLayouts : [];
+$workspaceTitle = $isAr ? (string) ($workspace['title_ar'] ?? __('his_workspace_title')) : (string) ($workspace['title_en'] ?? __('his_workspace_title'));
+$workspaceIntro = $isAr ? (string) ($workspace['intro_ar'] ?? '') : (string) ($workspace['intro_en'] ?? '');
+$workspaceCards = is_array($workspace['cards'] ?? null) ? $workspace['cards'] : [];
 $statusLabel = static function (string $status) use ($isAr): string {
     return match ($status) {
         'complete' => $isAr ? 'مكتملة' : 'Complete',
@@ -21,6 +26,45 @@ $statusLabel = static function (string $status) use ($isAr): string {
     <div class="rateb-card mb-3">
         <div class="rateb-card-body">
             <p class="text-muted mb-0"><?php echo htmlspecialchars(__('his_home_intro'), ENT_QUOTES, 'UTF-8'); ?></p>
+        </div>
+    </div>
+
+    <div class="rateb-card mb-3 rateb-his-workspace">
+        <div class="rateb-card-body">
+            <h2 class="h6 mb-2"><?php echo htmlspecialchars($workspaceTitle, ENT_QUOTES, 'UTF-8'); ?></h2>
+            <?php if ($workspaceIntro !== '') { ?>
+                <p class="text-muted"><?php echo htmlspecialchars($workspaceIntro, ENT_QUOTES, 'UTF-8'); ?></p>
+            <?php } ?>
+            <?php if (($workspace['type'] ?? '') === 'platform') { ?>
+                <p class="text-muted"><?php echo htmlspecialchars(__('his_platform_no_chart'), ENT_QUOTES, 'UTF-8'); ?></p>
+            <?php } ?>
+            <div class="rateb-his-workspace-grid">
+                <?php foreach ($workspaceCards as $card) {
+                    $cardLabel = $isAr ? (string) ($card['title_ar'] ?? '') : (string) ($card['title_en'] ?? '');
+                    $hrefPath = (string) ($card['href'] ?? '');
+                    $href = str_starts_with($hrefPath, 'his')
+                        ? rateb_app_url($hrefPath)
+                        : rateb_url($hrefPath);
+                    ?>
+                    <a class="rateb-his-workspace-card" href="<?php echo htmlspecialchars($href, ENT_QUOTES, 'UTF-8'); ?>" data-rateb-href="<?php echo htmlspecialchars($href, ENT_QUOTES, 'UTF-8'); ?>">
+                        <i class="fas <?php echo htmlspecialchars((string) ($card['icon'] ?? 'fa-hospital'), ENT_QUOTES, 'UTF-8'); ?>"></i>
+                        <span><?php echo htmlspecialchars($cardLabel, ENT_QUOTES, 'UTF-8'); ?></span>
+                    </a>
+                <?php } ?>
+            </div>
+            <p class="text-muted mt-3 mb-2"><?php echo htmlspecialchars(__('his_workspace_layouts'), ENT_QUOTES, 'UTF-8'); ?></p>
+            <div class="rateb-his-layout-index">
+                <?php foreach ($workspaceLayouts as $layout) {
+                    $layoutType = (string) ($layout['type'] ?? '');
+                    $layoutLabel = $isAr ? (string) ($layout['title_ar'] ?? '') : (string) ($layout['title_en'] ?? '');
+                    $layoutBase = rateb_app_url('his');
+                    $layoutHref = $layoutBase . (str_contains($layoutBase, '?') ? '&' : '?') . http_build_query(['workspace' => $layoutType]);
+                    $layoutActive = ($workspace['type'] ?? '') === $layoutType;
+                    ?>
+                    <a class="rateb-his-layout-chip<?php echo $layoutActive ? ' is-active' : ''; ?>" href="<?php echo htmlspecialchars($layoutHref, ENT_QUOTES, 'UTF-8'); ?>" data-rateb-href="<?php echo htmlspecialchars($layoutHref, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($layoutLabel, ENT_QUOTES, 'UTF-8'); ?></a>
+                <?php } ?>
+            </div>
+            <p class="text-muted mt-3 mb-0"><?php echo htmlspecialchars(__('his_workspace_closed'), ENT_QUOTES, 'UTF-8'); ?></p>
         </div>
     </div>
 
