@@ -25,4 +25,5 @@ return [
     ['id' => 'logistics', 'file' => 'routes/modules/logistics.php', 'optional' => true],
     ['id' => 'marketplace', 'file' => 'routes/modules/marketplace.php', 'optional' => true],
     ['id' => 'automotive', 'file' => 'routes/modules/automotive.php', 'optional' => true],
+    ['id' => 'his', 'file' => 'routes/modules/his.php', 'optional' => true],
 ];

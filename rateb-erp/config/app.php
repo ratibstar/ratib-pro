@@ -517,6 +517,9 @@ if (!function_exists('rateb_erp_login_bypass_enabled')) {
         if (PHP_SAPI === 'cli') {
             return false;
         }
+        if (class_exists(\Rateb\App\Foundation\HealthcareMode::class) && \Rateb\App\Foundation\HealthcareMode::enabled()) {
+            return false;
+        }
         $on = false;
         if (defined('RATEB_ERP_LOGIN_BYPASS')) {
             $on = (bool) RATEB_ERP_LOGIN_BYPASS;
@@ -3632,7 +3635,7 @@ if (!function_exists('rateb_app_route')) {
                 'supplier-comms', 'supplier-classifications', 'supplier-kpi',
                 'contract-renewals', 'tenders', 'asset-maintenance', 'asset-assignments',
                 'asset-depreciation', 'device-maintenance', 'device-spare-parts', 'device-warranty',
-                'documents', 'profile', 'pos', 'guest-menu', 'logistics',
+                'documents', 'profile', 'pos', 'guest-menu', 'logistics', 'his',
             ];
             if (function_exists('rateb_company_access_routes_enabled') && rateb_company_access_routes_enabled()) {
                 $conflictRoots = array_merge($conflictRoots, [

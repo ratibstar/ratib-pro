@@ -68,7 +68,7 @@ final class ApiController extends Controller
         }
 
         $user = $preUser;
-        if (!$user || !password_verify($password, (string) $user['password'])) {
+        if (!$user || !\Rateb\App\Foundation\ApiCredentialVerifier::passwordMatches($user, $password)) {
             IpRateLimiter::attempt($ipKey, 30, 900);
             if ($email !== '') {
                 IpRateLimiter::attempt($emailKey, 15, 900);
@@ -83,6 +83,10 @@ final class ApiController extends Controller
         IpRateLimiter::reset($emailKey);
         if ((string) ($user['status'] ?? '') !== 'active') {
             Response::json(['success' => false, 'message' => 'Account inactive'], 403);
+            return;
+        }
+        if (!\Rateb\App\Foundation\ApiCredentialVerifier::healthcareTokenAllowed($user)) {
+            Response::json(['success' => false, 'message' => 'Two-factor authentication required'], 403);
             return;
         }
         // ESS / mobile API tokens are company-scoped (company row must exist).
