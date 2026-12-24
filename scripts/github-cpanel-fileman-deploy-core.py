@@ -507,6 +507,9 @@ FAST_FILES = [
     "rateb-erp/public/assets/css/ar-typography.css",
     "rateb-erp/public/assets/js/connectivity-indicator.js",
     "rateb-erp/views/partials/sidebar-ops-nav.php",
+    "rateb-erp/views/partials/sidebar-his-nav.php",
+    "rateb-erp/views/his/index.php",
+    "rateb-erp/views/his/module.php",
     "rateb-erp/views/layouts/main.php",
     "rateb-erp/config/app.php",
     "rateb-erp/offline/OfflineModule.php",
@@ -599,6 +602,9 @@ CRITICAL = [
     "rateb-erp/public/favicon.php",
     "rateb-erp/public/.htaccess",
     "rateb-erp/views/shared/auth/login.php",
+    "rateb-erp/views/partials/sidebar-his-nav.php",
+    "rateb-erp/views/his/index.php",
+    "rateb-erp/views/his/module.php",
     "rateb-erp/app/services/CompanyTenantWipeService.php",
     "rateb-erp/bin/ProductionResetRunner.php",
     "control-panel/includes/control/layout-wrapper.php",
@@ -1053,10 +1059,16 @@ def git_changed_paths() -> set[str]:
     if not sha:
         return set()
     try:
-        out = subprocess.check_output(
-            ["git", "diff-tree", "--no-commit-id", "-r", "--name-only", sha],
+        parents = subprocess.check_output(
+            ["git", "rev-list", "--parents", "-n", "1", sha],
             text=True,
-        )
+        ).split()
+        # A merge commit prints no names unless a parent is selected.
+        cmd = ["git", "diff-tree", "--no-commit-id", "-r", "--name-only"]
+        if len(parents) > 2:
+            cmd.extend(["-m", "--first-parent"])
+        cmd.append(sha)
+        out = subprocess.check_output(cmd, text=True)
         return {line.strip() for line in out.splitlines() if line.strip()}
     except Exception:
         return set()
