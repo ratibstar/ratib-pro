@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 
+use Rateb\App\Controllers\Company\HisAuditController;
 use Rateb\App\Controllers\Company\HisController;
 use Rateb\App\Controllers\Company\HisDocumentController;
 use Rateb\App\Controllers\Company\HisFacilityController;
@@ -30,4 +31,5 @@ foreach ([$app('his'), '/admin/his', '/admin/ops/his'] as $hisBase) {
     $router->get($hisBase . '/documents/{id}/file', [HisDocumentController::class, 'file'], $hisMw);
     $router->post($hisBase . '/notifications/read', [HisNotificationController::class, 'markRead'], $hisMw);
     $router->post($hisBase . '/notifications/read-all', [HisNotificationController::class, 'markAllRead'], $hisMw);
+    $router->post($hisBase . '/audit/verify', [HisAuditController::class, 'verify'], $hisMw);
 }
