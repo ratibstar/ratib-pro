@@ -5,8 +5,8 @@ declare(strict_types=1);
  * HIS navigation lives inside the existing ERP shell.
  * Groups collapse with the current sidebar behavior.
  * Planned modules are labels only. Clinical charts stay closed.
- * Visibility follows HisAccess: tenant context plus an explicit his.* grant; linked HIS
- * modules also require their own module permission.
+ * Visibility follows HisAccess: tenant context plus an explicit his.* grant, or the
+ * main-platform Super Admin shell. Linked HIS modules also require their own module permission.
  */
 if (!class_exists(\Rateb\App\His\HisAccess::class) || !\Rateb\App\His\HisAccess::canOpenShell()) {
     return;
