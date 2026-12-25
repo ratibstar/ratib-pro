@@ -100,6 +100,10 @@ try {
     $assert(($wrong['table_count'] ?? null) === null, 'wrong database configuration does not report a table count');
 
     $grantor = $connectGrantor();
+    $seenHost = (string) $grantor->query('SELECT SUBSTRING_INDEX(USER(), "@", -1)')->fetchColumn();
+    if ($seenHost !== '') {
+        $appHost = $seenHost;
+    }
     $hisExists = (int) $grantor->query("SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = 'admin_his'")->fetchColumn() === 1;
     if ($hisExists) {
         $existing = (int) $grantor->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = 'admin_his'")->fetchColumn();
@@ -117,7 +121,7 @@ try {
     $createdTables = true;
 
     $grantor->exec("DROP USER IF EXISTS '{$appUser}'@'{$appHost}'");
-    $grantor->exec("CREATE USER '{$appUser}'@'{$appHost}' IDENTIFIED BY '{$appPass}'");
+    $grantor->exec("CREATE USER '{$appUser}'@'{$appHost}' IDENTIFIED BY " . $grantor->quote($appPass));
     $createdUser = true;
     foreach (HisDatabase::OPERATIONAL_TABLES as $table) {
         $grantSql = "GRANT SELECT ON `admin_his`.`{$table}` TO '{$appUser}'@'{$appHost}'";
