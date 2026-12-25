@@ -9,7 +9,7 @@ Approved rollout decision recorded for this preflight:
 - The release owner has confirmed that `admin_his` is empty. That confirmation is not production evidence. Do not assume `admin_his` is empty.
 - Before initialization, a read-only production check must prove that `admin_his` is absent, or that it exists with zero tables and no data.
 - If `admin_his` contains any tables or data, stop and record FAIL.
-- When that production check confirms zero tables and no data, a backup and restore test of `admin_his` is not required.
+- No backup or restore test is required for `admin_his` only when that production check confirms the database is absent, or has zero tables and no data.
 - The backup and successful restore test of the existing `admin_rateb-erp` database remain mandatory.
 
 Do not run `INSERT`, `UPDATE`, `DELETE`, `CREATE`, `ALTER`, `DROP`, `GRANT`, `SET GLOBAL`, migrations, bootstrap, or account changes. Paste each SQL block into phpMyAdmin SQL and record the raw result on the change ticket.
@@ -259,7 +259,7 @@ Complete these outside phpMyAdmin. A missing record is **NOT VERIFIED**. Do not 
 - [ ] That backup covers at least `rateb_permissions`, `rateb_roles`, `rateb_role_permissions`, `rateb_user_roles`, and `rateb_migrations`. Record how this was confirmed.
 - [ ] Restoration of the `admin_rateb-erp` backup has actually been tested. Record the restore target, date, and result. A backup file's existence is not restore proof. If restoration was not tested, mark this item **NOT VERIFIED**. This restore confirmation is mandatory. **NOT VERIFIED** is not a pass.
 - [ ] The read-only production check in Section 6 proved that `admin_his` is absent, or exists with zero tables and no data. The release owner's confirmation is recorded separately and does not satisfy this item.
-- [ ] When that production check confirms zero tables and no data, no `admin_his` backup or restore test is required. Record that the production evidence showed no tables and no data. Do not mark this item complete from the release owner's statement alone.
+- [ ] No `admin_his` backup or restore test is required only when that production check confirms the database is absent, or has zero tables and no data. Record that production evidence. Do not mark this item complete from the release owner's statement alone.
 
 ### Tenant approvals and first administrators
 
@@ -296,7 +296,7 @@ Mandatory Section 1 requirements for this preflight are:
 - `admin_his` classification recorded from Section 6.4. PASS only when the read-only production check proves the database is absent, or exists with zero tables and no data. Any table or data is FAIL. The release owner's confirmation is not a substitute.
 - Full logical backup of `admin_rateb-erp` recorded, covering at least `rateb_permissions`, `rateb_roles`, `rateb_role_permissions`, `rateb_user_roles`, and `rateb_migrations`.
 - Successful restore test of that `admin_rateb-erp` backup recorded.
-- When production evidence confirms `admin_his` has zero tables and no data, no `admin_his` backup or restore test is required.
+- No `admin_his` backup or restore test is required only when production evidence confirms the database is absent, or has zero tables and no data.
 - Approved company IDs recorded on the change ticket.
 - For each approved company ID, the named first HIS administrator recorded: an active tenant user, not a super admin, with e-mail.
 - User notice recorded.
