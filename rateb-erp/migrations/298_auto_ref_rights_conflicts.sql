@@ -5,8 +5,10 @@
 
 SET NAMES utf8mb4;
 
-ALTER TABLE rateb_auto_ref_data_rights
-    ADD COLUMN IF NOT EXISTS data_category VARCHAR(24) NOT NULL DEFAULT '';
+-- MariaDB accepts ADD COLUMN IF NOT EXISTS. MySQL 8 rejects that syntax.
+SET @col = (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'rateb_auto_ref_data_rights' AND COLUMN_NAME = 'data_category');
+SET @sql = IF(@col = 0, 'ALTER TABLE rateb_auto_ref_data_rights ADD COLUMN data_category VARCHAR(24) NOT NULL DEFAULT ''''', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS rateb_auto_ref_rights_conflicts (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,

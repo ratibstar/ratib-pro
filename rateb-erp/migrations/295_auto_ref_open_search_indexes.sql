@@ -8,8 +8,11 @@
 
 SET NAMES utf8mb4;
 
-CREATE INDEX IF NOT EXISTS idx_auto_ref_open_model_browse
-    ON rateb_auto_ref_open_models (release_id, kind, make_slug, model_slug);
+-- MariaDB accepts CREATE INDEX IF NOT EXISTS. MySQL 8 rejects that syntax.
+SET @idx = (SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'rateb_auto_ref_open_models' AND INDEX_NAME = 'idx_auto_ref_open_model_browse');
+SET @sql = IF(@idx = 0, 'CREATE INDEX idx_auto_ref_open_model_browse ON rateb_auto_ref_open_models (release_id, kind, make_slug, model_slug)', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
-CREATE INDEX IF NOT EXISTS idx_auto_ref_open_market_code
-    ON rateb_auto_ref_open_model_markets (market_code, model_id);
+SET @idx = (SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'rateb_auto_ref_open_model_markets' AND INDEX_NAME = 'idx_auto_ref_open_market_code');
+SET @sql = IF(@idx = 0, 'CREATE INDEX idx_auto_ref_open_market_code ON rateb_auto_ref_open_model_markets (market_code, model_id)', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
