@@ -47,6 +47,7 @@ final class HisNavigationCatalog
                 self::item('facility', 'his_nav_facility', 'hospital', self::EXISTING, 'his/facility'),
                 self::item('documents', 'his_nav_documents', 'folder-open', self::EXISTING, 'his/documents'),
                 self::item('notifications', 'his_nav_notifications', 'bell', self::EXISTING, 'his/notifications'),
+                self::item('approvals', 'his_nav_approvals', 'clipboard-check', self::EXISTING, 'his/approvals'),
                 self::item('foundation', 'his_nav_foundation', 'network', self::PARTIAL, 'his/foundation'),
                 self::item('clinics-units', 'his_nav_clinics_units', 'door-open', self::PLANNED),
                 self::item('wards-rooms', 'his_nav_wards_rooms', 'bed-double', self::PLANNED, null, $inpatient),

@@ -14,6 +14,9 @@ on:
       - 'rateb-erp/app/controllers/Company/HisDocumentController.php'
       - 'rateb-erp/app/controllers/Company/HisNotificationController.php'
       - 'rateb-erp/app/controllers/Company/HisAuditController.php'
+      - 'rateb-erp/app/controllers/Company/HisApprovalController.php'
+      - 'rateb-erp/app/services/ApprovalDomainServices.php'
+      - 'rateb-erp/app/services/ApprovalWorkflowService.php'
       - 'rateb-erp/app/services/DocumentService.php'
       - 'rateb-erp/app/services/NotificationService.php'
       - 'rateb-erp/views/partials/sidebar-his-nav.php'
@@ -46,6 +49,9 @@ on:
       - 'rateb-erp/app/controllers/Company/HisDocumentController.php'
       - 'rateb-erp/app/controllers/Company/HisNotificationController.php'
       - 'rateb-erp/app/controllers/Company/HisAuditController.php'
+      - 'rateb-erp/app/controllers/Company/HisApprovalController.php'
+      - 'rateb-erp/app/services/ApprovalDomainServices.php'
+      - 'rateb-erp/app/services/ApprovalWorkflowService.php'
       - 'rateb-erp/app/services/DocumentService.php'
       - 'rateb-erp/app/services/NotificationService.php'
       - 'rateb-erp/views/partials/sidebar-his-nav.php'
@@ -158,6 +164,10 @@ jobs:
         working-directory: rateb-erp
         run: php tests/foundation/run-his-audit-trail-tests.php
 
+      - name: HIS approvals (isolated test databases)
+        working-directory: rateb-erp
+        run: php tests/foundation/run-his-approval-tests.php
+
       - name: HIS rollout (ERP role assignment + first-user bootstrap)
         working-directory: rateb-erp
         run: php tests/foundation/run-his-rollout-tests.php
@@ -244,3 +254,7 @@ jobs:
       - name: HIS audit trail on MariaDB 10.11.18
         working-directory: rateb-erp
         run: php tests/foundation/run-his-audit-trail-tests.php
+
+      - name: HIS approvals on MariaDB 10.11.18
+        working-directory: rateb-erp
+        run: php tests/foundation/run-his-approval-tests.php
