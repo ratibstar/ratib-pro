@@ -181,6 +181,24 @@ $assert(HisAccess::canOpenShell() === false && $renderSidebar() === '', 'role fr
 $as(1, 0);
 $assert(HisAccess::context() === null && HisAccess::canOpenShell() === false, 'missing tenant context denies access');
 
+// ------------------------------------------------------------- platform Super Admin shell
+HisAccess::configure($authz, static function () use (&$context): ?array {
+    return $context;
+}, static fn (): bool => true);
+$as(4, 0);
+$assert(HisAccess::platformAdminShell() && HisAccess::canOpenShell(), 'platform Super Admin opens HIS shell without a company');
+$assert(HisAccess::canOpenModule('patients') && HisAccess::canOpenModule('audit'), 'platform Super Admin opens HIS module shells');
+$assert(HisAccess::clinicalOpen() === false, 'platform Super Admin shell keeps clinical charts closed');
+$platformSidebar = $renderSidebar();
+$assert(str_contains($platformSidebar, 'data-his-nav-group="overview"'), 'platform Super Admin sees HIS sidebar');
+$assert(str_contains($platformSidebar, 'href="his"') || str_contains($platformSidebar, 'his_nav_home'), 'platform Super Admin sidebar includes HIS home');
+putenv('RATEB_HIS_ACCESS_DISABLED=1');
+$assert(HisAccess::canOpenShell() === false && $renderSidebar() === '', 'kill switch hides HIS from the platform Super Admin');
+putenv('RATEB_HIS_ACCESS_DISABLED');
+HisAccess::configure($authz, static function () use (&$context): ?array {
+    return $context;
+});
+
 $as(1, 1, 3);
 $assert(HisAccess::canOpenShell() === false, 'active facility from another tenant denies shell');
 $assert($renderSidebar() === '', 'foreign facility hides HIS sidebar');
@@ -241,13 +259,20 @@ HisAccess::configure(null, null);
 // ------------------------------------------------------------- wiring (source)
 $controller = (string) file_get_contents($root . '/app/controllers/Company/HisController.php');
 $assert(str_contains($controller, 'if (!HisAccess::canOpenShell())'), 'HIS index route gated by canOpenShell');
+$assert(str_contains($controller, 'HisAccess::platformAdminShell() && HisAccess::context() === null'), 'platform Super Admin audit shell does not require a tenant company');
 $assert(str_contains($controller, '!HisAccess::canOpenModule($slug)'), 'HIS module route gated by canOpenModule');
 $assert(str_contains($controller, "HisAccess::canOpenModule((string) \$module['slug'])"), 'HIS home lists only permitted modules');
 $assert(str_contains($controller, 'catch (HisAuditFailure)') && str_contains($controller, 'http_response_code(503)'), 'audited module fails closed when audit write fails');
 $routes = (string) file_get_contents($root . '/routes/modules/his.php');
 $assert(substr_count($routes, '$hisMw);') === 6 && str_contains($routes, '$hisMw = rateb_erp_mw();'), 'ERP auth/company middleware still wraps every HIS route');
 $access = (string) file_get_contents($root . '/app/His/HisAccess.php');
-$assert(!str_contains($access, 'is_super_admin') && !str_contains($access, 'rateb_is_super_admin'), 'HisAccess has no super-admin bypass');
+$assert(str_contains($access, 'function platformAdminShell'), 'HisAccess exposes an explicit platform Super Admin shell');
+$assert(str_contains($access, 'rateb_is_platform_oversight_host'), 'platform HIS shell is limited to the main platform host');
+$assert(!str_contains($access, 'hasAnyHisPermission') || str_contains($access, 'platformAdminShell'), 'tenant HIS grants stay separate from the platform shell');
+$authzSrc = (string) file_get_contents($root . '/app/Foundation/HisAuthorizationService.php');
+$assert(str_contains($authzSrc, 'Super Admin has no silent HIS access'), 'tenant HIS authorization still denies silent Super Admin grants');
+$scopeSrc = (string) file_get_contents($root . '/app/Foundation/DatabaseHisScopeSource.php');
+$assert(str_contains($scopeSrc, 'COALESCE(u.is_super_admin, 0) = 0'), 'Super Admin is still excluded from tenant HIS membership');
 $assert(str_contains($access, 'HisAuthorizationService::forRuntime()'), 'HisAccess uses the runtime authorization service');
 $sidebar = (string) file_get_contents($root . '/views/partials/sidebar-his-nav.php');
 $assert(str_contains($sidebar, '\\Rateb\\App\\His\\HisAccess::canOpenShell()') && str_contains($sidebar, '\\Rateb\\App\\His\\HisAccess::canOpenModule('), 'sidebar uses the same shell + module rules');

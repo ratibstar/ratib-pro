@@ -59,7 +59,10 @@ final class HisController extends Controller
             return;
         }
 
-        if (in_array($slug, self::AUDITED_MODULES, true) && !self::auditModuleView($slug)) {
+        if (in_array($slug, self::AUDITED_MODULES, true)
+            && !(HisAccess::platformAdminShell() && HisAccess::context() === null)
+            && !self::auditModuleView($slug)
+        ) {
             http_response_code(503);
             header('Content-Type: text/plain; charset=UTF-8');
             echo __('his_audit_unavailable');

@@ -11,9 +11,11 @@ use Throwable;
 
 /**
  * Request-level HIS access built on HisAuthorizationService.
- * Requires an authenticated ERP user, a resolved tenant (company), and an explicit
+ * Tenant users need an authenticated ERP session, a resolved company, and an explicit
  * tenant-scoped `his.*` grant. The active facility (ERP branch filter) must be accessible.
- * Clinical chart access stays closed in this phase.
+ * The platform Super Admin on the main platform host may open the HIS shell and module
+ * pages so the medical system is present on the company-registration platform.
+ * That platform shell does not grant tenant `his.*` permissions and does not open clinical charts.
  */
 final class HisAccess
 {
@@ -22,15 +24,23 @@ final class HisAccess
     /** @var (Closure(): ?array{user_id:int, company_id:int, branch_id:?int})|null */
     private static ?Closure $contextResolver = null;
 
+    /** @var (Closure(): bool)|null */
+    private static ?Closure $platformShellResolver = null;
+
     /**
      * Composition seam. The authorizer still evaluates every rule; nothing here grants access.
      *
      * @param (Closure(): ?array{user_id:int, company_id:int, branch_id:?int})|null $contextResolver
+     * @param (Closure(): bool)|null $platformShellResolver
      */
-    public static function configure(?HisAuthorizationService $authorizer, ?Closure $contextResolver = null): void
-    {
+    public static function configure(
+        ?HisAuthorizationService $authorizer,
+        ?Closure $contextResolver = null,
+        ?Closure $platformShellResolver = null
+    ): void {
         self::$authorizer = $authorizer;
         self::$contextResolver = $contextResolver;
+        self::$platformShellResolver = $platformShellResolver;
     }
 
     /** @return array{user_id:int, company_id:int, branch_id:?int}|null */
@@ -72,6 +82,9 @@ final class HisAccess
         if (self::disabledByOperator()) {
             return false;
         }
+        if (self::platformAdminShell()) {
+            return true;
+        }
         $ctx = self::context();
         if ($ctx === null) {
             return false;
@@ -91,11 +104,35 @@ final class HisAccess
         if ($permission === null || !self::canOpenShell()) {
             return false;
         }
+        if (self::platformAdminShell()) {
+            return true;
+        }
         $ctx = self::context();
         $authz = self::authorizer();
 
         return $ctx !== null && $authz !== null
             && $authz->can($ctx['user_id'], $ctx['company_id'], $permission, $ctx['branch_id']);
+    }
+
+    /**
+     * Main-platform Super Admin shell. This is not a tenant HIS grant and does not open charts.
+     */
+    public static function platformAdminShell(): bool
+    {
+        if (self::disabledByOperator()) {
+            return false;
+        }
+        if (self::$platformShellResolver !== null) {
+            return (bool) (self::$platformShellResolver)();
+        }
+        if (!class_exists(Auth::class) || !Auth::check()) {
+            return false;
+        }
+        if (!function_exists('rateb_is_super_admin') || !rateb_is_super_admin()) {
+            return false;
+        }
+
+        return function_exists('rateb_is_platform_oversight_host') && rateb_is_platform_oversight_host();
     }
 
     public static function clinicalOpen(): bool
