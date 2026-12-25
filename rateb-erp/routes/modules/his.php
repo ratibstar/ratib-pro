@@ -6,6 +6,7 @@ use Rateb\App\Controllers\Company\HisAuditController;
 use Rateb\App\Controllers\Company\HisController;
 use Rateb\App\Controllers\Company\HisDocumentController;
 use Rateb\App\Controllers\Company\HisFacilityController;
+use Rateb\App\Controllers\Company\HisMasterDataController;
 use Rateb\App\Controllers\Company\HisNotificationController;
 
 require_once RATEB_ROOT . '/routes/middleware-helpers.php';
@@ -34,4 +35,6 @@ foreach ([$app('his'), '/admin/his', '/admin/ops/his'] as $hisBase) {
     $router->post($hisBase . '/notifications/read-all', [HisNotificationController::class, 'markAllRead'], $hisMw);
     $router->post($hisBase . '/audit/verify', [HisAuditController::class, 'verify'], $hisMw);
     $router->post($hisBase . '/approvals/act', [HisApprovalController::class, 'act'], $hisMw);
+    $router->post($hisBase . '/master-data/save', [HisMasterDataController::class, 'save'], $hisMw);
+    $router->post($hisBase . '/master-data/status', [HisMasterDataController::class, 'status'], $hisMw);
 }

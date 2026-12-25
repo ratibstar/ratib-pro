@@ -143,7 +143,7 @@ try {
     $visibleToApp = $grantor->query(
         "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = 'admin_his'"
     )->fetchColumn();
-    $assert((int) $visibleToApp === 6, 'grantor sees all 6 admin_his tables, including the migration ledger');
+    $assert((int) $visibleToApp === 7, 'grantor sees all 7 admin_his tables, including the migration ledger');
 
     $app = new PDO(
         'mysql:host=' . $host . ';port=' . $port . ';dbname=admin_his;charset=utf8mb4',
@@ -155,7 +155,7 @@ try {
     sort($appVisible);
     $expectedVisible = HisDatabase::OPERATIONAL_TABLES;
     sort($expectedVisible);
-    $assert($appVisible === $expectedVisible, 'application account sees the 5 operational tables and not the migration ledger');
+    $assert($appVisible === $expectedVisible, 'application account sees the operational tables and not the migration ledger');
 
     $ledgerDenied = false;
     try {
@@ -188,8 +188,8 @@ try {
     $healthy = HisDatabase::probe();
     $assert(($healthy['connected'] ?? false) === true, 'healthy HIS connection is reported connected');
     $assert(($healthy['verified_name'] ?? '') === 'admin_his', 'healthy probe verifies admin_his');
-    $assert(($healthy['table_count'] ?? null) === 5, 'healthy connection reports 5 operational tables');
-    $assert(($healthy['operational_table_target'] ?? null) === 5, 'operational table target is 5');
+    $assert(($healthy['table_count'] ?? null) === 6, 'healthy connection reports 6 operational tables');
+    $assert(($healthy['operational_table_target'] ?? null) === 6, 'operational table target is 6');
     $assert(($healthy['operational_tables_complete'] ?? false) === true, 'healthy connection reports the operational tables complete');
     $assert(($healthy['blocked_reason'] ?? null) === null, 'missing ledger visibility does not block the probe');
     $assert(($healthy['erp_database'] ?? '') !== 'admin_his', 'probe keeps the ERP database name separate');
@@ -199,7 +199,7 @@ try {
     $missing = HisDatabase::probe();
     $assert(($missing['connected'] ?? false) === true, 'missing operational table does not masquerade as a connection failure');
     $assert(($missing['verified_name'] ?? '') === 'admin_his', 'missing operational table still verifies admin_his');
-    $assert(($missing['table_count'] ?? null) === 4, 'missing operational table is detected as 4 of 5');
+    $assert(($missing['table_count'] ?? null) === 5, 'missing operational table is detected as 5 of 6');
     $assert(($missing['operational_tables_complete'] ?? true) === false, 'missing operational table is reported incomplete');
 } catch (Throwable $e) {
     $assert(false, 'probe table-count setup: ' . $e->getMessage());
