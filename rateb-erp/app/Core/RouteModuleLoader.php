@@ -192,6 +192,12 @@ final class RouteModuleLoader
             return self::orderWant($want);
         }
 
+        if (self::isHisPath($path)) {
+            $want = ['auth' => true, 'his' => true];
+
+            return self::orderWant($want);
+        }
+
         if (self::isOpsPath($path)) {
             $want = ['auth' => true, 'ops' => true];
             if (str_contains($path, '/guest-menu')) {
@@ -307,6 +313,14 @@ final class RouteModuleLoader
         }
 
         return false;
+    }
+
+    private static function isHisPath(string $path): bool
+    {
+        return $path === '/admin/his'
+            || str_starts_with($path, '/admin/his/')
+            || $path === '/admin/ops/his'
+            || str_starts_with($path, '/admin/ops/his/');
     }
 
     private static function isOpsPath(string $path): bool
