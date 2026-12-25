@@ -9,8 +9,22 @@ use Rateb\App\Helpers\StorageHelper;
 
 final class DocumentService
 {
+    public const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+
     /** @var array<int, string> */
     private const ALLOWED_EXTENSIONS = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'doc', 'docx'];
+
+    /** @return list<string> */
+    public static function allowedExtensions(): array
+    {
+        return self::ALLOWED_EXTENSIONS;
+    }
+
+    /** Reused by HIS document storage so file-type checks stay on the ERP document policy. */
+    public function mimeForUpload(string $path, string $originalName): ?string
+    {
+        return $this->resolveMimeType($path, $originalName);
+    }
 
     /** @var array<int, string> */
     private const ALLOWED_MIMES = [
@@ -55,7 +69,7 @@ final class DocumentService
         if ($size < 1) {
             return ['success' => true];
         }
-        if ($size > 10 * 1024 * 1024) {
+        if ($size > self::MAX_UPLOAD_BYTES) {
             return ['success' => false, 'error' => __('file_too_large')];
         }
 
@@ -142,7 +156,7 @@ final class DocumentService
             return ['success' => false, 'error' => __('invalid_request')];
         }
         $size = strlen($bytes);
-        if ($size > 10 * 1024 * 1024) {
+        if ($size > self::MAX_UPLOAD_BYTES) {
             return ['success' => false, 'error' => __('file_too_large')];
         }
         if (!(new PlanLimitService())->canUploadBytes($companyId, $size)) {
@@ -313,7 +327,7 @@ final class DocumentService
         if ($size < 1) {
             return ['success' => false, 'error' => __('upload_failed')];
         }
-        if ($size > 10 * 1024 * 1024) {
+        if ($size > self::MAX_UPLOAD_BYTES) {
             return ['success' => false, 'error' => __('file_too_large')];
         }
 

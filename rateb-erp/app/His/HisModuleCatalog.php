@@ -45,6 +45,7 @@ final class HisModuleCatalog
         return [
             ['slug' => 'foundation', 'phase' => 4, 'icon' => 'fa-sitemap', 'title_ar' => 'الأساس المشترك', 'title_en' => 'Shared foundation', 'reuses' => 'companies, branches, users, roles', 'reuses_ar' => 'الشركات، الفروع، المستخدمون، الأدوار', 'clinical' => false],
             ['slug' => 'facility', 'phase' => 4, 'icon' => 'fa-hospital', 'title_ar' => 'المنشآت والأقسام', 'title_en' => 'Facilities and departments', 'reuses' => 'companies, branches', 'reuses_ar' => 'الشركات، الفروع', 'clinical' => false],
+            ['slug' => 'documents', 'phase' => 4, 'icon' => 'fa-folder-open', 'title_ar' => 'الملفات والمستندات', 'title_en' => 'Files and documents', 'reuses' => 'documents, storage', 'reuses_ar' => 'المستندات والتخزين', 'clinical' => false],
             ['slug' => 'patients', 'phase' => 6, 'icon' => 'fa-id-card', 'title_ar' => 'سجل المرضى', 'title_en' => 'Patient registry', 'reuses' => 'companies', 'reuses_ar' => 'الشركات', 'clinical' => true],
             ['slug' => 'appointments', 'phase' => 6, 'icon' => 'fa-calendar-check', 'title_ar' => 'المواعيد', 'title_en' => 'Appointments', 'reuses' => 'branches, users', 'reuses_ar' => 'الفروع، المستخدمون', 'clinical' => true],
             ['slug' => 'encounters', 'phase' => 6, 'icon' => 'fa-notes-medical', 'title_ar' => 'الزيارات والملف الطبي', 'title_en' => 'Encounters and EMR', 'reuses' => 'users, branches', 'reuses_ar' => 'المستخدمون، الفروع', 'clinical' => true],
@@ -80,6 +81,7 @@ final class HisModuleCatalog
         $map = [
             'foundation' => 'his.foundation.admin',
             'facility' => 'his.foundation.admin',
+            'documents' => 'his.foundation.admin',
             'integrations' => 'his.foundation.admin',
             'inventory' => 'his.foundation.admin',
             'workforce' => 'his.foundation.admin',
