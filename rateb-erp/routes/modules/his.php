@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 use Rateb\App\Controllers\Company\HisController;
+use Rateb\App\Controllers\Company\HisDocumentController;
 use Rateb\App\Controllers\Company\HisFacilityController;
 
 require_once RATEB_ROOT . '/routes/middleware-helpers.php';
@@ -23,4 +24,7 @@ foreach ([$app('his'), '/admin/his', '/admin/ops/his'] as $hisBase) {
     $router->post($hisBase . '/facility/location', [HisFacilityController::class, 'storeLocation'], $hisMw);
     $router->post($hisBase . '/facility/status', [HisFacilityController::class, 'updateStatus'], $hisMw);
     $router->post($hisBase . '/facility/assign', [HisFacilityController::class, 'assignUser'], $hisMw);
+    $router->post($hisBase . '/documents/upload', [HisDocumentController::class, 'upload'], $hisMw);
+    $router->post($hisBase . '/documents/status', [HisDocumentController::class, 'updateStatus'], $hisMw);
+    $router->get($hisBase . '/documents/{id}/file', [HisDocumentController::class, 'file'], $hisMw);
 }

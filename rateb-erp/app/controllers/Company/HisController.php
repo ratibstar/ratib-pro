@@ -62,6 +62,10 @@ final class HisController extends Controller
             (new HisFacilityController())->show();
             return;
         }
+        if ($slug === 'documents') {
+            (new HisDocumentController())->show();
+            return;
+        }
 
         if (in_array($slug, self::AUDITED_MODULES, true)
             && !(HisAccess::platformAdminShell() && HisAccess::context() === null)

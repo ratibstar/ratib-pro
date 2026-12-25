@@ -10,6 +10,9 @@ on:
       - 'rateb-erp/app/Foundation/**'
       - 'rateb-erp/app/His/**'
       - 'rateb-erp/app/controllers/Company/HisController.php'
+      - 'rateb-erp/app/controllers/Company/HisFacilityController.php'
+      - 'rateb-erp/app/controllers/Company/HisDocumentController.php'
+      - 'rateb-erp/app/services/DocumentService.php'
       - 'rateb-erp/views/partials/sidebar-his-nav.php'
       - 'rateb-erp/views/his/**'
       - 'rateb-erp/routes/modules/his.php'
@@ -34,6 +37,9 @@ on:
       - 'rateb-erp/app/Foundation/**'
       - 'rateb-erp/app/His/**'
       - 'rateb-erp/app/controllers/Company/HisController.php'
+      - 'rateb-erp/app/controllers/Company/HisFacilityController.php'
+      - 'rateb-erp/app/controllers/Company/HisDocumentController.php'
+      - 'rateb-erp/app/services/DocumentService.php'
       - 'rateb-erp/views/partials/sidebar-his-nav.php'
       - 'rateb-erp/views/his/**'
       - 'rateb-erp/routes/modules/his.php'
@@ -130,6 +136,10 @@ jobs:
         working-directory: rateb-erp
         run: php tests/foundation/run-phase4-foundation-tests.php
 
+      - name: HIS document management (isolated test databases)
+        working-directory: rateb-erp
+        run: php tests/foundation/run-his-document-tests.php
+
       - name: HIS rollout (ERP role assignment + first-user bootstrap)
         working-directory: rateb-erp
         run: php tests/foundation/run-his-rollout-tests.php
@@ -204,3 +214,7 @@ jobs:
       - name: HIS probe operational table count on MariaDB 10.11.18
         working-directory: rateb-erp
         run: php tests/his/run-his-probe-table-count-tests.php
+
+      - name: HIS document management on MariaDB 10.11.18
+        working-directory: rateb-erp
+        run: php tests/foundation/run-his-document-tests.php
