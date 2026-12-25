@@ -107,6 +107,10 @@ final class HisController extends Controller
             (new HisAuditController())->show();
             return;
         }
+        if ($slug === 'approvals') {
+            (new HisApprovalController())->show();
+            return;
+        }
 
         if (in_array($slug, self::AUDITED_MODULES, true)
             && !(HisAccess::platformAdminShell() && HisAccess::context() === null)

@@ -269,7 +269,8 @@ $assert(str_contains($controller, '!HisAccess::canOpenModule($slug)'), 'HIS modu
 $assert(str_contains($controller, "HisAccess::canOpenModule((string) \$module['slug'])"), 'HIS home lists only permitted modules');
 $assert(str_contains($controller, 'catch (HisAuditFailure)') && str_contains($controller, 'http_response_code(503)'), 'audited module fails closed when audit write fails');
 $routes = (string) file_get_contents($root . '/routes/modules/his.php');
-$assert(substr_count($routes, '$hisMw);') === 16 && str_contains($routes, '$hisMw = rateb_erp_mw();'), 'ERP auth/company middleware still wraps every HIS route');
+$assert(substr_count($routes, '$hisMw);') === 17 && str_contains($routes, '$hisMw = rateb_erp_mw();'), 'ERP auth/company middleware still wraps every HIS route');
+$assert(str_contains($routes, 'approvals/act') && str_contains($routes, 'HisApprovalController'), 'approval actions are registered on the HIS routes');
 $assert(str_contains($routes, 'audit/verify') && str_contains($routes, 'HisAuditController'), 'audit verification is registered on the HIS routes');
 $assert(str_contains($routes, 'notifications/read') && str_contains($routes, 'HisNotificationController'), 'notification writes are registered on the HIS routes');
 $assert(str_contains($routes, 'facility/department') && str_contains($routes, 'HisFacilityController'), 'facility writes are registered on the HIS routes');
