@@ -87,7 +87,11 @@ $assert(str_contains($hisNavCss, '.rateb-nav-status--planned'), 'planned HIS bad
 $assert(str_contains($hisNavCss, 'pointer-events: none'), 'planned HIS items cannot be clicked');
 $assert(str_contains($hisNavRtl, '.rateb-his-nav-group'), 'HIS navigation keeps RTL spacing');
 $assert(str_contains($themeJs, 'rateb_erp_theme'), 'theme persistence key stays unchanged');
+$savedHisName = getenv('RATEB_HIS_DB_NAME');
+putenv('RATEB_HIS_DB_NAME=admin_his');
 $assert(HisDatabase::databaseName() === 'admin_his', 'HIS database remains admin_his');
+$assert(HisDatabase::isRequiredName(HisDatabase::databaseName()), 'HIS database name stays exactly admin_his');
+$savedHisName === false ? putenv('RATEB_HIS_DB_NAME') : putenv('RATEB_HIS_DB_NAME=' . $savedHisName);
 $assert(HisDatabase::erpDatabaseName() !== 'admin_his', 'ERP database stays separate from HIS');
 
 $platform = FacilityWorkspaceCatalog::resolve(0, true, '');

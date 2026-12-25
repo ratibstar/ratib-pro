@@ -115,6 +115,7 @@ jobs:
         run: |
           php tests/his/run-his-shell-tests.php
           php tests/his/run-theme-workspace-tests.php
+          php tests/his/run-his-credential-isolation-tests.php
 
       - name: Phase 4 foundation (isolated test databases)
         working-directory: rateb-erp

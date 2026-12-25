@@ -8,12 +8,16 @@ use PDOException;
 
 /**
  * Separate HIS database connection.
- * Never reuses or replaces the ERP connection (admin_rateb-erp).
+ * Uses only explicit HIS credentials and connects only to admin_his.
+ * Never falls back to ERP database credentials.
  * Does not create tables or run migrations.
  */
 final class HisDatabase
 {
-    public const DEFAULT_NAME = 'admin_his';
+    public const REQUIRED_NAME = 'admin_his';
+
+    /** @deprecated Use REQUIRED_NAME. Kept so existing callers still see the HIS database name. */
+    public const DEFAULT_NAME = self::REQUIRED_NAME;
 
     /** @var list<string> */
     private const FORBIDDEN_NAMES = [
@@ -30,15 +34,7 @@ final class HisDatabase
 
     public static function databaseName(): string
     {
-        $fromEnv = getenv('RATEB_HIS_DB_NAME');
-        if ($fromEnv !== false && trim((string) $fromEnv) !== '') {
-            return trim((string) $fromEnv);
-        }
-        if (defined('RATEB_HIS_DB_NAME') && trim((string) RATEB_HIS_DB_NAME) !== '') {
-            return trim((string) RATEB_HIS_DB_NAME);
-        }
-
-        return self::DEFAULT_NAME;
+        return self::configuredValue('RATEB_HIS_DB_NAME');
     }
 
     public static function erpDatabaseName(): string
@@ -60,6 +56,11 @@ final class HisDatabase
     public static function isForbiddenName(string $name): bool
     {
         return in_array($name, self::FORBIDDEN_NAMES, true);
+    }
+
+    public static function isRequiredName(string $name): bool
+    {
+        return $name === self::REQUIRED_NAME;
     }
 
     /**
@@ -87,8 +88,10 @@ final class HisDatabase
             'blocked_reason' => null,
         ];
 
-        if (self::isForbiddenName($configured) || strcasecmp($configured, $erp) === 0) {
-            $result['blocked_reason'] = 'his_db_must_not_be_erp';
+        $configError = self::applicationConfigError();
+        if ($configError !== null) {
+            $result['blocked_reason'] = $configError;
+            self::$lastError = $configError;
             return $result;
         }
 
@@ -99,15 +102,16 @@ final class HisDatabase
                 'SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = :schema'
             );
             $countStmt->execute(['schema' => $verified]);
-            $result['connected'] = $verified === $configured;
+            $result['connected'] = $verified === self::REQUIRED_NAME;
             $result['verified_name'] = $verified;
             $result['table_count'] = (int) $countStmt->fetchColumn();
             if (!$result['connected']) {
                 $result['blocked_reason'] = 'connected_name_mismatch';
             }
         } catch (PDOException $e) {
-            self::$lastError = 'connection_failed';
-            $result['blocked_reason'] = 'connection_failed';
+            $reason = self::safeReason($e->getMessage());
+            self::$lastError = $reason;
+            $result['blocked_reason'] = $reason;
         }
 
         return $result;
@@ -119,18 +123,9 @@ final class HisDatabase
             return self::$pdo;
         }
 
-        $name = self::databaseName();
-        if (self::isForbiddenName($name) || strcasecmp($name, self::erpDatabaseName()) === 0) {
-            throw new PDOException('HIS database name is not allowed');
-        }
-
-        [$host, $port, $user, $pass] = self::credentials();
-        $dsn = sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', $host, $port, $name);
-        self::$pdo = new PDO($dsn, $user, $pass, [
-            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            PDO::ATTR_EMULATE_PREPARES => false,
-        ]);
+        self::assertApplicationConfig();
+        [$host, $port, $user, $pass] = self::applicationCredentials();
+        self::$pdo = self::open(self::REQUIRED_NAME, $host, $port, $user, $pass);
 
         return self::$pdo;
     }
@@ -138,32 +133,28 @@ final class HisDatabase
     /**
      * Schema-owner connection for bin/his-migrate.php only.
      * Uses RATEB_HIS_MIGRATOR_USER / RATEB_HIS_MIGRATOR_PASS from the operator's process
-     * environment (the dotenv bridge never loads them) so the application account can stay
-     * append-only. Falls back to the application credentials when no migrator is configured.
+     * environment. The dotenv bridge never loads them. Missing migrator credentials fail
+     * closed and never fall back to the HIS application account or ERP credentials.
      */
     public static function migratorConnection(): PDO
     {
-        $migratorUser = getenv('RATEB_HIS_MIGRATOR_USER');
-        if ($migratorUser === false || trim($migratorUser) === '') {
-            return self::connection();
+        $nameError = self::databaseNameError();
+        if ($nameError !== null) {
+            throw new PDOException($nameError);
         }
-        $name = self::databaseName();
-        if (self::isForbiddenName($name) || strcasecmp($name, self::erpDatabaseName()) === 0) {
-            throw new PDOException('HIS database name is not allowed');
-        }
-        [$host, $port] = self::credentials();
-        $migratorPass = getenv('RATEB_HIS_MIGRATOR_PASS');
 
-        return new PDO(
-            sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', $host, $port, $name),
-            trim($migratorUser),
-            $migratorPass === false ? '' : $migratorPass,
-            [
-                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-                PDO::ATTR_EMULATE_PREPARES => false,
-            ]
-        );
+        $migratorUser = self::processValue('RATEB_HIS_MIGRATOR_USER');
+        if ($migratorUser === '') {
+            throw new PDOException('his_migrator_user_required');
+        }
+        $migratorPass = self::processValue('RATEB_HIS_MIGRATOR_PASS');
+        if ($migratorPass === '') {
+            throw new PDOException('his_migrator_password_required');
+        }
+
+        [$host, $port] = self::hostAndPort();
+
+        return self::open(self::REQUIRED_NAME, $host, $port, $migratorUser, $migratorPass);
     }
 
     public static function disconnect(): void
@@ -176,46 +167,122 @@ final class HisDatabase
         return self::$lastError;
     }
 
-    /** @return array{0:string,1:int,2:string,3:string} */
-    private static function credentials(): array
+    private static function assertApplicationConfig(): void
     {
-        $host = self::envOrDefined('RATEB_HIS_DB_HOST');
+        $error = self::applicationConfigError();
+        if ($error !== null) {
+            self::$lastError = $error;
+            throw new PDOException($error);
+        }
+    }
+
+    private static function applicationConfigError(): ?string
+    {
+        $nameError = self::databaseNameError();
+        if ($nameError !== null) {
+            return $nameError;
+        }
+        if (self::configuredValue('RATEB_HIS_DB_USER') === '') {
+            return 'his_db_user_required';
+        }
+        if (self::configuredValue('RATEB_HIS_DB_PASS') === '') {
+            return 'his_db_password_required';
+        }
+
+        return null;
+    }
+
+    private static function databaseNameError(): ?string
+    {
+        $name = self::databaseName();
+        if ($name === '') {
+            return 'his_db_name_required';
+        }
+        if (!self::isRequiredName($name) || self::isForbiddenName($name) || strcasecmp($name, self::erpDatabaseName()) === 0) {
+            return 'his_db_name_invalid';
+        }
+
+        return null;
+    }
+
+    /** @return array{0:string,1:int,2:string,3:string} */
+    private static function applicationCredentials(): array
+    {
+        [$host, $port] = self::hostAndPort();
+
+        return [
+            $host,
+            $port,
+            self::configuredValue('RATEB_HIS_DB_USER'),
+            self::configuredValue('RATEB_HIS_DB_PASS'),
+        ];
+    }
+
+    /** @return array{0:string,1:int} */
+    private static function hostAndPort(): array
+    {
+        $host = self::configuredValue('RATEB_HIS_DB_HOST');
         if ($host === '') {
-            $host = defined('RATEB_DB_HOST') ? (string) RATEB_DB_HOST : self::envOrDefined('DB_HOST');
+            $host = defined('RATEB_DB_HOST') ? (string) RATEB_DB_HOST : self::configuredValue('DB_HOST');
         }
         if ($host === '') {
             $host = '127.0.0.1';
         }
 
-        $portRaw = self::envOrDefined('RATEB_HIS_DB_PORT');
+        $portRaw = self::configuredValue('RATEB_HIS_DB_PORT');
         $port = $portRaw !== '' ? (int) $portRaw : (defined('RATEB_DB_PORT') ? (int) RATEB_DB_PORT : 3306);
 
-        $user = self::envOrDefined('RATEB_HIS_DB_USER');
-        if ($user === '') {
-            $user = defined('RATEB_DB_USER') ? (string) RATEB_DB_USER : self::envOrDefined('RATEB_ERP_DB_USER');
-        }
-        if ($user === '') {
-            $user = self::envOrDefined('DB_USER');
-        }
-
-        $pass = self::envOrDefined('RATEB_HIS_DB_PASS');
-        if ($pass === '') {
-            $pass = defined('RATEB_DB_PASS') ? (string) RATEB_DB_PASS : self::envOrDefined('RATEB_ERP_DB_PASS');
-        }
-        if ($pass === '') {
-            $pass = self::envOrDefined('DB_PASS');
-        }
-
-        return [$host, $port > 0 ? $port : 3306, $user, $pass];
+        return [$host, $port > 0 ? $port : 3306];
     }
 
-    private static function envOrDefined(string $key): string
+    private static function open(string $name, string $host, int $port, string $user, string $pass): PDO
+    {
+        $pdo = new PDO(
+            sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', $host, $port, $name),
+            $user,
+            $pass,
+            [
+                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                PDO::ATTR_EMULATE_PREPARES => false,
+            ]
+        );
+        $verified = (string) $pdo->query('SELECT DATABASE()')->fetchColumn();
+        if ($verified !== self::REQUIRED_NAME) {
+            throw new PDOException('connected_name_mismatch');
+        }
+
+        return $pdo;
+    }
+
+    private static function configuredValue(string $key): string
     {
         if (defined($key) && trim((string) constant($key)) !== '') {
             return trim((string) constant($key));
         }
+
+        return self::processValue($key);
+    }
+
+    private static function processValue(string $key): string
+    {
         $value = getenv($key);
 
         return ($value !== false && trim((string) $value) !== '') ? trim((string) $value) : '';
+    }
+
+    private static function safeReason(string $message): string
+    {
+        $allowed = [
+            'his_db_name_required',
+            'his_db_name_invalid',
+            'his_db_user_required',
+            'his_db_password_required',
+            'his_migrator_user_required',
+            'his_migrator_password_required',
+            'connected_name_mismatch',
+        ];
+
+        return in_array($message, $allowed, true) ? $message : 'connection_failed';
     }
 }

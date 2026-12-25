@@ -375,7 +375,7 @@ $savedHisName = getenv('RATEB_HIS_DB_NAME');
 putenv('RATEB_HIS_DB_NAME=admin_rateb-erp');
 HisDatabase::disconnect();
 $probe = HisDatabase::probe();
-$check('HisDatabase refuses the ERP database name', ($probe['blocked_reason'] ?? '') === 'his_db_must_not_be_erp' && $probe['connected'] === false);
+$check('HisDatabase refuses the ERP database name', ($probe['blocked_reason'] ?? '') === 'his_db_name_invalid' && $probe['connected'] === false);
 $check('HisDatabase connection throws for the ERP name', $dbFails(static fn () => HisDatabase::connection()));
 $check('audit over a forbidden HIS connection raises HisAuditFailure', $throws(static fn () => SensitiveAuditService::forHis(), 'sensitive_audit_unavailable'));
 $savedHisName === false ? putenv('RATEB_HIS_DB_NAME') : putenv('RATEB_HIS_DB_NAME=' . $savedHisName);
