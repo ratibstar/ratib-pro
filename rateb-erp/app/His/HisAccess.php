@@ -100,6 +100,9 @@ final class HisAccess
 
     public static function canOpenModule(string $slug): bool
     {
+        if ($slug === 'notifications') {
+            return self::canOpenShell();
+        }
         $permission = HisModuleCatalog::permissionFor($slug);
         if ($permission === null || !self::canOpenShell()) {
             return false;

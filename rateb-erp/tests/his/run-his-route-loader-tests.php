@@ -34,6 +34,8 @@ $hisPaths = [
     '/admin/his/documents',
     '/admin/his/documents/upload',
     '/admin/his/documents/12/file',
+    '/admin/his/notifications',
+    '/admin/his/notifications/read',
 ];
 
 foreach ($hisPaths as $path) {
@@ -52,6 +54,9 @@ foreach ($hisPaths as $path) {
     $assert($router->hasMatch('GET', '/admin/his/documents'), "GET {$path} registers /admin/his/documents");
     $assert($router->hasMatch('POST', '/admin/his/documents/upload'), "GET {$path} registers document upload");
     $assert($router->hasMatch('GET', '/admin/his/documents/12/file'), "GET {$path} registers document download");
+    $assert($router->hasMatch('GET', '/admin/his/notifications'), "GET {$path} registers /admin/his/notifications");
+    $assert($router->hasMatch('POST', '/admin/his/notifications/read'), "GET {$path} registers notification read");
+    $assert($router->hasMatch('POST', '/admin/his/notifications/read-all'), "GET {$path} registers notification read-all");
     $assert($router->hasMatch('GET', '/admin/ops/his/audit'), "GET {$path} registers /admin/ops/his/{slug}");
     $assert(!$router->hasMatch('GET', '/admin/ops/inventory'), "GET {$path} does not register ops inventory");
 }

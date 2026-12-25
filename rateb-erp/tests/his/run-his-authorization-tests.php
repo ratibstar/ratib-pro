@@ -140,10 +140,13 @@ $unmapped = array_filter(
     array_map(static fn (array $m): string => (string) $m['slug'], HisModuleCatalog::modules()),
     static fn (string $slug): bool => HisModuleCatalog::permissionFor($slug) === null
 );
-$assert($unmapped === [], 'every HIS module route maps to a his.* permission');
+$assert(array_values($unmapped) === ['notifications'], 'only the personal HIS inbox opens without a new catalog permission');
 $mappedValid = true;
 foreach (HisModuleCatalog::modules() as $m) {
-    $mappedValid = $mappedValid && HisPermissionCatalog::isHisPermission((string) HisModuleCatalog::permissionFor((string) $m['slug']));
+    $permission = HisModuleCatalog::permissionFor((string) $m['slug']);
+    $mappedValid = $mappedValid && ($m['slug'] === 'notifications'
+        ? $permission === null
+        : HisPermissionCatalog::isHisPermission((string) $permission));
 }
 $assert($mappedValid, 'module permissions are catalog permissions');
 $assert(HisModuleCatalog::permissionFor('not-a-module') === null, 'unknown module has no permission (denied)');
@@ -156,8 +159,8 @@ foreach (HisNavigationCatalog::groups() as $group) {
         }
     }
 }
-$assert($navLinks !== [] && array_filter($navLinks, static fn ($s) => HisModuleCatalog::permissionFor($s) === null) === [],
-    'every linked HIS sidebar item has a module permission');
+$assert($navLinks !== [] && array_values(array_filter($navLinks, static fn ($s) => HisModuleCatalog::permissionFor($s) === null)) === ['notifications'],
+    'every linked HIS sidebar item has a module permission except the personal inbox');
 
 // ------------------------------------------------------------- unauthorized
 $as(null, null);
@@ -211,6 +214,7 @@ $assert(HisAccess::canOpenShell() && HisAccess::canOpenModule('patients'), 'bran
 // ------------------------------------------------------------- authorized physician
 $as(1, 1, 1);
 $assert(HisAccess::canOpenShell(), 'physician opens shell in own tenant');
+$assert(HisAccess::canOpenModule('notifications'), 'physician opens the personal HIS inbox');
 foreach (['patients', 'encounters', 'orders', 'inpatient', 'specialty'] as $slug) {
     $assert(HisAccess::canOpenModule($slug), "physician opens {$slug}");
 }
@@ -223,6 +227,7 @@ $assert(HisAccess::clinicalOpen() === false, 'clinical charts stay closed');
 $html = $renderSidebar();
 $assert(str_contains($html, 'data-his-nav-group="overview"'), 'authorized physician sees HIS sidebar');
 $assert(str_contains($html, 'href="his/patients"'), 'sidebar links permitted module');
+$assert(str_contains($html, 'href="his/notifications"'), 'sidebar links the personal HIS inbox');
 $assert(!str_contains($html, 'href="his/audit"'), 'sidebar hides audit link without his.audit.view');
 $assert(!str_contains($html, 'href="his/billing"'), 'sidebar hides billing link without his.billing.finalize');
 $assert(!str_contains($html, 'href="his/foundation"'), 'sidebar hides foundation link without his.foundation.admin');
@@ -264,7 +269,8 @@ $assert(str_contains($controller, '!HisAccess::canOpenModule($slug)'), 'HIS modu
 $assert(str_contains($controller, "HisAccess::canOpenModule((string) \$module['slug'])"), 'HIS home lists only permitted modules');
 $assert(str_contains($controller, 'catch (HisAuditFailure)') && str_contains($controller, 'http_response_code(503)'), 'audited module fails closed when audit write fails');
 $routes = (string) file_get_contents($root . '/routes/modules/his.php');
-$assert(substr_count($routes, '$hisMw);') === 13 && str_contains($routes, '$hisMw = rateb_erp_mw();'), 'ERP auth/company middleware still wraps every HIS route');
+$assert(substr_count($routes, '$hisMw);') === 15 && str_contains($routes, '$hisMw = rateb_erp_mw();'), 'ERP auth/company middleware still wraps every HIS route');
+$assert(str_contains($routes, 'notifications/read') && str_contains($routes, 'HisNotificationController'), 'notification writes are registered on the HIS routes');
 $assert(str_contains($routes, 'facility/department') && str_contains($routes, 'HisFacilityController'), 'facility writes are registered on the HIS routes');
 $assert(str_contains($routes, 'documents/upload') && str_contains($routes, 'HisDocumentController'), 'document writes are registered on the HIS routes');
 $access = (string) file_get_contents($root . '/app/His/HisAccess.php');

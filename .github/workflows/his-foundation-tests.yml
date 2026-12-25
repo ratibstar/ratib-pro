@@ -12,9 +12,13 @@ on:
       - 'rateb-erp/app/controllers/Company/HisController.php'
       - 'rateb-erp/app/controllers/Company/HisFacilityController.php'
       - 'rateb-erp/app/controllers/Company/HisDocumentController.php'
+      - 'rateb-erp/app/controllers/Company/HisNotificationController.php'
       - 'rateb-erp/app/services/DocumentService.php'
+      - 'rateb-erp/app/services/NotificationService.php'
       - 'rateb-erp/views/partials/sidebar-his-nav.php'
       - 'rateb-erp/views/his/**'
+      - 'rateb-erp/config/lang/en.php'
+      - 'rateb-erp/config/lang/ar.php'
       - 'rateb-erp/routes/modules/his.php'
       - 'rateb-erp/app/Core/RouteModuleLoader.php'
       - 'rateb-erp/tests/bootstrap/RouteModuleLoaderAa3Test.php'
@@ -39,9 +43,13 @@ on:
       - 'rateb-erp/app/controllers/Company/HisController.php'
       - 'rateb-erp/app/controllers/Company/HisFacilityController.php'
       - 'rateb-erp/app/controllers/Company/HisDocumentController.php'
+      - 'rateb-erp/app/controllers/Company/HisNotificationController.php'
       - 'rateb-erp/app/services/DocumentService.php'
+      - 'rateb-erp/app/services/NotificationService.php'
       - 'rateb-erp/views/partials/sidebar-his-nav.php'
       - 'rateb-erp/views/his/**'
+      - 'rateb-erp/config/lang/en.php'
+      - 'rateb-erp/config/lang/ar.php'
       - 'rateb-erp/routes/modules/his.php'
       - 'rateb-erp/app/Core/RouteModuleLoader.php'
       - 'rateb-erp/tests/bootstrap/RouteModuleLoaderAa3Test.php'
@@ -140,6 +148,10 @@ jobs:
         working-directory: rateb-erp
         run: php tests/foundation/run-his-document-tests.php
 
+      - name: HIS notifications (isolated test databases)
+        working-directory: rateb-erp
+        run: php tests/foundation/run-his-notification-tests.php
+
       - name: HIS rollout (ERP role assignment + first-user bootstrap)
         working-directory: rateb-erp
         run: php tests/foundation/run-his-rollout-tests.php
@@ -218,3 +230,7 @@ jobs:
       - name: HIS document management on MariaDB 10.11.18
         working-directory: rateb-erp
         run: php tests/foundation/run-his-document-tests.php
+
+      - name: HIS notifications on MariaDB 10.11.18
+        working-directory: rateb-erp
+        run: php tests/foundation/run-his-notification-tests.php

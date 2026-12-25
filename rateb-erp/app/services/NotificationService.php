@@ -213,6 +213,30 @@ final class NotificationService
         );
     }
 
+    /**
+     * Same visibility rules as listForUser, limited to one trigger prefix.
+     * HIS reuses this instead of a second notification store.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function listForUserByTriggerPrefix(int $userId, int $companyId, string $prefix, int $limit = 100): array
+    {
+        if ($userId < 1 || $companyId < 1 || !preg_match('/^[a-z][a-z0-9_]{1,40}$/', $prefix)) {
+            return [];
+        }
+        $safeLimit = max(1, min(100, $limit));
+        $like = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $prefix) . '%';
+
+        return (new Notification())->query(
+            'SELECT id, company_id, user_id, title, message, type, trigger_type, entity_type, entity_id, is_read, created_at
+             FROM rateb_notifications
+             WHERE ' . self::VISIBLE_TO_USER_SQL . '
+               AND trigger_type LIKE :prefix ESCAPE \'\\\\\'
+             ORDER BY id DESC LIMIT ' . $safeLimit,
+            ['uid' => $userId, 'cid' => $companyId, 'prefix' => $like]
+        );
+    }
+
     /** Unread count for ESS dashboard — no full list load. */
     public function countUnreadForUser(int $userId, int $companyId): int
     {

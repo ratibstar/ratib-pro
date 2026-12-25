@@ -8,6 +8,7 @@ use Rateb\App\Core\Csrf;
 use Rateb\App\Core\Database;
 use Rateb\App\Foundation\HisAuditFailure;
 use Rateb\App\Foundation\HisAuthorizationService;
+use Rateb\App\Foundation\HisNotificationService;
 use Rateb\App\Foundation\OrganizationStructureService;
 use Rateb\App\Foundation\SensitiveAuditService;
 use Rateb\App\His\HisAccess;
@@ -135,6 +136,16 @@ final class HisFacilityController extends Controller
                 $this->unavailable();
                 return;
             }
+            HisNotificationService::publishBestEffort(
+                $ctx['company_id'],
+                $branchId,
+                $ctx['user_id'],
+                'his_facility_department',
+                'his_org_unit',
+                $id,
+                __('his_notif_facility_department_title'),
+                __('his_notif_facility_department_message')
+            );
         } catch (Throwable $e) {
             $this->back($branchId, self::safeError($e->getMessage()));
             return;
@@ -172,6 +183,16 @@ final class HisFacilityController extends Controller
                 $this->unavailable();
                 return;
             }
+            HisNotificationService::publishBestEffort(
+                $ctx['company_id'],
+                $branchId,
+                $ctx['user_id'],
+                'his_facility_location',
+                'his_org_unit',
+                $id,
+                __('his_notif_facility_location_title'),
+                __('his_notif_facility_location_message')
+            );
         } catch (Throwable $e) {
             $this->back($branchId, self::safeError($e->getMessage()));
             return;
@@ -203,6 +224,16 @@ final class HisFacilityController extends Controller
                 $this->unavailable();
                 return;
             }
+            HisNotificationService::publishBestEffort(
+                $ctx['company_id'],
+                $branchId,
+                $ctx['user_id'],
+                'his_facility_status',
+                'his_org_unit',
+                $unitId,
+                __('his_notif_facility_status_title'),
+                __('his_notif_facility_status_message')
+            );
         } catch (Throwable $e) {
             $this->back($branchId, self::safeError($e->getMessage()));
             return;
@@ -234,6 +265,16 @@ final class HisFacilityController extends Controller
                 $this->unavailable();
                 return;
             }
+            HisNotificationService::publishBestEffort(
+                $ctx['company_id'],
+                $branchId,
+                $ctx['user_id'],
+                'his_facility_assign',
+                'his_org_unit',
+                $unitId,
+                __('his_notif_facility_assign_title'),
+                __('his_notif_facility_assign_message')
+            );
         } catch (Throwable $e) {
             $this->back($branchId, self::safeError($e->getMessage()));
             return;
