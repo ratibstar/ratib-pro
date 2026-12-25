@@ -24,6 +24,7 @@ GRANT SELECT, INSERT ON `{HIS_DB}`.`his_sensitive_audit_log` TO '{HIS_APP_USER}'
 GRANT SELECT, INSERT, UPDATE ON `{HIS_DB}`.`his_audit_chain_heads` TO '{HIS_APP_USER}'@'{HIS_APP_HOST}';
 -- Foundation data managed by the application.
 GRANT SELECT, INSERT, UPDATE ON `{HIS_DB}`.`his_org_units` TO '{HIS_APP_USER}'@'{HIS_APP_HOST}';
+GRANT SELECT, INSERT, UPDATE ON `{HIS_DB}`.`his_master_data` TO '{HIS_APP_USER}'@'{HIS_APP_HOST}';
 GRANT SELECT, INSERT, DELETE ON `{HIS_DB}`.`his_user_unit_assignments` TO '{HIS_APP_USER}'@'{HIS_APP_HOST}';
 GRANT SELECT, INSERT ON `{HIS_DB}`.`his_foundation_files` TO '{HIS_APP_USER}'@'{HIS_APP_HOST}';
 GRANT SELECT ON `{HIS_DB}`.`his_schema_migrations` TO '{HIS_APP_USER}'@'{HIS_APP_HOST}';

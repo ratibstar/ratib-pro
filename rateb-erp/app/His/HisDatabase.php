@@ -38,6 +38,7 @@ final class HisDatabase
     public const OPERATIONAL_TABLES = [
         'his_audit_chain_heads',
         'his_foundation_files',
+        'his_master_data',
         'his_org_units',
         'his_sensitive_audit_log',
         'his_user_unit_assignments',

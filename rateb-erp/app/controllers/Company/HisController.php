@@ -111,6 +111,10 @@ final class HisController extends Controller
             (new HisApprovalController())->show();
             return;
         }
+        if ($slug === 'master-data') {
+            (new HisMasterDataController())->show();
+            return;
+        }
 
         if (in_array($slug, self::AUDITED_MODULES, true)
             && !(HisAccess::platformAdminShell() && HisAccess::context() === null)

@@ -210,9 +210,10 @@ $assert(str_contains($manifest, "routes/modules/his.php"), 'route manifest loads
 $hisDatabaseSource = (string) file_get_contents($root . '/app/His/HisDatabase.php');
 $assert(str_contains($hisDatabaseSource, "'his_audit_chain_heads'")
     && str_contains($hisDatabaseSource, "'his_foundation_files'")
+    && str_contains($hisDatabaseSource, "'his_master_data'")
     && str_contains($hisDatabaseSource, "'his_org_units'")
     && str_contains($hisDatabaseSource, "'his_sensitive_audit_log'")
-    && str_contains($hisDatabaseSource, "'his_user_unit_assignments'"), 'probe operational table list names the five foundation tables');
+    && str_contains($hisDatabaseSource, "'his_user_unit_assignments'"), 'probe operational table list names the foundation tables');
 $assert(str_contains($hisDatabaseSource, 'TABLE_NAME IN'), 'probe counts the operational table names');
 $assert(!str_contains($hisDatabaseSource, "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = :schema"), 'probe no longer counts every visible admin_his table');
 $operationalBlock = '';

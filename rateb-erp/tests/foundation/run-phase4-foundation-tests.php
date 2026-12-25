@@ -343,7 +343,7 @@ $check('runner applies 0001 to the HIS database', in_array('Applied: 0001_his_fo
 $check('runner is idempotent', in_array('Nothing to apply.', $runner->run(), true) && $runner->pending() === []);
 $hisTables = $his->query('SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() ORDER BY TABLE_NAME')->fetchAll(PDO::FETCH_COLUMN);
 $check('HIS database holds only HIS-owned tables', $hisTables === [
-    'his_audit_chain_heads', 'his_foundation_files', 'his_org_units', 'his_schema_migrations',
+    'his_audit_chain_heads', 'his_foundation_files', 'his_master_data', 'his_org_units', 'his_schema_migrations',
     'his_sensitive_audit_log', 'his_user_unit_assignments',
 ]);
 $check('no ERP entities duplicated in the HIS database', array_filter($hisTables, static fn ($t) => str_starts_with($t, 'rateb_')) === []);
