@@ -28,6 +28,21 @@ final class HisDatabase
         'admin_control_panel_db',
     ];
 
+    /**
+     * Operational foundation tables the HIS application account is granted.
+     * his_schema_migrations is the migration ledger and is intentionally excluded:
+     * the application account has no SELECT privilege on it.
+     *
+     * @var list<string>
+     */
+    public const OPERATIONAL_TABLES = [
+        'his_audit_chain_heads',
+        'his_foundation_files',
+        'his_org_units',
+        'his_sensitive_audit_log',
+        'his_user_unit_assignments',
+    ];
+
     private static ?PDO $pdo = null;
 
     private static ?string $lastError = null;
@@ -72,6 +87,8 @@ final class HisDatabase
      *   connected:bool,
      *   verified_name:?string,
      *   table_count:?int,
+     *   operational_table_target:int,
+     *   operational_tables_complete:?bool,
      *   blocked_reason:?string
      * }
      */
@@ -85,6 +102,8 @@ final class HisDatabase
             'connected' => false,
             'verified_name' => null,
             'table_count' => null,
+            'operational_table_target' => count(self::OPERATIONAL_TABLES),
+            'operational_tables_complete' => null,
             'blocked_reason' => null,
         ];
 
@@ -98,13 +117,19 @@ final class HisDatabase
         try {
             $pdo = self::connection();
             $verified = (string) $pdo->query('SELECT DATABASE()')->fetchColumn();
+            $placeholders = implode(', ', array_fill(0, count(self::OPERATIONAL_TABLES), '?'));
             $countStmt = $pdo->prepare(
-                'SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = :schema'
+                'SELECT COUNT(*) FROM information_schema.TABLES
+                 WHERE TABLE_SCHEMA = ?
+                   AND TABLE_TYPE = ?
+                   AND TABLE_NAME IN (' . $placeholders . ')'
             );
-            $countStmt->execute(['schema' => $verified]);
+            $countStmt->execute(array_merge([$verified, 'BASE TABLE'], self::OPERATIONAL_TABLES));
+            $tableCount = (int) $countStmt->fetchColumn();
             $result['connected'] = $verified === self::REQUIRED_NAME;
             $result['verified_name'] = $verified;
-            $result['table_count'] = (int) $countStmt->fetchColumn();
+            $result['table_count'] = $tableCount;
+            $result['operational_tables_complete'] = $tableCount === count(self::OPERATIONAL_TABLES);
             if (!$result['connected']) {
                 $result['blocked_reason'] = 'connected_name_mismatch';
             }
