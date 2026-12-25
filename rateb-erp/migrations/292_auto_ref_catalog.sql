@@ -267,7 +267,10 @@ CREATE TABLE IF NOT EXISTS rateb_auto_ref_import_batches (
     CONSTRAINT fk_auto_ref_import_source FOREIGN KEY (source_id) REFERENCES rateb_auto_ref_sources(id) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-ALTER TABLE rateb_auto_ref_import_batches DROP INDEX IF EXISTS uq_auto_ref_import_hash;
+-- MariaDB accepts IF EXISTS when dropping an index. MySQL 8 rejects that syntax.
+SET @idx = (SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'rateb_auto_ref_import_batches' AND INDEX_NAME = 'uq_auto_ref_import_hash');
+SET @sql = IF(@idx > 0, 'ALTER TABLE rateb_auto_ref_import_batches DROP INDEX uq_auto_ref_import_hash', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 ALTER TABLE rateb_auto_ref_import_batches ADD UNIQUE KEY uq_auto_ref_import_hash (content_sha256);
 
 CREATE TABLE IF NOT EXISTS rateb_auto_ref_import_rows (

@@ -65,13 +65,19 @@ CREATE TABLE IF NOT EXISTS rateb_auto_ref_vehicle_brands (
     CONSTRAINT fk_auto_ref_vehicle_brand_org FOREIGN KEY (vehicle_mfr_org_id) REFERENCES rateb_auto_ref_orgs(id) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-ALTER TABLE rateb_auto_ref_orgs DROP CONSTRAINT IF EXISTS chk_auto_ref_org_role;
+-- MariaDB accepts IF EXISTS when dropping a constraint. MySQL 8 rejects that syntax.
+-- Look up the CHECK first, then drop it with syntax both engines accept.
+SET @chk = (SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'rateb_auto_ref_orgs' AND CONSTRAINT_NAME = 'chk_auto_ref_org_role' AND CONSTRAINT_TYPE = 'CHECK');
+SET @sql = IF(@chk > 0, 'ALTER TABLE rateb_auto_ref_orgs DROP CONSTRAINT chk_auto_ref_org_role', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 ALTER TABLE rateb_auto_ref_orgs ADD CONSTRAINT chk_auto_ref_org_role CHECK (org_role IN (
     'vehicle_manufacturer', 'parts_manufacturer', 'brand_owner',
     'distributor', 'authorized_dealer', 'branch'
 ));
 
-ALTER TABLE rateb_auto_ref_authorizations DROP CONSTRAINT IF EXISTS chk_auto_ref_auth_dates;
+SET @chk = (SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'rateb_auto_ref_authorizations' AND CONSTRAINT_NAME = 'chk_auto_ref_auth_dates' AND CONSTRAINT_TYPE = 'CHECK');
+SET @sql = IF(@chk > 0, 'ALTER TABLE rateb_auto_ref_authorizations DROP CONSTRAINT chk_auto_ref_auth_dates', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 ALTER TABLE rateb_auto_ref_authorizations ADD CONSTRAINT chk_auto_ref_auth_dates CHECK (expires_on > effective_on);
 
 DROP TRIGGER IF EXISTS trg_auto_ref_brand_bi;

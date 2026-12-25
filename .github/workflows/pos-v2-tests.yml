@@ -6,12 +6,14 @@ on:
       - 'rateb-erp/modules/pos/**'
       - 'rateb-erp/app/Core/**'
       - 'rateb-erp/migrations/**'
+      - 'rateb-erp/tests/migrations/**'
       - '.github/workflows/pos-v2-tests.yml'
   pull_request:
     paths:
       - 'rateb-erp/modules/pos/**'
       - 'rateb-erp/app/Core/**'
       - 'rateb-erp/migrations/**'
+      - 'rateb-erp/tests/migrations/**'
       - '.github/workflows/pos-v2-tests.yml'
   workflow_dispatch:
 
@@ -85,6 +87,10 @@ jobs:
       - name: Require migrations success
         if: steps.migrations.outcome != 'success'
         run: exit 1
+
+      - name: Migration 291 MySQL compatibility
+        working-directory: rateb-erp
+        run: php tests/migrations/run-auto-ref-291-compat-tests.php
 
       - name: Run all POS V2 test runners
         working-directory: rateb-erp
