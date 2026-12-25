@@ -293,8 +293,18 @@ if ($dotenvPinsHis) {
 } else {
     $auditRows = static fn (): int => (int) $his->query('SELECT COUNT(*) FROM his_sensitive_audit_log')->fetchColumn();
     $rowsBefore = $auditRows();
+    $adminHisExists = (int) $server->query("SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = 'admin_his'")->fetchColumn() === 1;
+    if ($adminHisExists) {
+        fwrite(STDERR, "Refusing audit-verify CLI check: local admin_his already exists\n");
+        exit(2);
+    }
+    $server->exec('CREATE DATABASE `admin_his` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+    foreach ($his->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN) as $table) {
+        $server->exec('CREATE TABLE `admin_his`.`' . $table . '` LIKE `' . $hisDbName . '`.`' . $table . '`');
+        $server->exec('INSERT INTO `admin_his`.`' . $table . '` SELECT * FROM `' . $hisDbName . '`.`' . $table . '`');
+    }
     $verifyEnv = array_merge(getenv(), [
-        'RATEB_HIS_DB_NAME' => $hisDbName,
+        'RATEB_HIS_DB_NAME' => 'admin_his',
         'RATEB_HIS_DB_HOST' => $host,
         'RATEB_HIS_DB_PORT' => (string) $port,
         'RATEB_HIS_DB_USER' => $user,
@@ -308,6 +318,7 @@ if ($dotenvPinsHis) {
     $check('audit-verify CLI reports every tenant chain intact (exit 0)', $verifyCode === 0
         && str_contains($verifyOut, 'company=1 ok=yes') && str_contains($verifyOut, 'company=2 ok=yes'));
     $check('audit-verify CLI writes nothing', $auditRows() === $rowsBefore);
+    $server->exec('DROP DATABASE IF EXISTS `admin_his`');
 }
 $verifySrc = (string) file_get_contents($root . '/bin/his-audit-verify.php');
 $check('audit-verify CLI is command-line only and read-only', str_contains($verifySrc, "PHP_SAPI !== 'cli'")

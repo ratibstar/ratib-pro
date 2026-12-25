@@ -32,10 +32,14 @@ $assert = static function (bool $ok, string $label) use (&$failed, &$passed): vo
     echo "FAIL  {$label}\n";
 };
 
-$assert(HisDatabase::databaseName() === 'admin_his', 'HIS database name defaults to admin_his');
+$savedHisName = getenv('RATEB_HIS_DB_NAME');
+putenv('RATEB_HIS_DB_NAME=admin_his');
+$assert(HisDatabase::databaseName() === 'admin_his', 'HIS database name is admin_his when configured');
 $assert(HisDatabase::erpDatabaseName() !== 'admin_his', 'ERP database name is not admin_his');
 $assert(HisDatabase::isForbiddenName('admin_rateb-erp'), 'ERP production DB is forbidden for HIS');
-$assert(!HisDatabase::isForbiddenName('admin_his'), 'admin_his is allowed as HIS DB name');
+$assert(HisDatabase::isRequiredName('admin_his'), 'admin_his is the required HIS DB name');
+$assert(!HisDatabase::isRequiredName('rateb_test_his'), 'any other HIS database name is rejected');
+$savedHisName === false ? putenv('RATEB_HIS_DB_NAME') : putenv('RATEB_HIS_DB_NAME=' . $savedHisName);
 $assert(count(HisModuleCatalog::phases()) === 13, 'catalog lists the approved 13 phases');
 $assert(HisModuleCatalog::module('patients') !== null, 'patient module is registered');
 $assert(HisModuleCatalog::module('pharmacy')['reuses'] === 'inventory, warehouses', 'pharmacy reuses ERP inventory');
@@ -204,8 +208,11 @@ $assert(str_contains($navInstant, ':scope > .rateb-nav-group-body'), 'lazy nav h
 $manifest = (string) file_get_contents($root . '/routes/manifest.php');
 $assert(str_contains($manifest, "routes/modules/his.php"), 'route manifest loads HIS module');
 
+$savedHisName = getenv('RATEB_HIS_DB_NAME');
+putenv('RATEB_HIS_DB_NAME=admin_his');
 $probe = HisDatabase::probe();
 $assert(($probe['configured_name'] ?? '') === 'admin_his', 'probe reports configured HIS name');
+$savedHisName === false ? putenv('RATEB_HIS_DB_NAME') : putenv('RATEB_HIS_DB_NAME=' . $savedHisName);
 $assert(($probe['erp_database'] ?? '') !== 'admin_his', 'probe keeps ERP database separate');
 $encoded = json_encode($probe);
 $assert(is_string($encoded) && !str_contains(strtolower($encoded), 'pass'), 'probe payload has no password field');
