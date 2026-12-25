@@ -6,6 +6,7 @@ use Rateb\App\Controllers\Company\HisAuditController;
 use Rateb\App\Controllers\Company\HisController;
 use Rateb\App\Controllers\Company\HisDocumentController;
 use Rateb\App\Controllers\Company\HisFacilityController;
+use Rateb\App\Controllers\Company\HisCostCenterMappingController;
 use Rateb\App\Controllers\Company\HisMasterDataController;
 use Rateb\App\Controllers\Company\HisNotificationController;
 
@@ -37,4 +38,6 @@ foreach ([$app('his'), '/admin/his', '/admin/ops/his'] as $hisBase) {
     $router->post($hisBase . '/approvals/act', [HisApprovalController::class, 'act'], $hisMw);
     $router->post($hisBase . '/master-data/save', [HisMasterDataController::class, 'save'], $hisMw);
     $router->post($hisBase . '/master-data/status', [HisMasterDataController::class, 'status'], $hisMw);
+    $router->post($hisBase . '/cost-center-mapping/save', [HisCostCenterMappingController::class, 'save'], $hisMw);
+    $router->post($hisBase . '/cost-center-mapping/status', [HisCostCenterMappingController::class, 'status'], $hisMw);
 }

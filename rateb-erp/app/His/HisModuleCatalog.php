@@ -49,6 +49,7 @@ final class HisModuleCatalog
             ['slug' => 'notifications', 'phase' => 4, 'icon' => 'fa-bell', 'title_ar' => 'الإشعارات والتنبيهات', 'title_en' => 'Notifications and alerts', 'reuses' => 'notifications', 'reuses_ar' => 'الإشعارات', 'clinical' => false],
             ['slug' => 'approvals', 'phase' => 4, 'icon' => 'fa-check-double', 'title_ar' => 'الموافقات وسير العمل', 'title_en' => 'Approvals and workflow', 'reuses' => 'approvals', 'reuses_ar' => 'الموافقات', 'clinical' => false],
             ['slug' => 'master-data', 'phase' => 4, 'icon' => 'fa-list', 'title_ar' => 'البيانات الرئيسية', 'title_en' => 'Master data', 'reuses' => 'companies, branches', 'reuses_ar' => 'الشركات، الفروع', 'clinical' => false],
+            ['slug' => 'cost-center-mapping', 'phase' => 5, 'icon' => 'fa-diagram-project', 'title_ar' => 'ربط مراكز التكلفة', 'title_en' => 'Cost center mapping', 'reuses' => 'cost centers, branches', 'reuses_ar' => 'مراكز التكلفة، الفروع', 'clinical' => false],
             ['slug' => 'patients', 'phase' => 6, 'icon' => 'fa-id-card', 'title_ar' => 'سجل المرضى', 'title_en' => 'Patient registry', 'reuses' => 'companies', 'reuses_ar' => 'الشركات', 'clinical' => true],
             ['slug' => 'appointments', 'phase' => 6, 'icon' => 'fa-calendar-check', 'title_ar' => 'المواعيد', 'title_en' => 'Appointments', 'reuses' => 'branches, users', 'reuses_ar' => 'الفروع، المستخدمون', 'clinical' => true],
             ['slug' => 'encounters', 'phase' => 6, 'icon' => 'fa-notes-medical', 'title_ar' => 'الزيارات والملف الطبي', 'title_en' => 'Encounters and EMR', 'reuses' => 'users, branches', 'reuses_ar' => 'المستخدمون، الفروع', 'clinical' => true],
@@ -101,6 +102,7 @@ final class HisModuleCatalog
             'laboratory' => 'his.lab.verify',
             'radiology' => 'his.radiology.report',
             'billing' => 'his.billing.finalize',
+            'cost-center-mapping' => 'his.billing.finalize',
         ];
 
         return self::module($slug) !== null ? ($map[$slug] ?? null) : null;

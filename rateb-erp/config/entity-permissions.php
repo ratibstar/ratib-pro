@@ -373,6 +373,11 @@ return [
         'view' => 'accounting.view',
         'manage' => 'accounting.manage',
     ],
+    'cost-center-mapping' => [
+        'module' => 'accounting',
+        'view' => 'accounting.view',
+        'manage' => 'accounting.manage',
+    ],
     'customers' => [
         'module' => 'accounting',
         'view' => 'accounting.view',
