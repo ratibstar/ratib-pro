@@ -207,6 +207,23 @@ $assert(str_contains($navInstant, ':scope > .rateb-nav-group-body'), 'lazy nav h
 
 $manifest = (string) file_get_contents($root . '/routes/manifest.php');
 $assert(str_contains($manifest, "routes/modules/his.php"), 'route manifest loads HIS module');
+$hisDatabaseSource = (string) file_get_contents($root . '/app/His/HisDatabase.php');
+$assert(str_contains($hisDatabaseSource, "'his_audit_chain_heads'")
+    && str_contains($hisDatabaseSource, "'his_foundation_files'")
+    && str_contains($hisDatabaseSource, "'his_org_units'")
+    && str_contains($hisDatabaseSource, "'his_sensitive_audit_log'")
+    && str_contains($hisDatabaseSource, "'his_user_unit_assignments'"), 'probe operational table list names the five foundation tables');
+$assert(str_contains($hisDatabaseSource, 'TABLE_NAME IN'), 'probe counts the operational table names');
+$assert(!str_contains($hisDatabaseSource, "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = :schema"), 'probe no longer counts every visible admin_his table');
+$operationalBlock = '';
+if (preg_match('/OPERATIONAL_TABLES = \[(.*?)\];/s', $hisDatabaseSource, $operationalMatch) === 1) {
+    $operationalBlock = $operationalMatch[1];
+}
+$assert($operationalBlock !== '' && !str_contains($operationalBlock, 'his_schema_migrations'), 'operational table count excludes the migration ledger');
+$hisIndex = (string) file_get_contents($root . '/views/his/index.php');
+$assert(str_contains($hisIndex, "operational_table_target"), 'HIS status card shows the operational table count against the expected total');
+$assert(($enMap['his_db_table_count'] ?? '') === 'Operational tables', 'English operational table label exists');
+$assert(($arMap['his_db_table_count'] ?? '') === 'الجداول التشغيلية', 'Arabic operational table label exists');
 
 $savedHisName = getenv('RATEB_HIS_DB_NAME');
 putenv('RATEB_HIS_DB_NAME=admin_his');

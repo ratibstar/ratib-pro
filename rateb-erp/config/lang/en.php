@@ -5426,7 +5426,7 @@ return [
     'his_erp_database_note' => 'Existing ERP master data and services. This connection is not replaced.',
     'his_database' => 'Medical database',
     'his_db_connected' => 'Connected',
-    'his_db_table_count' => 'Tables',
+    'his_db_table_count' => 'Operational tables',
     'his_db_blocked' => 'The medical database is not reachable yet. ERP continues to use its existing database.',
     'his_reuse_title' => 'Shared ERP resources',
     'his_reuse_erp' => 'ERP source',

@@ -80,7 +80,7 @@ $statusLabel = static function (string $status) use ($isAr): string {
                 <p class="text-muted mb-1"><?php echo htmlspecialchars(__('his_erp_database'), ENT_QUOTES, 'UTF-8'); ?>: <?php echo htmlspecialchars((string) ($probe['erp_database'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></p>
                 <p class="text-muted mb-1"><?php echo htmlspecialchars(__('his_database'), ENT_QUOTES, 'UTF-8'); ?>: <?php echo htmlspecialchars((string) ($probe['configured_name'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></p>
                 <?php if ($connected) { ?>
-                    <p class="text-muted mb-0"><?php echo htmlspecialchars(__('his_db_table_count'), ENT_QUOTES, 'UTF-8'); ?>: <?php echo (int) ($probe['table_count'] ?? 0); ?></p>
+                    <p class="text-muted mb-0"><?php echo htmlspecialchars(__('his_db_table_count'), ENT_QUOTES, 'UTF-8'); ?>: <?php echo (int) ($probe['table_count'] ?? 0); ?>/<?php echo (int) ($probe['operational_table_target'] ?? 5); ?></p>
                 <?php } ?>
             <?php } ?>
         </div>
