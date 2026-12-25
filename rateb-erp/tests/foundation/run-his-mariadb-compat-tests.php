@@ -287,8 +287,19 @@ SQL);
         if (is_file($dotenvPath) && preg_match('/^\s*RATEB_HIS_DB_NAME\s*=/m', (string) file_get_contents($dotenvPath)) === 1) {
             echo "SKIP: audit-verify CLI subprocess (project .env pins RATEB_HIS_DB_NAME)\n";
         } else {
+            $adminHisExists = (int) $grantor->query("SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = 'admin_his'")->fetchColumn() === 1;
+            if ($adminHisExists) {
+                fwrite(STDERR, "Refusing audit-verify CLI check: local admin_his already exists\n");
+                exit(2);
+            }
+            $grantor->exec('CREATE DATABASE `admin_his` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+            foreach ($grantor->query("SHOW TABLES FROM `{$hisDbName}`")->fetchAll(PDO::FETCH_COLUMN) as $table) {
+                $grantor->exec('CREATE TABLE `admin_his`.`' . $table . '` LIKE `' . $hisDbName . '`.`' . $table . '`');
+                $grantor->exec('INSERT INTO `admin_his`.`' . $table . '` SELECT * FROM `' . $hisDbName . '`.`' . $table . '`');
+            }
+            $grantor->exec("GRANT SELECT ON `admin_his`.* TO '{$appUser}'@'{$accountHost}'");
             $env = array_merge(getenv(), [
-                'RATEB_HIS_DB_NAME' => $hisDbName, 'RATEB_HIS_DB_HOST' => $host, 'RATEB_HIS_DB_PORT' => (string) $port,
+                'RATEB_HIS_DB_NAME' => 'admin_his', 'RATEB_HIS_DB_HOST' => $host, 'RATEB_HIS_DB_PORT' => (string) $port,
                 'RATEB_HIS_DB_USER' => $appUser, 'RATEB_HIS_DB_PASS' => $appPass,
             ]);
             $proc = proc_open([PHP_BINARY, $root . '/bin/his-audit-verify.php', '--all'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $root, $env);
@@ -297,6 +308,7 @@ SQL);
             fclose($pipes[2]);
             $check('audit-verify CLI runs as the app account on this engine', proc_close($proc) === 0
                 && str_contains($out, 'company=1 ok=yes') && str_contains($out, 'company=2 ok=yes'));
+            $grantor->exec('DROP DATABASE IF EXISTS `admin_his`');
         }
 
         // ------------------------------------------------------------ trigger definer rules
