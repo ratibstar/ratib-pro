@@ -202,7 +202,7 @@ final class HisNavigationCatalog
                 self::erp('zatca', 'his_nav_zatca', 'file-badge', 'accounting/zatca-settings', 'accounting', 'accounting.view'),
             ]),
             self::group('security', 'his_nav_group_security', 'lock-keyhole', $all, [
-                self::item('audit', 'his_nav_audit', 'shield-check', self::PARTIAL, 'his/audit'),
+                self::item('audit', 'his_nav_audit', 'shield-check', self::EXISTING, 'his/audit'),
                 self::erp('security-users', 'his_nav_users', 'users', 'users', 'access_control', 'access.manage'),
                 self::erp('roles', 'his_nav_roles', 'user-shield', 'roles', 'access_control', 'access.manage'),
                 self::erp('access-control', 'his_nav_access_control', 'key-round', 'access-control', 'access_control', 'access.manage'),
