@@ -14,8 +14,7 @@ return [
         "CREATE TABLE IF NOT EXISTS his_master_data (
             id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
             company_id INT UNSIGNED NOT NULL,
-            branch_id INT UNSIGNED NULL,
-            branch_key INT UNSIGNED AS (IFNULL(branch_id, 0)) STORED,
+            branch_id INT UNSIGNED NOT NULL DEFAULT 0,
             org_unit_id INT UNSIGNED NULL,
             category ENUM(
                 'service_category',
@@ -33,10 +32,10 @@ return [
             updated_by_user_id INT UNSIGNED NULL,
             created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at DATETIME NULL ON UPDATE CURRENT_TIMESTAMP,
-            UNIQUE KEY uq_his_master_code (company_id, branch_key, category, code),
+            UNIQUE KEY uq_his_master_code (company_id, branch_id, category, code),
             KEY idx_his_master_list (company_id, category, status),
             KEY idx_his_master_branch (company_id, branch_id, status),
-            CONSTRAINT chk_his_master_unit_needs_branch CHECK (org_unit_id IS NULL OR branch_id IS NOT NULL)
+            CONSTRAINT chk_his_master_unit_needs_branch CHECK (org_unit_id IS NULL OR branch_id > 0)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     ],
 ];

@@ -54,7 +54,7 @@ final class HisMasterDataService
         }
         $scope = (string) ($filters['scope'] ?? '');
         if ($scope === 'tenant') {
-            $where[] = 'branch_id IS NULL';
+            $where[] = 'branch_id = 0';
         } elseif ((int) ($filters['branch_id'] ?? 0) > 0) {
             $branchId = (int) $filters['branch_id'];
             if ($allowedBranchIds !== null && !in_array($branchId, $allowedBranchIds, true)) {
@@ -64,7 +64,7 @@ final class HisMasterDataService
             $params['bid'] = $branchId;
         } elseif ($allowedBranchIds !== null) {
             if ($allowedBranchIds === []) {
-                $where[] = 'branch_id IS NULL';
+                $where[] = 'branch_id = 0';
             } else {
                 $parts = [];
                 foreach (array_values($allowedBranchIds) as $i => $allowed) {
@@ -72,7 +72,7 @@ final class HisMasterDataService
                     $parts[] = ':' . $key;
                     $params[$key] = $allowed;
                 }
-                $where[] = '(branch_id IS NULL OR branch_id IN (' . implode(',', $parts) . '))';
+                $where[] = '(branch_id = 0 OR branch_id IN (' . implode(',', $parts) . '))';
             }
         }
 
@@ -83,8 +83,12 @@ final class HisMasterDataService
              ORDER BY category ASC, code ASC, id ASC'
         );
         $stmt->execute($params);
+        $rows = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: [] as $row) {
+            $rows[] = $this->present($row);
+        }
 
-        return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        return $rows;
     }
 
     /** @param list<int>|null $allowedBranchIds */
@@ -101,11 +105,11 @@ final class HisMasterDataService
         if (!is_array($row)) {
             return null;
         }
-        if (!$this->visible($row['branch_id'] ?? null, $allowedBranchIds)) {
+        if (!$this->visible($row['branch_id'] ?? 0, $allowedBranchIds)) {
             return null;
         }
 
-        return $row;
+        return $this->present($row);
     }
 
     /**
@@ -118,7 +122,7 @@ final class HisMasterDataService
         $row = $this->validated($companyId, $input, $allowedBranchIds, true);
         $dup = $this->his->prepare(
             'SELECT id FROM his_master_data
-             WHERE company_id = :cid AND branch_key = :bk AND category = :cat AND code = :code
+             WHERE company_id = :cid AND branch_id = :bk AND category = :cat AND code = :code
              LIMIT 1'
         );
         $dup->execute([
@@ -138,7 +142,7 @@ final class HisMasterDataService
         );
         $stmt->execute([
             'cid' => $companyId,
-            'bid' => $row['branch_id'],
+            'bid' => $row['branch_id'] ?? 0,
             'uid' => $row['org_unit_id'],
             'cat' => $row['category'],
             'code' => $row['code'],
@@ -292,7 +296,7 @@ final class HisMasterDataService
     /** @param list<int>|null $allowedBranchIds */
     private function visible(mixed $branchId, ?array $allowedBranchIds): bool
     {
-        if ($branchId === null || $branchId === '') {
+        if ($branchId === null || $branchId === '' || (int) $branchId === 0) {
             return true;
         }
         if ($allowedBranchIds === null) {
@@ -300,6 +304,21 @@ final class HisMasterDataService
         }
 
         return in_array((int) $branchId, $allowedBranchIds, true);
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
+    private function present(array $row): array
+    {
+        $branchId = (int) ($row['branch_id'] ?? 0);
+        $row['branch_id'] = $branchId > 0 ? $branchId : null;
+        $row['org_unit_id'] = isset($row['org_unit_id']) && $row['org_unit_id'] !== null && (int) $row['org_unit_id'] > 0
+            ? (int) $row['org_unit_id']
+            : null;
+
+        return $row;
     }
 
     private function safeName(string $text): string
