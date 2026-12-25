@@ -13,6 +13,8 @@ on:
       - 'rateb-erp/views/partials/sidebar-his-nav.php'
       - 'rateb-erp/views/his/**'
       - 'rateb-erp/routes/modules/his.php'
+      - 'rateb-erp/app/Core/RouteModuleLoader.php'
+      - 'rateb-erp/tests/bootstrap/RouteModuleLoaderAa3Test.php'
       - 'rateb-erp/migrations-his/**'
       - 'rateb-erp/migrations/299_his_rbac_permissions.sql'
       - 'rateb-erp/tests/foundation/**'
@@ -35,6 +37,8 @@ on:
       - 'rateb-erp/views/partials/sidebar-his-nav.php'
       - 'rateb-erp/views/his/**'
       - 'rateb-erp/routes/modules/his.php'
+      - 'rateb-erp/app/Core/RouteModuleLoader.php'
+      - 'rateb-erp/tests/bootstrap/RouteModuleLoaderAa3Test.php'
       - 'rateb-erp/migrations-his/**'
       - 'rateb-erp/migrations/299_his_rbac_permissions.sql'
       - 'rateb-erp/tests/foundation/**'
@@ -105,6 +109,10 @@ jobs:
           done
           echo "MySQL did not become ready in time"
           exit 1
+
+      - name: HIS route module loading
+        working-directory: rateb-erp
+        run: php tests/his/run-his-route-loader-tests.php
 
       - name: HIS authorization (route + sidebar)
         working-directory: rateb-erp

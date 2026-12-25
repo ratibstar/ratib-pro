@@ -1,0 +1,69 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * HIS route-module selection regression.
+ * Live HIS URLs must load auth + his and must not require ops.
+ */
+
+$root = dirname(__DIR__, 2);
+$_SERVER['HTTP_HOST'] = 'rateb.sa';
+$_SERVER['HTTPS'] = 'on';
+require $root . '/app/Core/Bootstrap.php';
+\Rateb\App\Core\Bootstrap::init($root);
+
+$failed = 0;
+$passed = 0;
+$assert = static function (bool $ok, string $label) use (&$failed, &$passed): void {
+    if ($ok) {
+        $passed++;
+        echo "PASS  {$label}\n";
+        return;
+    }
+    $failed++;
+    echo "FAIL  {$label}\n";
+};
+
+$hisPaths = [
+    '/admin/his',
+    '/admin/his/foundation',
+    '/admin/ops/his',
+    '/admin/ops/his/audit',
+];
+
+foreach ($hisPaths as $path) {
+    $ids = \Rateb\App\Core\RouteModuleLoader::selectModuleIds($path);
+    $assert($ids === ['auth', 'his'], "GET {$path} selects auth+his");
+    $assert(is_array($ids) && in_array('his', $ids, true), "GET {$path} selects his");
+    $assert(is_array($ids) && !in_array('ops', $ids, true), "GET {$path} does not require ops");
+
+    $router = new \Rateb\App\Core\Router();
+    \Rateb\App\Core\RouteModuleLoader::loadForPath($router, $path);
+    $assert(\Rateb\App\Core\RouteModuleLoader::lastMode() === 'selective', "GET {$path} loads selectively");
+    $assert(\Rateb\App\Core\RouteModuleLoader::lastLoadedIds() === ['auth', 'his'], "GET {$path} loads auth+his only");
+    $assert($router->hasMatch('GET', '/admin/his'), "GET {$path} registers /admin/his");
+    $assert($router->hasMatch('GET', '/admin/ops/his'), "GET {$path} registers /admin/ops/his");
+    $assert($router->hasMatch('GET', '/admin/his/foundation'), "GET {$path} registers /admin/his/{slug}");
+    $assert($router->hasMatch('GET', '/admin/ops/his/audit'), "GET {$path} registers /admin/ops/his/{slug}");
+    $assert(!$router->hasMatch('GET', '/admin/ops/inventory'), "GET {$path} does not register ops inventory");
+}
+
+$assert(
+    \Rateb\App\Core\RouteModuleLoader::selectModuleIds('/admin/history') !== ['auth', 'his'],
+    '/admin/history stays outside HIS selection'
+);
+$assert(
+    \Rateb\App\Core\RouteModuleLoader::selectModuleIds('/admin/ops/history') === ['auth', 'ops'],
+    '/admin/ops/history stays on ops selection'
+);
+$assert(
+    \Rateb\App\Core\RouteModuleLoader::selectModuleIds('/admin/ops/inventory') === ['auth', 'ops'],
+    '/admin/ops/inventory stays on ops selection'
+);
+$assert(
+    \Rateb\App\Core\RouteModuleLoader::selectModuleIds('/admin') === ['auth', 'dashboard'],
+    '/admin stays on dashboard selection'
+);
+
+echo $failed === 0 ? "ALL PASSED ({$passed})\n" : "FAILED {$failed} / " . ($passed + $failed) . "\n";
+exit($failed === 0 ? 0 : 1);

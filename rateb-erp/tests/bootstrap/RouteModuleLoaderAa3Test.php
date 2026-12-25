@@ -36,6 +36,26 @@ $check('GET /admin/users → auth+platform', $usersIds === ['auth', 'platform'])
 $opsIds = \Rateb\App\Core\RouteModuleLoader::selectModuleIds('/admin/ops/inventory');
 $check('GET /admin/ops/inventory → auth+ops', $opsIds === ['auth', 'ops']);
 
+$hisPaths = [
+    '/admin/his',
+    '/admin/his/foundation',
+    '/admin/ops/his',
+    '/admin/ops/his/audit',
+];
+foreach ($hisPaths as $hisPath) {
+    $hisIds = \Rateb\App\Core\RouteModuleLoader::selectModuleIds($hisPath);
+    $check("GET {$hisPath} → auth+his", $hisIds === ['auth', 'his']);
+    $check("GET {$hisPath} does not require ops", is_array($hisIds) && !in_array('ops', $hisIds, true));
+}
+$check(
+    'GET /admin/history stays outside HIS selection',
+    \Rateb\App\Core\RouteModuleLoader::selectModuleIds('/admin/history') !== ['auth', 'his']
+);
+$check(
+    'GET /admin/ops/history stays on ops selection',
+    \Rateb\App\Core\RouteModuleLoader::selectModuleIds('/admin/ops/history') === ['auth', 'ops']
+);
+
 $hrIds = \Rateb\App\Core\RouteModuleLoader::selectModuleIds('/admin/hr');
 $check('GET /admin/hr → auth+ops', $hrIds === ['auth', 'ops']);
 
@@ -82,6 +102,16 @@ $check(
 $check('marketing not registered on /admin selective', !$router->hasMatch('GET', '/site/login'));
 $check('ops inventory not registered on /admin selective', !$router->hasMatch('GET', '/admin/ops/inventory'));
 $check('platform users not registered on /admin selective', !$router->hasMatch('GET', '/admin/users'));
+
+$hisRouter = new \Rateb\App\Core\Router();
+\Rateb\App\Core\RouteModuleLoader::loadForPath($hisRouter, '/admin/ops/his');
+$check('selective mode for /admin/ops/his', \Rateb\App\Core\RouteModuleLoader::lastMode() === 'selective');
+$check('loaded modules for /admin/ops/his are auth+his', \Rateb\App\Core\RouteModuleLoader::lastLoadedIds() === ['auth', 'his']);
+$check('/admin/his registered after HIS selective load', $hisRouter->hasMatch('GET', '/admin/his'));
+$check('/admin/ops/his registered after HIS selective load', $hisRouter->hasMatch('GET', '/admin/ops/his'));
+$check('/admin/his/foundation registered after HIS selective load', $hisRouter->hasMatch('GET', '/admin/his/foundation'));
+$check('/admin/ops/his/audit registered after HIS selective load', $hisRouter->hasMatch('GET', '/admin/ops/his/audit'));
+$check('ops inventory not registered on HIS selective load', !$hisRouter->hasMatch('GET', '/admin/ops/inventory'));
 
 $routerAll = new \Rateb\App\Core\Router();
 \Rateb\App\Core\RouteModuleLoader::loadAll($routerAll);
