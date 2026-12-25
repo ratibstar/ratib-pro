@@ -1,0 +1,270 @@
+<?php
+declare(strict_types=1);
+
+$platform = !empty($platform);
+$companies = is_array($companies ?? null) ? $companies : [];
+$organization = is_array($organization ?? null) ? $organization : null;
+$facilities = is_array($facilities ?? null) ? $facilities : [];
+$selected = is_array($selected ?? null) ? $selected : null;
+$units = is_array($units ?? null) ? $units : [];
+$hrDepartments = is_array($hrDepartments ?? null) ? $hrDepartments : [];
+$users = is_array($users ?? null) ? $users : [];
+$assignments = is_array($assignments ?? null) ? $assignments : [];
+$blocked = isset($blocked) && is_string($blocked) ? $blocked : null;
+$error = isset($error) && is_string($error) ? $error : null;
+$saved = !empty($saved);
+$canWrite = !empty($canWrite);
+$csrf = (string) ($csrf ?? '');
+$locale = function_exists('rateb_locale') ? (string) rateb_locale() : 'ar';
+$isAr = str_starts_with(strtolower($locale), 'ar');
+$esc = static fn (mixed $value): string => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
+$departments = array_values(array_filter($units, static fn (array $unit): bool => ($unit['unit_type'] ?? '') === 'department'));
+$locations = array_values(array_filter($units, static fn (array $unit): bool => ($unit['unit_type'] ?? '') !== 'department'));
+$unitLabel = static function (array $unit) use ($isAr): string {
+    $name = (string) ($unit['display_name'] ?? $unit['name'] ?? '');
+    if ($isAr && ($unit['unit_type'] ?? '') !== 'department' && trim((string) ($unit['name_ar'] ?? '')) !== '') {
+        $name = (string) $unit['name_ar'];
+    }
+
+    return $name !== '' ? $name : (string) ($unit['code'] ?? '');
+};
+?>
+<div class="rateb-his-page">
+    <div class="rateb-card mb-3">
+        <div class="rateb-card-body">
+            <p class="mb-2"><a href="<?php echo $esc(rateb_app_url('his')); ?>"><?php echo $esc(__('his_nav')); ?></a></p>
+            <h1 class="h5 mb-2"><?php echo $esc(__('his_nav_facility')); ?></h1>
+            <p class="text-muted mb-0"><?php echo $esc(__('his_facility_intro')); ?></p>
+        </div>
+    </div>
+
+    <?php if ($saved) { ?>
+        <div class="alert alert-success"><?php echo $esc(__('his_facility_saved')); ?></div>
+    <?php } ?>
+    <?php if ($error !== null) { ?>
+        <div class="alert alert-warning"><?php echo $esc(__('his_facility_error_' . $error)); ?></div>
+    <?php } ?>
+    <?php if ($blocked !== null) { ?>
+        <div class="alert alert-warning"><?php echo $esc(__('his_facility_unavailable')); ?></div>
+    <?php } ?>
+
+    <?php if ($platform) { ?>
+        <div class="rateb-card mb-3">
+            <div class="rateb-card-body">
+                <h2 class="h6 mb-2"><?php echo $esc(__('his_facility_platform_title')); ?></h2>
+                <p class="text-muted"><?php echo $esc(__('his_facility_platform_note')); ?></p>
+                <p class="mb-3">
+                    <a class="btn btn-outline-primary btn-sm" href="<?php echo $esc(rateb_url('admin/companies')); ?>"><?php echo $esc(__('his_nav_companies')); ?></a>
+                    <a class="btn btn-outline-secondary btn-sm" href="<?php echo $esc(rateb_url('admin/companies/branches')); ?>"><?php echo $esc(__('his_nav_branches')); ?></a>
+                </p>
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0">
+                        <thead>
+                            <tr>
+                                <th><?php echo $esc(__('his_facility_company')); ?></th>
+                                <th><?php echo $esc(__('his_facility_branch_count')); ?></th>
+                                <th><?php echo $esc(__('his_facility_status')); ?></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        <?php if ($companies === []) { ?>
+                            <tr><td colspan="3" class="text-muted"><?php echo $esc(__('his_facility_no_companies')); ?></td></tr>
+                        <?php } ?>
+                        <?php foreach ($companies as $company) { ?>
+                            <tr>
+                                <td><?php echo $esc($company['name'] ?? ''); ?></td>
+                                <td><?php echo (int) ($company['facility_count'] ?? 0); ?></td>
+                                <td><?php echo $esc($company['status'] ?? ''); ?></td>
+                            </tr>
+                        <?php } ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    <?php } else { ?>
+        <div class="rateb-card mb-3">
+            <div class="rateb-card-body">
+                <h2 class="h6 mb-2"><?php echo $esc(__('his_facility_erp_branches')); ?></h2>
+                <p class="text-muted"><?php echo $esc((string) ($organization['name'] ?? '')); ?></p>
+                <div class="table-responsive">
+                    <table class="table table-sm">
+                        <thead>
+                            <tr>
+                                <th><?php echo $esc(__('his_facility_branch')); ?></th>
+                                <th><?php echo $esc(__('his_facility_code')); ?></th>
+                                <th><?php echo $esc(__('his_facility_status')); ?></th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        <?php if ($facilities === []) { ?>
+                            <tr><td colspan="4" class="text-muted"><?php echo $esc(__('his_facility_no_branches')); ?></td></tr>
+                        <?php } ?>
+                        <?php foreach ($facilities as $facility) {
+                            $href = rateb_app_url('his/facility') . (str_contains(rateb_app_url('his/facility'), '?') ? '&' : '?') . http_build_query(['branch_id' => (int) $facility['id']]);
+                            ?>
+                            <tr>
+                                <td><?php echo $esc($facility['name'] ?? ''); ?></td>
+                                <td><?php echo $esc($facility['code'] ?? ''); ?></td>
+                                <td><?php echo $esc($facility['status'] ?? ''); ?></td>
+                                <td><a href="<?php echo $esc($href); ?>"><?php echo $esc(__('his_facility_open')); ?></a></td>
+                            </tr>
+                        <?php } ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <?php if ($selected !== null) { ?>
+            <div class="rateb-card mb-3">
+                <div class="rateb-card-body">
+                    <h2 class="h6 mb-2"><?php echo $esc(__('his_facility_departments')); ?>: <?php echo $esc($selected['name'] ?? ''); ?></h2>
+                    <p class="text-muted"><?php echo $esc(__('his_facility_department_note')); ?></p>
+                    <div class="table-responsive mb-3">
+                        <table class="table table-sm">
+                            <thead>
+                                <tr>
+                                    <th><?php echo $esc(__('his_facility_name')); ?></th>
+                                    <th><?php echo $esc(__('his_facility_code')); ?></th>
+                                    <th><?php echo $esc(__('his_facility_type')); ?></th>
+                                    <th><?php echo $esc(__('his_facility_status')); ?></th>
+                                    <?php if ($canWrite) { ?><th></th><?php } ?>
+                                </tr>
+                            </thead>
+                            <tbody>
+                            <?php if ($units === []) { ?>
+                                <tr><td colspan="5" class="text-muted"><?php echo $esc(__('his_facility_no_units')); ?></td></tr>
+                            <?php } ?>
+                            <?php foreach ($units as $unit) { ?>
+                                <tr>
+                                    <td><?php echo $esc($unitLabel($unit)); ?></td>
+                                    <td><?php echo $esc($unit['code'] ?? ''); ?></td>
+                                    <td><?php echo $esc(__('his_facility_type_' . (string) ($unit['unit_type'] ?? ''))); ?></td>
+                                    <td><?php echo $esc($unit['status'] ?? ''); ?></td>
+                                    <?php if ($canWrite) { ?>
+                                        <td>
+                                            <form method="post" action="<?php echo $esc(rateb_app_url('his/facility/status')); ?>" class="d-inline">
+                                                <input type="hidden" name="_csrf" value="<?php echo $esc($csrf); ?>">
+                                                <input type="hidden" name="branch_id" value="<?php echo (int) $selected['id']; ?>">
+                                                <input type="hidden" name="unit_id" value="<?php echo (int) $unit['id']; ?>">
+                                                <input type="hidden" name="status" value="<?php echo (($unit['status'] ?? '') === 'active') ? 'inactive' : 'active'; ?>">
+                                                <button class="btn btn-outline-secondary btn-sm" type="submit"><?php echo $esc((($unit['status'] ?? '') === 'active') ? __('his_facility_deactivate') : __('his_facility_activate')); ?></button>
+                                            </form>
+                                        </td>
+                                    <?php } ?>
+                                </tr>
+                            <?php } ?>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <?php if ($canWrite && (string) ($selected['status'] ?? '') === 'active') { ?>
+                        <form method="post" action="<?php echo $esc(rateb_app_url('his/facility/department')); ?>" class="row g-2 mb-3">
+                            <input type="hidden" name="_csrf" value="<?php echo $esc($csrf); ?>">
+                            <input type="hidden" name="branch_id" value="<?php echo (int) $selected['id']; ?>">
+                            <div class="col-md-5">
+                                <label class="form-label"><?php echo $esc(__('his_facility_hr_department')); ?></label>
+                                <select class="form-select" name="hr_department_id" required>
+                                    <option value=""><?php echo $esc(__('his_facility_choose_hr')); ?></option>
+                                    <?php foreach ($hrDepartments as $department) { ?>
+                                        <option value="<?php echo (int) $department['id']; ?>"><?php echo $esc($department['name'] ?? ''); ?></option>
+                                    <?php } ?>
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label"><?php echo $esc(__('his_facility_code')); ?></label>
+                                <input class="form-control" name="code" maxlength="50" required>
+                            </div>
+                            <div class="col-md-4 d-flex align-items-end">
+                                <button class="btn btn-primary" type="submit"><?php echo $esc(__('his_facility_place_department')); ?></button>
+                            </div>
+                        </form>
+                        <?php if ($hrDepartments === []) { ?>
+                            <p class="text-muted"><?php echo $esc(__('his_facility_no_hr')); ?></p>
+                        <?php } ?>
+
+                        <form method="post" action="<?php echo $esc(rateb_app_url('his/facility/location')); ?>" class="row g-2 mb-3">
+                            <input type="hidden" name="_csrf" value="<?php echo $esc($csrf); ?>">
+                            <input type="hidden" name="branch_id" value="<?php echo (int) $selected['id']; ?>">
+                            <div class="col-md-3">
+                                <label class="form-label"><?php echo $esc(__('his_facility_parent')); ?></label>
+                                <select class="form-select" name="parent_id" required>
+                                    <?php foreach ($departments as $department) { ?>
+                                        <option value="<?php echo (int) $department['id']; ?>"><?php echo $esc($unitLabel($department)); ?></option>
+                                    <?php } ?>
+                                </select>
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label"><?php echo $esc(__('his_facility_type')); ?></label>
+                                <select class="form-select" name="unit_type">
+                                    <option value="clinic"><?php echo $esc(__('his_facility_type_clinic')); ?></option>
+                                    <option value="unit"><?php echo $esc(__('his_facility_type_unit')); ?></option>
+                                    <option value="ward"><?php echo $esc(__('his_facility_type_ward')); ?></option>
+                                </select>
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label"><?php echo $esc(__('his_facility_code')); ?></label>
+                                <input class="form-control" name="code" maxlength="50" required>
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label"><?php echo $esc(__('his_facility_name')); ?></label>
+                                <input class="form-control" name="name" maxlength="150" required>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label"><?php echo $esc(__('his_facility_name_ar')); ?></label>
+                                <input class="form-control" name="name_ar" maxlength="150">
+                            </div>
+                            <div class="col-12">
+                                <button class="btn btn-primary" type="submit" <?php echo $departments === [] ? 'disabled' : ''; ?>><?php echo $esc(__('his_facility_add_location')); ?></button>
+                            </div>
+                        </form>
+                    <?php } ?>
+                </div>
+            </div>
+
+            <div class="rateb-card mb-3">
+                <div class="rateb-card-body">
+                    <h2 class="h6 mb-2"><?php echo $esc(__('his_facility_assignments')); ?></h2>
+                    <ul class="mb-3">
+                        <?php if ($assignments === []) { ?>
+                            <li class="text-muted"><?php echo $esc(__('his_facility_no_assignments')); ?></li>
+                        <?php } ?>
+                        <?php foreach ($assignments as $assignment) { ?>
+                            <li><?php echo $esc(($assignment['user_name'] ?? '') !== '' && $assignment['user_name'] !== null ? $assignment['user_name'] : ('#' . (int) $assignment['user_id'])); ?> — <?php echo (int) $assignment['org_unit_id']; ?></li>
+                        <?php } ?>
+                    </ul>
+                    <?php if ($canWrite && $units !== [] && $users !== []) { ?>
+                        <form method="post" action="<?php echo $esc(rateb_app_url('his/facility/assign')); ?>" class="row g-2">
+                            <input type="hidden" name="_csrf" value="<?php echo $esc($csrf); ?>">
+                            <input type="hidden" name="branch_id" value="<?php echo (int) $selected['id']; ?>">
+                            <div class="col-md-5">
+                                <label class="form-label"><?php echo $esc(__('his_facility_user')); ?></label>
+                                <select class="form-select" name="user_id" required>
+                                    <?php foreach ($users as $user) { ?>
+                                        <option value="<?php echo (int) $user['id']; ?>"><?php echo $esc($user['name'] ?? ''); ?></option>
+                                    <?php } ?>
+                                </select>
+                            </div>
+                            <div class="col-md-5">
+                                <label class="form-label"><?php echo $esc(__('his_facility_unit')); ?></label>
+                                <select class="form-select" name="unit_id" required>
+                                    <?php foreach ($units as $unit) { ?>
+                                        <option value="<?php echo (int) $unit['id']; ?>"><?php echo $esc($unitLabel($unit)); ?></option>
+                                    <?php } ?>
+                                </select>
+                            </div>
+                            <div class="col-md-2 d-flex align-items-end">
+                                <button class="btn btn-primary" type="submit"><?php echo $esc(__('his_facility_assign')); ?></button>
+                            </div>
+                        </form>
+                    <?php } ?>
+                    <?php if ($locations === [] && $departments !== []) { ?>
+                        <p class="text-muted mt-3 mb-0"><?php echo $esc(__('his_facility_locations_hint')); ?></p>
+                    <?php } ?>
+                </div>
+            </div>
+        <?php } ?>
+    <?php } ?>
+</div>

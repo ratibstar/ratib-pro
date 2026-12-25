@@ -411,6 +411,19 @@ $org->assignUserToUnit(1, 1, $deptIm);
 $org->assignUserToUnit(1, 7, $deptImNorth);
 $check('cannot assign a user from another tenant', $throws(static fn () => $org->assignUserToUnit(1, 3, $deptIm), 'user_tenant_mismatch'));
 $check('cannot assign a unit from another tenant', $throws(static fn () => $org->assignUserToUnit(1, 1, $deptGp), 'org_unit_tenant_mismatch'));
+$check('HR department list stays on the tenant', array_map('intval', array_column($org->hrDepartments(1), 'id')) === [1, 2]);
+$tenantUserIds = array_map('intval', array_column($org->tenantUsers(1), 'id'));
+sort($tenantUserIds);
+$check('tenant user list excludes the other tenant and super admin', $tenantUserIds === [1, 2, 7, 8]);
+$org->setUnitStatus(1, $clinicIm, 'inactive');
+$clinicStatus = $his->query('SELECT status FROM his_org_units WHERE id = ' . $clinicIm)->fetchColumn();
+$check('facility manager can deactivate a location', $clinicStatus === 'inactive');
+$check('cannot change status of another tenant unit', $throws(static fn () => $org->setUnitStatus(1, $deptGp, 'inactive'), 'org_unit_tenant_mismatch'));
+$org->setUnitStatus(1, $clinicIm, 'active');
+$assignments = $org->assignmentsForFacility(1, 1);
+$check('facility assignments stay inside the tenant facility', $assignments !== [] && (int) $assignments[0]['branch_id'] === 1);
+$platformRows = $org->platformFacilities();
+$check('platform facility list reads ERP companies only', count($platformRows) >= 2 && isset($platformRows[0]['facility_count']));
 
 // ---------------------------------------------------------------- authorization (real ERP RBAC + HIS scope)
 $hisFactory = static fn (): PDO => $his;

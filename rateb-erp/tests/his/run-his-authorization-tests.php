@@ -264,7 +264,8 @@ $assert(str_contains($controller, '!HisAccess::canOpenModule($slug)'), 'HIS modu
 $assert(str_contains($controller, "HisAccess::canOpenModule((string) \$module['slug'])"), 'HIS home lists only permitted modules');
 $assert(str_contains($controller, 'catch (HisAuditFailure)') && str_contains($controller, 'http_response_code(503)'), 'audited module fails closed when audit write fails');
 $routes = (string) file_get_contents($root . '/routes/modules/his.php');
-$assert(substr_count($routes, '$hisMw);') === 6 && str_contains($routes, '$hisMw = rateb_erp_mw();'), 'ERP auth/company middleware still wraps every HIS route');
+$assert(substr_count($routes, '$hisMw);') === 10 && str_contains($routes, '$hisMw = rateb_erp_mw();'), 'ERP auth/company middleware still wraps every HIS route');
+$assert(str_contains($routes, 'facility/department') && str_contains($routes, 'HisFacilityController'), 'facility writes are registered on the HIS routes');
 $access = (string) file_get_contents($root . '/app/His/HisAccess.php');
 $assert(str_contains($access, 'function platformAdminShell'), 'HisAccess exposes an explicit platform Super Admin shell');
 $assert(str_contains($access, 'rateb_is_platform_oversight_host'), 'platform HIS shell is limited to the main platform host');

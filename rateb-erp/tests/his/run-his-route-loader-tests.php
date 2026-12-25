@@ -29,6 +29,8 @@ $hisPaths = [
     '/admin/his/foundation',
     '/admin/ops/his',
     '/admin/ops/his/audit',
+    '/admin/his/facility',
+    '/admin/his/facility/department',
 ];
 
 foreach ($hisPaths as $path) {

@@ -58,6 +58,10 @@ final class HisController extends Controller
             $this->notFound();
             return;
         }
+        if ($slug === 'facility') {
+            (new HisFacilityController())->show();
+            return;
+        }
 
         if (in_array($slug, self::AUDITED_MODULES, true)
             && !(HisAccess::platformAdminShell() && HisAccess::context() === null)

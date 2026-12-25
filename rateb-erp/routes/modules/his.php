@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 use Rateb\App\Controllers\Company\HisController;
+use Rateb\App\Controllers\Company\HisFacilityController;
 
 require_once RATEB_ROOT . '/routes/middleware-helpers.php';
 
@@ -16,3 +17,10 @@ $router->get('/admin/his', [HisController::class, 'index'], $hisMw);
 $router->get('/admin/his/{slug}', [HisController::class, 'module'], $hisMw);
 $router->get('/admin/ops/his', [HisController::class, 'index'], $hisMw);
 $router->get('/admin/ops/his/{slug}', [HisController::class, 'module'], $hisMw);
+
+foreach ([$app('his'), '/admin/his', '/admin/ops/his'] as $hisBase) {
+    $router->post($hisBase . '/facility/department', [HisFacilityController::class, 'storeDepartment'], $hisMw);
+    $router->post($hisBase . '/facility/location', [HisFacilityController::class, 'storeLocation'], $hisMw);
+    $router->post($hisBase . '/facility/status', [HisFacilityController::class, 'updateStatus'], $hisMw);
+    $router->post($hisBase . '/facility/assign', [HisFacilityController::class, 'assignUser'], $hisMw);
+}

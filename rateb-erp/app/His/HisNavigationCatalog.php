@@ -44,7 +44,7 @@ final class HisNavigationCatalog
             self::group('facilities', 'his_nav_group_facilities', 'building-2', $all, [
                 self::erp('companies', 'his_nav_companies', 'building', 'companies', 'companies', 'companies.view', true),
                 self::erp('branches', 'his_nav_branches', 'git-branch', 'branch-dashboard', 'branches', 'branch.dashboard.view', false, 'companies/branches'),
-                self::item('facility', 'his_nav_facility', 'hospital', self::PARTIAL, 'his/facility'),
+                self::item('facility', 'his_nav_facility', 'hospital', self::EXISTING, 'his/facility'),
                 self::item('foundation', 'his_nav_foundation', 'network', self::PARTIAL, 'his/foundation'),
                 self::item('clinics-units', 'his_nav_clinics_units', 'door-open', self::PLANNED),
                 self::item('wards-rooms', 'his_nav_wards_rooms', 'bed-double', self::PLANNED, null, $inpatient),
