@@ -5,6 +5,8 @@ namespace Rateb\App\Controllers\Company;
 
 use Rateb\App\Core\Controller;
 use Rateb\App\Foundation\HisAuditFailure;
+use Rateb\App\Foundation\HisAuthorizationService;
+use Rateb\App\Foundation\HisNotificationService;
 use Rateb\App\Foundation\SensitiveAuditService;
 use Rateb\App\His\FacilityWorkspaceCatalog;
 use Rateb\App\His\HisAccess;
@@ -35,8 +37,39 @@ final class HisController extends Controller
             ));
         }
 
+        $unread = 0;
+        if (!HisAccess::platformAdminShell()) {
+            $ctx = HisAccess::context();
+            if ($ctx !== null) {
+                try {
+                    $unread = HisNotificationService::forRuntime()->unreadCount(
+                        $ctx['user_id'],
+                        $ctx['company_id'],
+                        $ctx['branch_id'],
+                        static function (int $branchId) use ($ctx): bool {
+                            if ($ctx['branch_id'] !== null && $ctx['branch_id'] !== $branchId) {
+                                return false;
+                            }
+                            try {
+                                return HisAuthorizationService::forRuntime()->canAccessFacility(
+                                    $ctx['user_id'],
+                                    $ctx['company_id'],
+                                    $branchId
+                                );
+                            } catch (\Throwable) {
+                                return false;
+                            }
+                        }
+                    );
+                } catch (\Throwable) {
+                    $unread = 0;
+                }
+            }
+        }
+
         $this->view('his/index', [
             'title' => __('his_nav'),
+            'unread' => $unread,
             'probe' => HisDatabase::probe(),
             'phases' => HisModuleCatalog::phases(),
             'modules' => array_values(array_filter(
@@ -64,6 +97,10 @@ final class HisController extends Controller
         }
         if ($slug === 'documents') {
             (new HisDocumentController())->show();
+            return;
+        }
+        if ($slug === 'notifications') {
+            (new HisNotificationController())->show();
             return;
         }
 

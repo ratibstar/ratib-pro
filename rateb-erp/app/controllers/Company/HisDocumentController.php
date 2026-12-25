@@ -9,6 +9,7 @@ use Rateb\App\Core\Database;
 use Rateb\App\Foundation\FoundationFileService;
 use Rateb\App\Foundation\HisAuditFailure;
 use Rateb\App\Foundation\HisAuthorizationService;
+use Rateb\App\Foundation\HisNotificationService;
 use Rateb\App\Foundation\OrganizationStructureService;
 use Rateb\App\Foundation\SensitiveAuditService;
 use Rateb\App\Helpers\StorageHelper;
@@ -184,6 +185,16 @@ final class HisDocumentController extends Controller
                 $this->unavailable();
                 return;
             }
+            HisNotificationService::publishBestEffort(
+                $ctx['company_id'],
+                $branchId,
+                $ctx['user_id'],
+                'his_document_upload',
+                'his_foundation_file',
+                (int) $stored['id'],
+                __('his_notif_document_upload_title'),
+                __('his_notif_document_upload_message')
+            );
         } catch (Throwable $e) {
             $this->back($branchId, self::safeError($e->getMessage()));
             return;
@@ -217,6 +228,16 @@ final class HisDocumentController extends Controller
                 $this->unavailable();
                 return;
             }
+            HisNotificationService::publishBestEffort(
+                $ctx['company_id'],
+                $branchId,
+                $ctx['user_id'],
+                $status === 'archived' ? 'his_document_archive' : 'his_document_restore',
+                'his_foundation_file',
+                $id,
+                $status === 'archived' ? __('his_notif_document_archive_title') : __('his_notif_document_restore_title'),
+                $status === 'archived' ? __('his_notif_document_archive_message') : __('his_notif_document_restore_message')
+            );
         } catch (Throwable $e) {
             $this->back($branchId, self::safeError($e->getMessage()));
             return;

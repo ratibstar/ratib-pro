@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 $probe = is_array($probe ?? null) ? $probe : [];
+$unread = (int) ($unread ?? 0);
 $phases = is_array($phases ?? null) ? $phases : [];
 $modules = is_array($modules ?? null) ? $modules : [];
 $reuse = is_array($reuse ?? null) ? $reuse : [];
@@ -25,7 +26,13 @@ $statusLabel = static function (string $status) use ($isAr): string {
 <div class="rateb-his-page">
     <div class="rateb-card mb-3">
         <div class="rateb-card-body">
-            <p class="text-muted mb-0"><?php echo htmlspecialchars(__('his_home_intro'), ENT_QUOTES, 'UTF-8'); ?></p>
+            <p class="text-muted mb-2"><?php echo htmlspecialchars(__('his_home_intro'), ENT_QUOTES, 'UTF-8'); ?></p>
+            <p class="mb-0">
+                <a href="<?php echo htmlspecialchars(rateb_app_url('his/notifications'), ENT_QUOTES, 'UTF-8'); ?>" data-his-unread-link>
+                    <?php echo htmlspecialchars(__('his_nav_notifications'), ENT_QUOTES, 'UTF-8'); ?>
+                    <span class="badge text-bg-primary" data-his-unread="<?php echo $unread; ?>"><?php echo $unread; ?></span>
+                </a>
+            </p>
         </div>
     </div>
 
