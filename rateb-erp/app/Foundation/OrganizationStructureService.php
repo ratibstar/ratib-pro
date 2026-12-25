@@ -47,6 +47,50 @@ final class OrganizationStructureService
         return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
     }
 
+    /** @return list<array<string, mixed>> Active ERP HR departments for this tenant. Names stay in the ERP. */
+    public function hrDepartments(int $companyId): array
+    {
+        $stmt = $this->erp->prepare(
+            "SELECT id, name, code FROM rateb_hr_departments
+             WHERE company_id = :cid AND status = 'active' ORDER BY name, id"
+        );
+        $stmt->execute(['cid' => $companyId]);
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+    }
+
+    /** @return list<array<string, mixed>> Active non-super-admin users of this tenant. */
+    public function tenantUsers(int $companyId): array
+    {
+        $stmt = $this->erp->prepare(
+            "SELECT id, name FROM rateb_users
+             WHERE company_id = :cid AND status = 'active' AND COALESCE(is_super_admin, 0) = 0
+             ORDER BY name, id"
+        );
+        $stmt->execute(['cid' => $companyId]);
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+    }
+
+    /**
+     * Platform oversight list. Read-only ERP companies and their branch counts.
+     * Does not read HIS org units and does not grant tenant HIS access.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function platformFacilities(): array
+    {
+        $stmt = $this->erp->query(
+            "SELECT c.id, c.name, c.status,
+                    (SELECT COUNT(*) FROM rateb_branches b WHERE b.company_id = c.id) AS facility_count
+             FROM rateb_companies c
+             ORDER BY c.id
+             LIMIT 200"
+        );
+
+        return $stmt ? ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
+    }
+
     public function createDepartment(
         int $companyId,
         int $branchId,
@@ -115,6 +159,44 @@ final class OrganizationStructureService
         foreach ($rows as &$row) {
             $hrId = (int) ($row['hr_department_id'] ?? 0);
             $row['display_name'] = $hrId > 0 ? ($hrNames[$hrId] ?? null) : $row['name'];
+        }
+        unset($row);
+
+        return $rows;
+    }
+
+    public function setUnitStatus(int $companyId, int $orgUnitId, string $status): void
+    {
+        $status = strtolower(trim($status));
+        if (!in_array($status, ['active', 'inactive'], true)) {
+            throw new \InvalidArgumentException('invalid_status');
+        }
+        $unit = $this->unit($companyId, $orgUnitId);
+        if ($unit === null) {
+            throw new \RuntimeException('org_unit_tenant_mismatch');
+        }
+        $stmt = $this->his->prepare(
+            'UPDATE his_org_units SET status = :st WHERE id = :id AND company_id = :cid'
+        );
+        $stmt->execute(['st' => $status, 'id' => $orgUnitId, 'cid' => $companyId]);
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function assignmentsForFacility(int $companyId, int $branchId): array
+    {
+        $this->assertFacilityOwned($companyId, $branchId);
+        $stmt = $this->his->prepare(
+            'SELECT user_id, org_unit_id, branch_id FROM his_user_unit_assignments
+             WHERE company_id = :cid AND branch_id = :bid ORDER BY org_unit_id, user_id'
+        );
+        $stmt->execute(['cid' => $companyId, 'bid' => $branchId]);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        $names = [];
+        foreach ($this->tenantUsers($companyId) as $user) {
+            $names[(int) $user['id']] = (string) $user['name'];
+        }
+        foreach ($rows as &$row) {
+            $row['user_name'] = $names[(int) $row['user_id']] ?? null;
         }
         unset($row);
 
