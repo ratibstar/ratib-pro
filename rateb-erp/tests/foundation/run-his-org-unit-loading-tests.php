@@ -169,6 +169,7 @@ $check('facility setup does not auto-create organizational units', !str_contains
 $check('company onboarding still creates only the main ERP branch', str_contains($onboarding, 'function ensureMainBranch') && !str_contains($onboarding, 'his_org_units'));
 $check('facility page asks Platform Super Admin to select a company', str_contains($view, 'name="company_id"') && str_contains($view, 'his_facility_select_company'));
 $check('mapping empty state points to facility setup', str_contains($mappingView, 'his_cc_map_no_units') && str_contains($mappingView, 'his/facility'));
+$check('mapping unit loader appends branch_id without dropping company_id', str_contains($mappingView, "url.indexOf('?') >= 0 ? '&' : '?'") && !str_contains($mappingView, "data-units-url') + '?branch_id='"));
 $check('sources do not hardcode a company or branch id', !preg_match('/company_id\s*=\s*[1-9]/', $controller) && !str_contains($controller, 'العرفج') && !str_contains($mapping, 'العرفج'));
 $check('clinical charts stay closed', HisAccess::clinicalOpen() === false);
 

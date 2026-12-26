@@ -116,6 +116,11 @@ $his->exec(
 );
 $deptA = (int) $his->query("SELECT id FROM his_org_units WHERE code = 'DEP-A'")->fetchColumn();
 $deptC = (int) $his->query("SELECT id FROM his_org_units WHERE code = 'DEP-C'")->fetchColumn();
+$his->exec(
+    "INSERT INTO his_org_units (company_id, branch_id, parent_id, unit_type, code, name, status)
+     VALUES (1, 10, {$deptA}, 'clinic', 'CL-A', 'Clinic A', 'active')"
+);
+$clinicA = (int) $his->query("SELECT id FROM his_org_units WHERE code = 'CL-A'")->fetchColumn();
 $erp->exec(
     "INSERT INTO rateb_his_cost_center_maps (company_id, branch_id, facility_id, org_unit_id, cost_center_id, status)
      VALUES (1, 10, 10, {$deptA}, 100, 'active')"
@@ -228,7 +233,22 @@ $check('platform Super Admin HTTP read shows company A mapping', $companyA['stat
 $check('mapping page loads units from the selected facility endpoint', str_contains($companyA['body'], 'his-cc-map-facility') && str_contains($companyA['body'], 'cost-center-mapping/units'));
 $unitsA = $request('GET', '/admin/his/cost-center-mapping/units?company_id=1&branch_id=10');
 $unitsAJson = json_decode($unitsA['body'], true);
-$check('platform Super Admin loads company A facility units', $unitsA['status'] === 200 && is_array($unitsAJson) && ($unitsAJson['ok'] ?? false) === true && (int) ($unitsAJson['company_id'] ?? 0) === 1 && (int) ($unitsAJson['branch_id'] ?? 0) === 10 && count($unitsAJson['units'] ?? []) === 1 && (int) ($unitsAJson['units'][0]['id'] ?? 0) === $deptA);
+$unitIdsA = array_map(static fn (array $unit): int => (int) ($unit['id'] ?? 0), is_array($unitsAJson['units'] ?? null) ? $unitsAJson['units'] : []);
+$check('platform Super Admin loads company A facility units', $unitsA['status'] === 200 && is_array($unitsAJson) && ($unitsAJson['ok'] ?? false) === true && (int) ($unitsAJson['company_id'] ?? 0) === 1 && (int) ($unitsAJson['branch_id'] ?? 0) === 10 && in_array($deptA, $unitIdsA, true) && in_array($clinicA, $unitIdsA, true));
+preg_match('/data-units-url="([^"]*)"/', $companyA['body'], $unitsUrlMatch);
+$renderedUnitsUrl = html_entity_decode((string) ($unitsUrlMatch[1] ?? ''), ENT_QUOTES, 'UTF-8');
+$check('platform Super Admin units URL already includes the selected company', str_contains($renderedUnitsUrl, 'company_id=1'));
+$joinedUnitsUrl = $renderedUnitsUrl . (str_contains($renderedUnitsUrl, '?') ? '&' : '?') . 'branch_id=10';
+$joinedQuery = (string) parse_url($joinedUnitsUrl, PHP_URL_QUERY);
+parse_str($joinedQuery, $joinedParams);
+$check('facility change request keeps company_id and branch_id', (string) ($joinedParams['company_id'] ?? '') === '1' && (string) ($joinedParams['branch_id'] ?? '') === '10');
+$joinedUnits = $request('GET', '/admin/his/cost-center-mapping/units?' . $joinedQuery);
+$joinedUnitsJson = json_decode($joinedUnits['body'], true);
+$joinedIds = array_map(static fn (array $unit): int => (int) ($unit['id'] ?? 0), is_array($joinedUnitsJson['units'] ?? null) ? $joinedUnitsJson['units'] : []);
+$check('facility change request returns the saved department and clinic', $joinedUnits['status'] === 200 && is_array($joinedUnitsJson) && ($joinedUnitsJson['ok'] ?? false) === true && in_array($deptA, $joinedIds, true) && in_array($clinicA, $joinedIds, true));
+$brokenJoin = $request('GET', '/admin/his/cost-center-mapping/units?company_id=1?branch_id=10&company_id=1');
+$check('a second question mark drops branch_id and the units endpoint rejects the request', $brokenJoin['status'] === 404);
+$check('mapping page still renders company A cost centers independently of the units request', str_contains($companyA['body'], 'تكلفة العيادة') || str_contains($companyA['body'], 'Main clinic cost'));
 $emptyNorth = $request('GET', '/admin/accounting/cost-center-mapping/units?company_id=1&branch_id=11');
 $emptyNorthJson = json_decode($emptyNorth['body'], true);
 $check('empty facility returns no organizational units', $emptyNorth['status'] === 200 && is_array($emptyNorthJson) && ($emptyNorthJson['units'] ?? null) === []);
@@ -292,7 +312,8 @@ $own = $request('GET', '/admin/his/cost-center-mapping');
 $check('tenant accountant HTTP read shows only the authorized company', $own['status'] === 200 && str_contains($own['body'], 'تكلفة العيادة') && !str_contains($own['body'], 'تكلفة ب') && !str_contains($own['body'], 'Synthetic Clinic B') && !str_contains($own['body'], 'his-cc-map-company'));
 $tenantUnits = $request('GET', '/admin/his/cost-center-mapping/units?branch_id=10');
 $tenantUnitsJson = json_decode($tenantUnits['body'], true);
-$check('tenant accountant loads own facility units', $tenantUnits['status'] === 200 && is_array($tenantUnitsJson) && (int) ($tenantUnitsJson['company_id'] ?? 0) === 1 && count($tenantUnitsJson['units'] ?? []) === 1);
+$tenantUnitIds = array_map(static fn (array $unit): int => (int) ($unit['id'] ?? 0), is_array($tenantUnitsJson['units'] ?? null) ? $tenantUnitsJson['units'] : []);
+$check('tenant accountant loads own facility units', $tenantUnits['status'] === 200 && is_array($tenantUnitsJson) && (int) ($tenantUnitsJson['company_id'] ?? 0) === 1 && in_array($deptA, $tenantUnitIds, true) && in_array($clinicA, $tenantUnitIds, true));
 $tenantForeignUnits = $request('GET', '/admin/his/cost-center-mapping/units?company_id=2&branch_id=20');
 $check('tenant accountant cannot load another company units', $tenantForeignUnits['status'] === 404);
 $tenantForeignBranch = $request('GET', '/admin/accounting/cost-center-mapping/units?branch_id=20');
