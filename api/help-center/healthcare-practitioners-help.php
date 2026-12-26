@@ -58,11 +58,11 @@ function help_center_upsert_healthcare_practitioner_category_translations(PDO $c
     $rows = [
         'en' => [
             'Healthcare practitioners',
-            'Register HIS practitioner profiles from ERP employees. This guide does not open patient charts.',
+            'Review the clinical workforce overview and register HIS practitioner profiles from ERP employees. This guide does not open patient charts.',
         ],
         'ar' => [
             'الممارسون في النظام الصحي',
-            'تسجيل ملفات الممارسين من موظفي ERP. هذا الشرح لا يفتح ملفات المرضى.',
+            'مراجعة نظرة الكادر الطبي وتسجيل ملفات الممارسين من موظفي ERP. هذا الشرح لا يفتح ملفات المرضى.',
         ],
     ];
     $stmt = $conn->prepare(
@@ -78,7 +78,7 @@ function help_center_upsert_healthcare_practitioner_category_translations(PDO $c
 function help_center_ensure_healthcare_practitioners_tutorials(PDO $conn): void
 {
     $categoryId = help_center_ensure_healthcare_practitioners_category($conn);
-    if ($categoryId < 1 || !function_exists('help_center_healthcare_practitioners_tutorials')) {
+    if ($categoryId < 1) {
         return;
     }
 
@@ -92,7 +92,14 @@ function help_center_ensure_healthcare_practitioners_tutorials(PDO $conn): void
          VALUES (?, 'en', ?, ?, ?, ?, ?)"
     );
 
-    foreach (help_center_healthcare_practitioners_tutorials() as $guide) {
+    $guides = [];
+    if (function_exists('help_center_healthcare_practitioners_tutorials')) {
+        $guides = array_merge($guides, help_center_healthcare_practitioners_tutorials());
+    }
+    if (function_exists('help_center_healthcare_workforce_tutorials')) {
+        $guides = array_merge($guides, help_center_healthcare_workforce_tutorials());
+    }
+    foreach ($guides as $guide) {
         $slug = (string) ($guide['slug'] ?? '');
         if ($slug === '') {
             continue;

@@ -2262,6 +2262,27 @@ window.HELP_CENTER_BUILTIN_BY_SLUG = {
             difficulty_level: 'beginner',
             views_count: 0,
             updated_at: '2026-12-26'
+        },
+        {
+            id: 'builtin-healthcare-practitioners-1',
+            category_slug: 'healthcare-practitioners',
+            title: 'Clinical workforce overview in RATEB ERP',
+            overview: 'How to open the read-only clinical workforce overview, who can use it, and how employees, registered practitioners, and facility assignments are shown. Patient charts stay closed.',
+            content:
+            '<h2>What this screen does</h2>' +
+            '<p>In RATEB ERP, open the healthcare system, then <strong>Medical workforce</strong>, then <strong>Clinical workforce</strong>. The screen is a read-only overview for one company. It reads employees from HR, registered practitioner profiles from HIS, and existing facility assignments. It distinguishes an employee from a registered practitioner. It does not create records or assign facilities.</p>' +
+            '<h2>Who can open it</h2>' +
+            '<p>A company user needs the HIS foundation administration permission in that company. The platform administrator chooses the company first. A company user cannot see another company’s workforce. A user limited to one facility sees only that facility’s scope. This permission does not open a patient chart.</p>' +
+            '<h2>Steps</h2>' +
+            '<ol><li>Open Clinical workforce.</li><li>If you are the platform administrator, choose the company and open it.</li><li>Review the summary and the employee list. Each row shows employee or registered practitioner.</li><li>Review registered practitioners and facility assignments.</li><li>Change employees in HR and practitioner profiles on Practitioners. This overview does not edit them.</li></ol>' +
+            '<h2>What is not shown</h2>' +
+            '<p>National IDs, salaries, emails, and phones are not shown. A visiting clinician without an HR employee is not listed. A new company with no employees shows an empty overview.</p>' +
+            '<h2>بالعربية</h2>' +
+            '<p>من نظام رتب ERP افتح النظام الصحي، ثم الكادر الطبي، ثم شاشة الكادر الطبي. النظرة للقراءة فقط وتعرض موظفي الشركة والممارسين المسجّلين وتعيينات المنشآت. مسؤول المنصة يختار الشركة أولاً. مستخدم الشركة يبقى في شركته. لا تُعرض أرقام الهوية أو الرواتب. لا يُدرج ممارس زائر بلا سجل موظف. الشاشة لا تفتح ملفات المرضى.</p>',
+            estimated_time: 5,
+            difficulty_level: 'beginner',
+            views_count: 0,
+            updated_at: '2026-12-26'
         }
     ]
 };

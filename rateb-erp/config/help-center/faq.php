@@ -61,4 +61,13 @@ return [
         'a_en' => 'The list shows an active employee of the same company who is linked to an active user and does not already have a practitioner profile. An inactive employee, or an employee with no user account, is not listed.',
         'keywords' => ['ممارس', 'موظف', 'practitioner', 'employee'],
     ],
+    [
+        'id' => 'faq-his-workforce-overview',
+        'module' => 'his',
+        'q_ar' => 'ماذا تعرض نظرة الكادر الطبي؟',
+        'q_en' => 'What does the clinical workforce overview show?',
+        'a_ar' => 'تعرض موظفي الشركة من الموارد البشرية، والممارسين المسجّلين في النظام الصحي، وتعيينات المنشآت الموجودة. تميّز الموظف عن الممارس المسجّل. لا تنشئ سجلات ولا تعرض رقم الهوية أو الراتب ولا تفتح ملفات المرضى.',
+        'a_en' => 'It shows company employees from HR, registered HIS practitioner profiles, and existing facility assignments. It distinguishes an employee from a registered practitioner. It does not create records, show national IDs or salaries, or open patient charts.',
+        'keywords' => ['كادر طبي', 'نظرة الكادر', 'workforce overview', 'clinical workforce'],
+    ],
 ];

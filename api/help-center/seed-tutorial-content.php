@@ -237,3 +237,41 @@ function help_center_healthcare_practitioners_tutorials() {
 }
 
 }
+
+/**
+ * Clinical workforce overview guides stay in the healthcare-practitioners category.
+ * Slugs are separate from practitioner registration guides.
+ *
+ * @return list<array{slug:string,title:string,overview:string,content:string,minutes:int}>
+ */
+if (!function_exists('help_center_healthcare_workforce_tutorials')) {
+
+function help_center_healthcare_workforce_tutorials() {
+    return [
+        [
+            'slug' => 'healthcare-workforce-overview',
+            'title' => 'Clinical workforce overview in RATEB ERP',
+            'overview' => 'How to open the read-only clinical workforce overview. Patient charts stay closed.',
+            'minutes' => 5,
+            'content' => '<h2>What this screen does</h2>
+            <p>In RATEB ERP, open the healthcare system, then Medical workforce, then Clinical workforce. The overview reads employees from HR, registered practitioner profiles from HIS, and existing facility assignments. It distinguishes an employee from a registered practitioner. It does not create records or assign facilities.</p>
+            <h2>Who can open it</h2>
+            <p>Company users need HIS foundation administration. The platform administrator chooses the company first. Company users stay in their own company. A facility-limited user sees only that facility scope. This screen does not open patient charts.</p>
+            <h2>Steps</h2>
+            <ol><li>Open Clinical workforce.</li><li>Choose the company if you are the platform administrator.</li><li>Review employees, registered practitioners, and facility assignments.</li><li>Change employees in HR and practitioner profiles on Practitioners.</li></ol>
+            <h2>Limits</h2>
+            <p>National IDs and salaries are not shown. A visiting clinician without an HR employee is not listed. A new company starts empty.</p>
+            <h2>بالعربية</h2>
+            <p>افتح النظام الصحي ثم الكادر الطبي. النظرة تعرض الموظفين والممارسين المسجّلين وتعيينات المنشآت دون إنشاء سجلات. مسؤول المنصة يختار الشركة أولاً. لا تُعرض أرقام الهوية أو الرواتب. الشاشة لا تفتح ملفات المرضى.</p>',
+        ],
+        [
+            'slug' => 'healthcare-workforce-access',
+            'title' => 'Clinical workforce overview permissions',
+            'overview' => 'Who can open the clinical workforce overview and what stays hidden.',
+            'minutes' => 4,
+            'content' => '<h2>Permissions</h2><ol><li>Confirm the user has HIS foundation administration in that company.</li><li>The platform administrator chooses the company before the overview is shown.</li><li>A company user cannot open another company.</li><li>A facility-limited user sees only that facility.</li><li>Do not grant a clinical permission to review the workforce.</li></ol><h2>بالعربية</h2><p>فتح نظرة الكادر الطبي يتطلب صلاحية إدارة أساس النظام الصحي. مستخدم الشركة لا يرى شركة أخرى. المستخدم المقيّد بمنشأة يرى نطاق تلك المنشأة فقط.</p>',
+        ],
+    ];
+}
+
+}

@@ -18,6 +18,7 @@ on:
       - 'rateb-erp/app/controllers/Company/HisMasterDataController.php'
       - 'rateb-erp/app/controllers/Company/HisCostCenterMappingController.php'
       - 'rateb-erp/app/controllers/Company/HisPractitionerController.php'
+      - 'rateb-erp/app/controllers/Company/HisWorkforceController.php'
       - 'rateb-erp/config/help-center/**'
       - 'rateb-erp/app/services/Help/**'
       - 'rateb-erp/config/agent.php'
@@ -67,6 +68,7 @@ on:
       - 'rateb-erp/app/controllers/Company/HisMasterDataController.php'
       - 'rateb-erp/app/controllers/Company/HisCostCenterMappingController.php'
       - 'rateb-erp/app/controllers/Company/HisPractitionerController.php'
+      - 'rateb-erp/app/controllers/Company/HisWorkforceController.php'
       - 'rateb-erp/config/help-center/**'
       - 'rateb-erp/app/services/Help/**'
       - 'rateb-erp/config/agent.php'
@@ -215,6 +217,12 @@ jobs:
           php tests/foundation/run-his-practitioner-http-tests.php
           php tests/foundation/run-help-center-practitioner-category-tests.php
 
+      - name: HIS clinical workforce overview (isolated test databases)
+        working-directory: rateb-erp
+        run: |
+          php tests/foundation/run-his-workforce-tests.php
+          php tests/foundation/run-his-workforce-http-tests.php
+
       - name: HIS organizational unit loading (isolated test databases)
         working-directory: rateb-erp
         run: php tests/foundation/run-his-org-unit-loading-tests.php
@@ -328,6 +336,12 @@ jobs:
           php tests/foundation/run-his-practitioner-tests.php
           php tests/foundation/run-his-practitioner-http-tests.php
           php tests/foundation/run-help-center-practitioner-category-tests.php
+
+      - name: HIS clinical workforce overview on MariaDB 10.11.18
+        working-directory: rateb-erp
+        run: |
+          php tests/foundation/run-his-workforce-tests.php
+          php tests/foundation/run-his-workforce-http-tests.php
 
       - name: HIS organizational unit loading on MariaDB 10.11.18
         working-directory: rateb-erp
