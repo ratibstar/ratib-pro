@@ -3,62 +3,81 @@ declare(strict_types=1);
 
 namespace Rateb\App\Controllers\Company;
 
+use PDO;
 use Rateb\App\Core\Controller;
 use Rateb\App\Core\Csrf;
 use Rateb\App\Core\Database;
+use Rateb\App\Foundation\DatabaseHisScopeSource;
+use Rateb\App\Foundation\ErpRbacHisPermissionSource;
 use Rateb\App\Foundation\HisAuditFailure;
 use Rateb\App\Foundation\HisAuthorizationService;
 use Rateb\App\Foundation\HisNotificationService;
+use Rateb\App\Foundation\HisOrganizationAccess;
 use Rateb\App\Foundation\OrganizationStructureService;
 use Rateb\App\Foundation\SensitiveAuditService;
 use Rateb\App\His\HisAccess;
 use Rateb\App\His\HisDatabase;
+use RuntimeException;
 use Throwable;
 
 /**
- * Facility, branch, and department management for Phase 4.
+ * Facility, branch, and department management for every HIS company.
  * Companies and branches stay in the ERP. Departments and locations are stored in admin_his
- * and reference ERP HR departments. The platform Super Admin shell is read-only.
+ * and reference existing ERP HR departments. Platform Super Admin selects a company.
+ * Tenant users stay in their own company. This page does not open clinical charts
+ * and does not create organizational units automatically.
  */
 final class HisFacilityController extends Controller
 {
+    private static ?PDO $testHis = null;
+
+    private static bool $httpTest = false;
+
+    private int $redirectCompanyId = 0;
+
+    private bool $redirectPlatform = false;
+
+    /**
+     * Local HTTP tests only. Production never sets RATEB_HIS_FACILITY_HTTP_TEST.
+     */
+    public static function enableHttpTestSeam(PDO $his): void
+    {
+        if (!self::httpTestSeamAllowed()) {
+            throw new RuntimeException('facility test seam disabled');
+        }
+        self::$testHis = $his;
+        self::$httpTest = true;
+    }
+
     public function show(): void
     {
-        if (!HisAccess::canOpenModule('facility')) {
+        $gate = $this->gate(false);
+        if ($gate === null) {
             $this->notFound();
             return;
         }
-
-        $platform = HisAccess::platformAdminShell();
+        $this->rememberRedirect($gate);
+        $access = $this->access();
         $error = self::noticeCode($_GET['error'] ?? null);
         $saved = isset($_GET['saved']) && (string) $_GET['saved'] === '1';
 
-        if ($platform) {
-            $companies = [];
-            $blocked = null;
-            try {
-                $companies = (new OrganizationStructureService(Database::connection(), Database::connection()))->platformFacilities();
-            } catch (Throwable) {
-                $blocked = 'erp_unavailable';
-            }
+        if (!empty($gate['needs_company'])) {
             $this->view('his/facility', [
                 'title' => __('his_nav_facility'),
                 'platform' => true,
-                'companies' => $companies,
-                'blocked' => $blocked,
+                'needsCompany' => true,
+                'companies' => $access->companies(),
+                'selectedCompanyId' => 0,
+                'blocked' => null,
                 'csrf' => Csrf::token(),
                 'saved' => false,
                 'error' => $error,
-            ], 'main');
+                'canWrite' => false,
+            ], $this->pageLayout());
             return;
         }
 
-        $ctx = HisAccess::context();
-        if ($ctx === null) {
-            $this->notFound();
-            return;
-        }
-
+        $ctx = $this->contextFromGate($gate);
         $blocked = null;
         $facilities = [];
         $selected = null;
@@ -68,13 +87,17 @@ final class HisFacilityController extends Controller
         $assignments = [];
         $organization = null;
         try {
-            $org = new OrganizationStructureService(Database::connection(), HisDatabase::connection());
+            $org = new OrganizationStructureService($this->erp(), $this->his());
             $organization = $org->organization($ctx['company_id']);
             $facilities = array_values(array_filter(
                 $org->facilities($ctx['company_id']),
-                fn (array $facility): bool => $this->facilityAllowed($ctx, (int) $facility['id'])
+                fn (array $facility): bool => $this->facilityVisible($gate, (int) $facility['id'])
             ));
             $requested = (int) ($_GET['branch_id'] ?? 0);
+            if ($requested > 0 && !$access->branchBelongsToCompany($ctx['company_id'], $requested)) {
+                $this->notFound();
+                return;
+            }
             if ($requested < 1 && $ctx['branch_id'] !== null) {
                 $requested = $ctx['branch_id'];
             }
@@ -99,7 +122,10 @@ final class HisFacilityController extends Controller
 
         $this->view('his/facility', [
             'title' => __('his_nav_facility'),
-            'platform' => false,
+            'platform' => !empty($gate['platform']),
+            'needsCompany' => false,
+            'companies' => !empty($gate['platform']) ? $access->companies() : [],
+            'selectedCompanyId' => $ctx['company_id'],
             'organization' => $organization,
             'facilities' => $facilities,
             'selected' => $selected,
@@ -111,8 +137,8 @@ final class HisFacilityController extends Controller
             'csrf' => Csrf::token(),
             'saved' => $saved,
             'error' => $error,
-            'canWrite' => !HisAccess::platformAdminShell(),
-        ], 'main');
+            'canWrite' => !empty($gate['can_manage']),
+        ], $this->pageLayout());
     }
 
     public function storeDepartment(): void
@@ -129,7 +155,7 @@ final class HisFacilityController extends Controller
             return;
         }
         try {
-            $org = new OrganizationStructureService(Database::connection(), HisDatabase::connection());
+            $org = new OrganizationStructureService($this->erp(), $this->his());
             $id = $org->createDepartment($ctx['company_id'], $branchId, $hrId, $code, $ctx['user_id']);
             if (!$this->audit($ctx, 'his_org_department_placed', (string) $id, $branchId, ['code' => $code, 'hr_department_id' => $hrId])) {
                 $org->setUnitStatus($ctx['company_id'], $id, 'inactive');
@@ -167,7 +193,7 @@ final class HisFacilityController extends Controller
         $name = trim((string) $this->input('name', ''));
         $nameAr = trim((string) $this->input('name_ar', ''));
         try {
-            $org = new OrganizationStructureService(Database::connection(), HisDatabase::connection());
+            $org = new OrganizationStructureService($this->erp(), $this->his());
             $id = $org->createLocation(
                 $ctx['company_id'],
                 $branchId,
@@ -214,10 +240,10 @@ final class HisFacilityController extends Controller
             return;
         }
         try {
-            $org = new OrganizationStructureService(Database::connection(), HisDatabase::connection());
+            $org = new OrganizationStructureService($this->erp(), $this->his());
             $unit = $org->unit($ctx['company_id'], $unitId);
             if ($unit === null || (int) $unit['branch_id'] !== $branchId) {
-                throw new \RuntimeException('org_unit_tenant_mismatch');
+                throw new RuntimeException('org_unit_tenant_mismatch');
             }
             $org->setUnitStatus($ctx['company_id'], $unitId, $status);
             if (!$this->audit($ctx, 'his_org_unit_status_changed', (string) $unitId, $branchId, ['status' => $status])) {
@@ -255,10 +281,10 @@ final class HisFacilityController extends Controller
             return;
         }
         try {
-            $org = new OrganizationStructureService(Database::connection(), HisDatabase::connection());
+            $org = new OrganizationStructureService($this->erp(), $this->his());
             $unit = $org->unit($ctx['company_id'], $unitId);
             if ($unit === null || (int) $unit['branch_id'] !== $branchId) {
-                throw new \RuntimeException('org_unit_tenant_mismatch');
+                throw new RuntimeException('org_unit_tenant_mismatch');
             }
             $org->assignUserToUnit($ctx['company_id'], $userId, $unitId);
             if (!$this->audit($ctx, 'his_user_unit_assigned', (string) $unitId, $branchId, ['user_id' => $userId])) {
@@ -282,37 +308,124 @@ final class HisFacilityController extends Controller
         $this->back($branchId, null, true);
     }
 
-    /** @return array{user_id:int, company_id:int, branch_id:?int}|null */
-    private function writer(): ?array
+    /**
+     * @return array{ok:bool, platform:bool, needs_company:bool, can_manage:bool, user_id:int, company_id:int, branch_id:?int}|null
+     */
+    private function gate(bool $manage): ?array
     {
-        if (!HisAccess::canOpenModule('facility') || HisAccess::platformAdminShell()) {
-            $this->notFound();
+        if (HisAccess::disabledByOperator()) {
             return null;
         }
-        if (!$this->validateCsrf()) {
-            $this->back((int) $this->input('branch_id', 0), 'csrf_invalid');
-            return null;
-        }
-        $ctx = HisAccess::context();
-        if ($ctx === null) {
-            $this->notFound();
+        try {
+            $access = $this->access();
+            $decision = $access->authorize($manage, $access->requestedCompanyId());
+        } catch (Throwable) {
             return null;
         }
 
-        return $ctx;
+        return !empty($decision['ok']) ? $decision : null;
+    }
+
+    /** @return array{user_id:int, company_id:int, branch_id:?int, platform:bool}|null */
+    private function writer(): ?array
+    {
+        $gate = $this->gate(true);
+        if ($gate === null || !empty($gate['needs_company'])) {
+            $this->notFound();
+            return null;
+        }
+        $this->rememberRedirect($gate);
+        $branchId = (int) $this->input('branch_id', 0);
+        if (!$this->validateCsrf()) {
+            $this->back($branchId, 'csrf_invalid');
+            return null;
+        }
+        if ($branchId > 0 && !$this->access()->branchBelongsToCompany((int) $gate['company_id'], $branchId)) {
+            $this->back($branchId, 'facility_denied');
+            return null;
+        }
+
+        return $this->contextFromGate($gate);
+    }
+
+    /** @param array{user_id:int, company_id:int, branch_id:?int, platform:bool} $gate */
+    private function rememberRedirect(array $gate): void
+    {
+        $this->redirectPlatform = !empty($gate['platform']);
+        $this->redirectCompanyId = (int) $gate['company_id'];
+    }
+
+    /**
+     * @param array{user_id:int, company_id:int, branch_id:?int, platform?:bool} $gate
+     * @return array{user_id:int, company_id:int, branch_id:?int, platform:bool}
+     */
+    private function contextFromGate(array $gate): array
+    {
+        return [
+            'user_id' => (int) $gate['user_id'],
+            'company_id' => (int) $gate['company_id'],
+            'branch_id' => $gate['branch_id'],
+            'platform' => !empty($gate['platform']),
+        ];
+    }
+
+    private function access(): HisOrganizationAccess
+    {
+        return new HisOrganizationAccess($this->erp());
+    }
+
+    /** @param array{platform:bool, company_id:int, user_id:int, branch_id:?int} $gate */
+    private function facilityVisible(array $gate, int $branchId): bool
+    {
+        if ($branchId < 1 || !$this->access()->branchBelongsToCompany((int) $gate['company_id'], $branchId)) {
+            return false;
+        }
+        if (!empty($gate['platform'])) {
+            return true;
+        }
+
+        return $this->tenantFacilityAllowed($this->contextFromGate($gate), $branchId, true);
+    }
+
+    /** @param array{user_id:int, company_id:int, branch_id:?int, platform:bool} $ctx */
+    private function facilityAllowed(array $ctx, int $branchId): bool
+    {
+        if ($branchId < 1 || !$this->access()->branchBelongsToCompany($ctx['company_id'], $branchId)) {
+            return false;
+        }
+        if (!empty($ctx['platform'])) {
+            $stmt = $this->erp()->prepare(
+                "SELECT id FROM rateb_branches WHERE id = :id AND company_id = :cid AND status = 'active' LIMIT 1"
+            );
+            $stmt->execute(['id' => $branchId, 'cid' => $ctx['company_id']]);
+
+            return (int) $stmt->fetchColumn() === $branchId;
+        }
+
+        return $this->tenantFacilityAllowed($ctx, $branchId, true);
     }
 
     /** @param array{user_id:int, company_id:int, branch_id:?int} $ctx */
-    private function facilityAllowed(array $ctx, int $branchId): bool
+    private function tenantFacilityAllowed(array $ctx, int $branchId, bool $requireActive): bool
     {
-        if ($branchId < 1) {
-            return false;
-        }
         if ($ctx['branch_id'] !== null && $ctx['branch_id'] !== $branchId) {
             return false;
         }
+        if (function_exists('rateb_can_access_branch') && !rateb_can_access_branch($branchId)) {
+            return false;
+        }
         try {
-            return HisAuthorizationService::forRuntime()->canAccessFacility($ctx['user_id'], $ctx['company_id'], $branchId);
+            $erp = $this->erp();
+            $authz = new HisAuthorizationService(
+                new ErpRbacHisPermissionSource($erp),
+                new DatabaseHisScopeSource($erp, fn (): PDO => $this->his())
+            );
+            if ($requireActive) {
+                return $authz->canAccessFacility($ctx['user_id'], $ctx['company_id'], $branchId);
+            }
+
+            return $authz->can($ctx['user_id'], $ctx['company_id'], 'his.foundation.admin')
+                && ($ctx['branch_id'] === null || $ctx['branch_id'] === $branchId);
         } catch (Throwable) {
             return false;
         }
@@ -322,7 +435,10 @@ final class HisFacilityController extends Controller
     private function audit(array $ctx, string $action, string $resourceId, int $branchId, array $payload): bool
     {
         try {
-            SensitiveAuditService::forHis()->append(
+            $audit = self::$testHis instanceof PDO && self::httpTestSeamAllowed()
+                ? new SensitiveAuditService($this->his())
+                : SensitiveAuditService::forHis();
+            $audit->append(
                 $ctx['company_id'],
                 $ctx['user_id'],
                 $action,
@@ -341,9 +457,26 @@ final class HisFacilityController extends Controller
         return true;
     }
 
+    private function erp(): PDO
+    {
+        return Database::connection();
+    }
+
+    private function his(): PDO
+    {
+        if (self::$testHis instanceof PDO && self::httpTestSeamAllowed()) {
+            return self::$testHis;
+        }
+
+        return HisDatabase::connection();
+    }
+
     private function back(int $branchId, ?string $error, bool $saved = false): void
     {
         $query = [];
+        if ($this->redirectPlatform && $this->redirectCompanyId > 0) {
+            $query['company_id'] = $this->redirectCompanyId;
+        }
         if ($branchId > 0) {
             $query['branch_id'] = $branchId;
         }
@@ -360,11 +493,40 @@ final class HisFacilityController extends Controller
         $this->redirect($url);
     }
 
+    private function pageLayout(): ?string
+    {
+        return self::$httpTest && self::httpTestSeamAllowed() ? null : 'main';
+    }
+
+    protected function notFound(): void
+    {
+        if (self::$httpTest && self::httpTestSeamAllowed()) {
+            http_response_code(404);
+            header('Content-Type: text/plain; charset=UTF-8');
+            echo 'Not found';
+            exit;
+        }
+        parent::notFound();
+    }
+
     private function unavailable(): void
     {
         http_response_code(503);
         header('Content-Type: text/plain; charset=UTF-8');
         echo __('his_audit_unavailable');
+    }
+
+    private static function httpTestSeamAllowed(): bool
+    {
+        if (getenv('RATEB_HIS_FACILITY_HTTP_TEST') !== '1') {
+            return false;
+        }
+        if (!in_array(PHP_SAPI, ['cli', 'cli-server'], true)) {
+            return false;
+        }
+        $remote = (string) ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1');
+
+        return $remote === '' || in_array($remote, ['127.0.0.1', '::1'], true);
     }
 
     private static function noticeCode(mixed $value): ?string

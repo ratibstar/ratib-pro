@@ -221,6 +221,9 @@ $check('clinical charts stay closed', HisAccess::clinicalOpen() === false);
 $check('Arabic and English mapping strings exist', str_contains((string) file_get_contents($root . '/config/lang/ar.php'), 'his_cc_map_intro') && str_contains((string) file_get_contents($root . '/config/lang/en.php'), 'his_cc_map_intro'));
 $check('mapping page uses the shared HIS shell', str_contains($view, 'rateb-his-page') && !str_contains($view, 'dir="ltr"'));
 $check('accounting and HIS routes both open the mapping screen', str_contains($ops, 'accounting/cost-center-mapping') && str_contains($routes, 'cost-center-mapping/save'));
+$check('mapping unit loader is registered on HIS and accounting routes', str_contains($routes, 'cost-center-mapping/units') && str_contains($ops, 'accounting/cost-center-mapping/units'));
+$check('mapping page refreshes units for the selected facility', str_contains($view, 'his-cc-map-facility') && str_contains($view, 'data-units-url') && str_contains($controller, 'unitsForFacility'));
+$check('mapping unit loader validates company and facility ownership', str_contains($controller, 'branchBelongsToCompany') && str_contains($controller, 'function units'));
 
 $deptMap = $service->create(1, 7, [
     'branch_id' => 10,

@@ -89,7 +89,7 @@ CREATE TABLE rateb_cost_centers (
     deleted_at DATETIME NULL
 ) ENGINE=InnoDB;
 INSERT INTO rateb_companies VALUES (1,'Synthetic Hospital A','syn-a','active'),(2,'Synthetic Clinic B','syn-b','active');
-INSERT INTO rateb_branches VALUES (10,1,'A Main','A-MAIN','active'),(20,2,'B Main','B-MAIN','active');
+INSERT INTO rateb_branches VALUES (10,1,'A Main','A-MAIN','active'),(11,1,'A North','A-NORTH','active'),(20,2,'B Main','B-MAIN','active');
 INSERT INTO rateb_users VALUES
  (4,NULL,'Platform Admin','platform@test.invalid',1,'active'),
  (7,1,'Accountant A','acct@test.invalid',0,'active'),
@@ -224,7 +224,18 @@ $selector = $request('GET', '/admin/his/cost-center-mapping');
 $check('platform Super Admin HTTP page lists companies', $selector['status'] === 200 && str_contains($selector['body'], 'Synthetic Hospital A') && str_contains($selector['body'], 'Synthetic Clinic B') && str_contains($selector['body'], 'name="company_id"'));
 $check('platform Super Admin selector does not dump tenant mappings', !str_contains($selector['body'], 'تكلفة العيادة') && !str_contains($selector['body'], 'تكلفة ب'));
 $companyA = $request('GET', '/admin/his/cost-center-mapping?company_id=1');
-$check('platform Super Admin HTTP read shows company A mapping', $companyA['status'] === 200 && str_contains($companyA['body'], 'تكلفة العيادة') && str_contains($companyA['body'], 'A Main') && !str_contains($companyA['body'], 'تكلفة ب') && !str_contains($companyA['body'], 'B Main'));
+$check('platform Super Admin HTTP read shows company A mapping', $companyA['status'] === 200 && str_contains($companyA['body'], 'تكلفة العيادة') && str_contains($companyA['body'], 'A Main') && str_contains($companyA['body'], 'A North') && !str_contains($companyA['body'], 'تكلفة ب') && !str_contains($companyA['body'], 'B Main'));
+$check('mapping page loads units from the selected facility endpoint', str_contains($companyA['body'], 'his-cc-map-facility') && str_contains($companyA['body'], 'cost-center-mapping/units'));
+$unitsA = $request('GET', '/admin/his/cost-center-mapping/units?company_id=1&branch_id=10');
+$unitsAJson = json_decode($unitsA['body'], true);
+$check('platform Super Admin loads company A facility units', $unitsA['status'] === 200 && is_array($unitsAJson) && ($unitsAJson['ok'] ?? false) === true && (int) ($unitsAJson['company_id'] ?? 0) === 1 && (int) ($unitsAJson['branch_id'] ?? 0) === 10 && count($unitsAJson['units'] ?? []) === 1 && (int) ($unitsAJson['units'][0]['id'] ?? 0) === $deptA);
+$emptyNorth = $request('GET', '/admin/accounting/cost-center-mapping/units?company_id=1&branch_id=11');
+$emptyNorthJson = json_decode($emptyNorth['body'], true);
+$check('empty facility returns no organizational units', $emptyNorth['status'] === 200 && is_array($emptyNorthJson) && ($emptyNorthJson['units'] ?? null) === []);
+$foreignUnits = $request('GET', '/admin/his/cost-center-mapping/units?company_id=1&branch_id=20');
+$check('platform Super Admin cannot load another company facility units', $foreignUnits['status'] === 404);
+$companyANorth = $request('GET', '/admin/his/cost-center-mapping?company_id=1&branch_id=11');
+$check('empty facility shows the organizational-unit setup guidance', $companyANorth['status'] === 200 && str_contains($companyANorth['body'], 'id="his-cc-map-unit-empty"') && !str_contains($companyANorth['body'], 'id="his-cc-map-unit-empty" hidden') && str_contains($companyANorth['body'], 'his/facility'));
 $companyB = $request('GET', '/admin/accounting/cost-center-mapping?company_id=2');
 $check('platform Super Admin HTTP read shows company B facilities and cost centers', $companyB['status'] === 200 && str_contains($companyB['body'], 'B Main') && str_contains($companyB['body'], 'تكلفة ب') && !str_contains($companyB['body'], 'تكلفة العيادة') && !str_contains($companyB['body'], 'A Main'));
 $created = $request('POST', '/admin/his/cost-center-mapping/save', [
@@ -279,6 +290,13 @@ $check('platform Super Admin HTTP write without company_id is rejected', $missin
 $csrfA = $login(7);
 $own = $request('GET', '/admin/his/cost-center-mapping');
 $check('tenant accountant HTTP read shows only the authorized company', $own['status'] === 200 && str_contains($own['body'], 'تكلفة العيادة') && !str_contains($own['body'], 'تكلفة ب') && !str_contains($own['body'], 'Synthetic Clinic B') && !str_contains($own['body'], 'his-cc-map-company'));
+$tenantUnits = $request('GET', '/admin/his/cost-center-mapping/units?branch_id=10');
+$tenantUnitsJson = json_decode($tenantUnits['body'], true);
+$check('tenant accountant loads own facility units', $tenantUnits['status'] === 200 && is_array($tenantUnitsJson) && (int) ($tenantUnitsJson['company_id'] ?? 0) === 1 && count($tenantUnitsJson['units'] ?? []) === 1);
+$tenantForeignUnits = $request('GET', '/admin/his/cost-center-mapping/units?company_id=2&branch_id=20');
+$check('tenant accountant cannot load another company units', $tenantForeignUnits['status'] === 404);
+$tenantForeignBranch = $request('GET', '/admin/accounting/cost-center-mapping/units?branch_id=20');
+$check('tenant accountant cannot load another company facility by branch id', $tenantForeignBranch['status'] === 404);
 $foreignGet = $request('GET', '/admin/his/cost-center-mapping?company_id=2');
 $check('tenant accountant HTTP cross-tenant read is rejected', $foreignGet['status'] === 404 && !str_contains($foreignGet['body'], 'Clinic B cost'));
 $foreignSave = $request('POST', '/admin/accounting/cost-center-mapping/save', [

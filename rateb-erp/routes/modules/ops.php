@@ -1103,6 +1103,7 @@ $router->post($app('bank-accounts/{id}'), [CompanyBankAccountsController::class,
 $router->post($app('bank-accounts/{id}/delete'), [CompanyBankAccountsController::class, 'destroy'], rateb_erp_mw('accounting', 'accounting.manage', 'bank-accounts'));
 
 $router->get($app('accounting/cost-center-mapping'), [CompanyHisCostCenterMappingController::class, 'show'], rateb_erp_mw('accounting', 'accounting.view', 'cost-center-mapping'));
+$router->get($app('accounting/cost-center-mapping/units'), [CompanyHisCostCenterMappingController::class, 'units'], rateb_erp_mw('accounting', 'accounting.view', 'cost-center-mapping'));
 $router->post($app('accounting/cost-center-mapping/save'), [CompanyHisCostCenterMappingController::class, 'save'], rateb_erp_mw('accounting', 'accounting.manage', 'cost-center-mapping'));
 $router->post($app('accounting/cost-center-mapping/status'), [CompanyHisCostCenterMappingController::class, 'status'], rateb_erp_mw('accounting', 'accounting.manage', 'cost-center-mapping'));
 $router->get($app('cost-centers'), [CompanyCostCentersController::class, 'index'], rateb_erp_mw('accounting', '', 'cost-centers'));

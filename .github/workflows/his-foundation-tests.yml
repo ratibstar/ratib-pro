@@ -26,6 +26,7 @@ on:
       - 'rateb-erp/config/lang/en.php'
       - 'rateb-erp/config/lang/ar.php'
       - 'rateb-erp/routes/modules/his.php'
+      - 'rateb-erp/routes/modules/ops.php'
       - 'rateb-erp/app/Core/RouteModuleLoader.php'
       - 'rateb-erp/tests/bootstrap/RouteModuleLoaderAa3Test.php'
       - 'rateb-erp/migrations-his/**'
@@ -64,6 +65,7 @@ on:
       - 'rateb-erp/config/lang/en.php'
       - 'rateb-erp/config/lang/ar.php'
       - 'rateb-erp/routes/modules/his.php'
+      - 'rateb-erp/routes/modules/ops.php'
       - 'rateb-erp/app/Core/RouteModuleLoader.php'
       - 'rateb-erp/tests/bootstrap/RouteModuleLoaderAa3Test.php'
       - 'rateb-erp/migrations-his/**'
@@ -182,6 +184,10 @@ jobs:
         working-directory: rateb-erp
         run: php tests/foundation/run-his-cost-center-mapping-tests.php
 
+      - name: HIS organizational unit loading (isolated test databases)
+        working-directory: rateb-erp
+        run: php tests/foundation/run-his-org-unit-loading-tests.php
+
       - name: HIS rollout (ERP role assignment + first-user bootstrap)
         working-directory: rateb-erp
         run: php tests/foundation/run-his-rollout-tests.php
@@ -280,3 +286,7 @@ jobs:
       - name: HIS cost center mapping on MariaDB 10.11.18
         working-directory: rateb-erp
         run: php tests/foundation/run-his-cost-center-mapping-tests.php
+
+      - name: HIS organizational unit loading on MariaDB 10.11.18
+        working-directory: rateb-erp
+        run: php tests/foundation/run-his-org-unit-loading-tests.php
