@@ -439,6 +439,7 @@
         { id: 'accounting', label: 'Accounting', hc: { categoryIds: ['7'] } },
         { id: 'practitioners', label: 'Practitioners', hc: { categorySlugs: ['healthcare-practitioners'] } },
         { id: 'workforce', label: 'Clinical workforce', hc: { categorySlugs: ['healthcare-practitioners'], filter: function(t) { return /clinical workforce|workforce overview|الكادر الطبي/i.test(t.title || ''); } } },
+        { id: 'his_migration', label: 'HIS migration', hc: { categorySlugs: ['healthcare-practitioners'], filter: function(t) { return /HIS migration|migrator credentials|ترحيل النظام الصحي/i.test(t.title || ''); } } },
         { id: 'reports', label: 'Reports', hc: { categoryIds: ['8'] } },
         { id: 'visa', label: 'Visa', hc: { categoryIds: ['4', '6'] } },
         {

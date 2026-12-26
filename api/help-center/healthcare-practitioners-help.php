@@ -99,6 +99,9 @@ function help_center_ensure_healthcare_practitioners_tutorials(PDO $conn): void
     if (function_exists('help_center_healthcare_workforce_tutorials')) {
         $guides = array_merge($guides, help_center_healthcare_workforce_tutorials());
     }
+    if (function_exists('help_center_his_migration_credential_tutorials')) {
+        $guides = array_merge($guides, help_center_his_migration_credential_tutorials());
+    }
     foreach ($guides as $guide) {
         $slug = (string) ($guide['slug'] ?? '');
         if ($slug === '') {

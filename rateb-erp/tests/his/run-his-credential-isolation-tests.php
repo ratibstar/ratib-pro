@@ -126,6 +126,26 @@ putenv('RATEB_HIS_MIGRATOR_USER');
 putenv('RATEB_HIS_MIGRATOR_PASS');
 $assert($throwsCode(static fn () => HisDatabase::migratorConnection(), 'his_migrator_user_required'), 'missing migrator credentials do not use ERP credentials');
 
+putenv('RATEB_HIS_DB_USER=his_explicit_user');
+putenv('RATEB_HIS_DB_PASS=his_explicit_secret');
+putenv('RATEB_HIS_MIGRATOR_USER=his_explicit_user');
+putenv('RATEB_HIS_MIGRATOR_PASS=migrator_secret');
+$assert($throwsCode(static fn () => HisDatabase::migratorConnection(), 'his_migrator_matches_application_user'), 'migrator username cannot be the HIS application username');
+$preflight = HisDatabase::migratorPreflight();
+$assert(($preflight['ready'] ?? true) === false && ($preflight['blocked_reason'] ?? '') === 'his_migrator_matches_application_user', 'preflight refuses the application username as the migrator');
+$assert(!str_contains(json_encode($preflight), 'his_explicit_user') && !str_contains(json_encode($preflight), 'migrator_secret'), 'preflight report contains no credential values');
+
+putenv('RATEB_HIS_MIGRATOR_USER');
+putenv('RATEB_HIS_MIGRATOR_PASS=planted_migrator_secret_value');
+$missing = HisDatabase::migratorPreflight();
+$assert(($missing['migrator_user_present'] ?? true) === false && ($missing['blocked_reason'] ?? '') === 'his_migrator_user_required', 'preflight reports a missing migrator username');
+$assert(!str_contains(json_encode($missing), 'planted_migrator_secret_value'), 'preflight does not include a planted migrator password');
+
+$bridge = (string) file_get_contents(dirname($root) . '/config/env/dotenv_bridge.php');
+$assert(!preg_match("/'RATEB_HIS_MIGRATOR_(USER|PASS)'/", $bridge), 'dotenv allowlist does not load migrator credentials');
+$databaseConfig = (string) file_get_contents($root . '/config/database.php');
+$assert(str_contains($databaseConfig, "RATEB_HIS_MIGRATOR_USER") && str_contains($databaseConfig, 'Never import them from .env'), 'ERP dotenv fallback refuses migrator credentials from .env');
+
 $errorText = '';
 try {
     HisDatabase::connection();
@@ -133,6 +153,125 @@ try {
     $errorText = $e->getMessage();
 }
 $assert($errorText !== '' && !str_contains($errorText, 'erp_fallback_secret') && !str_contains(strtolower($errorText), 'dsn') && !str_contains($errorText, 'mysql:'), 'configuration errors do not expose secrets or a DSN');
+
+$cliEnv = [
+    'RATEB_HIS_DB_NAME' => 'admin_his',
+    'RATEB_HIS_DB_HOST' => '127.0.0.1',
+    'RATEB_HIS_DB_PORT' => '3306',
+    'RATEB_HIS_DB_USER' => 'his_explicit_user',
+    'RATEB_HIS_DB_PASS' => 'his_explicit_secret',
+    'RATEB_ENV' => 'production',
+    'APP_ENV' => 'production',
+    'RATEB_HIS_MIGRATE_ALLOW_PRODUCTION' => '1',
+];
+$inheritedEnv = static function (array $extra) use ($cliEnv): array {
+    $env = [];
+    $current = getenv();
+    if (is_array($current)) {
+        foreach ($current as $key => $value) {
+            if (is_string($key) && is_string($value)) {
+                $env[$key] = $value;
+            }
+        }
+    }
+    foreach (array_merge($cliEnv, $extra) as $key => $value) {
+        $env[$key] = (string) $value;
+    }
+    unset($env['RATEB_HIS_MIGRATOR_USER'], $env['RATEB_HIS_MIGRATOR_PASS']);
+    foreach ($extra as $key => $value) {
+        $env[$key] = (string) $value;
+    }
+
+    return $env;
+};
+$runCli = static function (string $script, array $extra) use ($root, $inheritedEnv): array {
+    $env = $inheritedEnv($extra);
+    $proc = proc_open(
+        [PHP_BINARY, $root . '/' . $script, '--target=admin_his', '--dry-run'],
+        [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+        $pipes,
+        $root,
+        $env
+    );
+    $stdout = is_resource($proc) ? (string) stream_get_contents($pipes[1]) : '';
+    $stderr = is_resource($proc) ? (string) stream_get_contents($pipes[2]) : '';
+    $code = is_resource($proc) ? proc_close($proc) : 1;
+    if (isset($pipes[1]) && is_resource($pipes[1])) {
+        fclose($pipes[1]);
+    }
+    if (isset($pipes[2]) && is_resource($pipes[2])) {
+        fclose($pipes[2]);
+    }
+
+    return [$code, $stdout . $stderr];
+};
+
+[$migrateCode, $migrateOut] = $runCli('bin/his-migrate.php', [
+    'RATEB_HIS_MIGRATOR_PASS' => 'planted_migrator_secret_value',
+]);
+$assert($migrateCode !== 0 && str_contains($migrateOut, 'his_migrator_user_required'), 'dry-run without a migrator username fails closed');
+$assert(str_contains($migrateOut, 'project .env do not supply it'), 'dry-run names the shell-only migrator requirement');
+$assert(!str_contains($migrateOut, 'planted_migrator_secret_value') && !str_contains($migrateOut, 'his_explicit_secret'), 'dry-run output does not print credential values');
+
+$preflightProc = proc_open(
+    [PHP_BINARY, $root . '/bin/his-migrate-preflight.php'],
+    [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+    $preflightPipes,
+    $root,
+    $inheritedEnv(['RATEB_HIS_MIGRATOR_PASS' => 'planted_migrator_secret_value'])
+);
+$preflightOut = '';
+$preflightCode = 1;
+if (is_resource($preflightProc)) {
+    $preflightOut = (string) stream_get_contents($preflightPipes[1]) . (string) stream_get_contents($preflightPipes[2]);
+    fclose($preflightPipes[1]);
+    fclose($preflightPipes[2]);
+    $preflightCode = proc_close($preflightProc);
+}
+$assert($preflightCode !== 0 && str_contains($preflightOut, 'RATEB_HIS_MIGRATOR_USER present in this process: no'), 'preflight CLI reports the missing migrator username');
+$assert(!str_contains($preflightOut, 'planted_migrator_secret_value') && !str_contains($preflightOut, 'his_explicit_user'), 'preflight CLI prints no credential values');
+
+$matchScript = tempnam(sys_get_temp_dir(), 'his-match-');
+file_put_contents($matchScript, <<<'PHP'
+<?php
+require $argv[1] . '/app/Core/Bootstrap.php';
+Rateb\App\Core\Bootstrap::init($argv[1]);
+$app = getenv('RATEB_HIS_DB_USER');
+if (!is_string($app) || trim($app) === '') {
+    fwrite(STDERR, "application username missing after bootstrap\n");
+    exit(2);
+}
+putenv('RATEB_HIS_MIGRATOR_USER=' . trim($app));
+putenv('RATEB_HIS_MIGRATOR_PASS=planted_migrator_secret_value');
+try {
+    Rateb\App\His\HisDatabase::migratorConnection();
+    fwrite(STDERR, "migrator accepted the application username\n");
+    exit(1);
+} catch (Throwable $e) {
+    fwrite(STDOUT, $e->getMessage());
+    exit($e->getMessage() === 'his_migrator_matches_application_user' ? 0 : 1);
+}
+PHP);
+$matchProc = proc_open(
+    [PHP_BINARY, $matchScript, $root],
+    [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+    $matchPipes,
+    $root,
+    $inheritedEnv([])
+);
+$matchOut = '';
+$matchErr = '';
+$matchCode = 1;
+if (is_resource($matchProc)) {
+    $matchOut = trim((string) stream_get_contents($matchPipes[1]));
+    $matchErr = (string) stream_get_contents($matchPipes[2]);
+    fclose($matchPipes[1]);
+    fclose($matchPipes[2]);
+    $matchCode = proc_close($matchProc);
+}
+@unlink($matchScript);
+$assert($matchCode === 0 && $matchOut === 'his_migrator_matches_application_user', 'runner refuses the loaded application username as the migrator');
+$assert(!str_contains($matchOut . $matchErr, 'planted_migrator_secret_value'), 'application-username refusal does not print the migrator password');
 
 $restore();
 
