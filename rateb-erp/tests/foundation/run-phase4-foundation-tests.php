@@ -341,12 +341,15 @@ $check('dry run lists 0001 and creates nothing', in_array('Pending: 0001_his_fou
 $applied = $runner->run();
 $check('runner applies 0001 to the HIS database', in_array('Applied: 0001_his_foundation_schema.php', $applied, true));
 $check('runner is idempotent', in_array('Nothing to apply.', $runner->run(), true) && $runner->pending() === []);
-$hisTables = $his->query('SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() ORDER BY TABLE_NAME')->fetchAll(PDO::FETCH_COLUMN);
-$check('HIS database holds only HIS-owned tables', $hisTables === [
+$hisTables = $his->query('SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()')->fetchAll(PDO::FETCH_COLUMN);
+sort($hisTables);
+$expectedHisTables = [
     'his_audit_chain_heads', 'his_foundation_files', 'his_master_data', 'his_org_units',
-    'his_practitioners', 'his_practitioner_facilities', 'his_schema_migrations',
+    'his_practitioner_facilities', 'his_practitioners', 'his_schema_migrations',
     'his_sensitive_audit_log', 'his_user_unit_assignments',
-]);
+];
+sort($expectedHisTables);
+$check('HIS database holds only HIS-owned tables', $hisTables === $expectedHisTables);
 $check('no ERP entities duplicated in the HIS database', array_filter($hisTables, static fn ($t) => str_starts_with($t, 'rateb_')) === []);
 $check('ERP database has no HIS tables after migration',
     (int) $erp->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME LIKE 'his\\_%'")->fetchColumn() === 0);
