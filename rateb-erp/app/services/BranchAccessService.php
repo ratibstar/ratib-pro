@@ -266,9 +266,18 @@ final class BranchAccessService
             return;
         }
         $filterId = (int) SessionManager::get('rateb_active_branch_filter', 0);
-        if ($filterId > 0 && $this->canAccessBranch($filterId)) {
+        if ($filterId > 0 && $this->branchInContextCompany($filterId)) {
             BranchContext::setActiveFilterBranchId($filterId);
         }
+    }
+
+    /**
+     * With access-all, canAccess() is true for any id. The session filter survives a company
+     * switch, so it must also belong to the company this request operates on.
+     */
+    private function branchInContextCompany(int $branchId): bool
+    {
+        return $branchId > 0 && in_array($branchId, BranchContext::allowedIds(), true);
     }
 
     public function setActiveBranchFilter(int $branchId): bool
@@ -279,7 +288,7 @@ final class BranchAccessService
             BranchContext::setActiveFilterBranchId(null);
             return true;
         }
-        if (!BranchContext::accessAll() || !$this->canAccessBranch($branchId)) {
+        if (!BranchContext::accessAll() || !$this->branchInContextCompany($branchId)) {
             return false;
         }
         SessionManager::set('rateb_active_branch_filter', $branchId);

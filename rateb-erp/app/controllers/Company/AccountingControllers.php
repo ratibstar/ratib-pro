@@ -2483,16 +2483,31 @@ final class CostCentersController extends \Rateb\App\Controllers\CrudController
         ]), $this->layout());
     }
 
+    private bool $updating = false;
+
+    public function update(array $params): void
+    {
+        $this->updating = true;
+        parent::update($params);
+    }
+
     protected function collectData(): array
     {
         $data = parent::collectData();
         $data['company_id'] = rateb_require_ops_company();
         $data['is_active'] = 1;
-        if (function_exists('rateb_resolve_create_branch_id')) {
-            $bid = rateb_resolve_create_branch_id();
-            if ($bid > 0) {
-                $data['branch_id'] = $bid;
-            }
+        unset($data['branch_id']);
+        if ($this->updating) {
+            return $data;
+        }
+        $bid = function_exists('rateb_resolve_create_branch_id') ? rateb_resolve_create_branch_id() : 0;
+        $bid = \Rateb\App\Services\CostCenterOwnership::branchForCompany(
+            \Rateb\App\Core\Database::connection(),
+            (int) $data['company_id'],
+            $bid
+        );
+        if ($bid > 0) {
+            $data['branch_id'] = $bid;
         }
         return $data;
     }
