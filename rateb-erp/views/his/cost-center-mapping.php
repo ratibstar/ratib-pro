@@ -314,9 +314,10 @@ $label = static function (array $row, string $en, string $ar) use ($isAr): strin
             fill([]);
             return;
         }
-        var url = facility.getAttribute('data-units-url') + '?branch_id=' + encodeURIComponent(branchId);
+        var url = facility.getAttribute('data-units-url') || '';
         var companyId = facility.getAttribute('data-company-id');
-        if (companyId && companyId !== '0') {
+        url += (url.indexOf('?') >= 0 ? '&' : '?') + 'branch_id=' + encodeURIComponent(branchId);
+        if (companyId && companyId !== '0' && url.indexOf('company_id=') < 0) {
             url += '&company_id=' + encodeURIComponent(companyId);
         }
         fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
