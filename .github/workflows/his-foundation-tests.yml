@@ -213,6 +213,7 @@ jobs:
         run: |
           php tests/foundation/run-his-practitioner-tests.php
           php tests/foundation/run-his-practitioner-http-tests.php
+          php tests/foundation/run-help-center-practitioner-category-tests.php
 
       - name: HIS organizational unit loading (isolated test databases)
         working-directory: rateb-erp
@@ -326,6 +327,7 @@ jobs:
         run: |
           php tests/foundation/run-his-practitioner-tests.php
           php tests/foundation/run-his-practitioner-http-tests.php
+          php tests/foundation/run-help-center-practitioner-category-tests.php
 
       - name: HIS organizational unit loading on MariaDB 10.11.18
         working-directory: rateb-erp

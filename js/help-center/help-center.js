@@ -107,10 +107,20 @@ function helpCenterBuiltinTutorialsForCategory(categoryId) {
     if (cat && String(cat.slug || '') === 'control-panel-infrastructure' && HELP_CENTER_BUILTIN[14]) {
         return HELP_CENTER_BUILTIN[14];
     }
-    if (cat && String(cat.slug || '') === 'healthcare-practitioners' && HELP_CENTER_BUILTIN[15]) {
-        return HELP_CENTER_BUILTIN[15];
+    if (window.HelpCenterCategoryIdentity) {
+        const bySlug = window.HelpCenterCategoryIdentity.tutorialsForCategory(categoryId, HelpCenterState.categories);
+        if (bySlug && bySlug.length) {
+            return bySlug;
+        }
     }
     return HELP_CENTER_BUILTIN[categoryId];
+}
+
+function helpCenterFindCategoryBySlug(nodes, slug) {
+    if (window.HelpCenterCategoryIdentity) {
+        return window.HelpCenterCategoryIdentity.categoryBySlug(nodes, slug);
+    }
+    return null;
 }
 
 function helpCenterFlattenCategories(cats) {
@@ -131,6 +141,10 @@ function helpCenterResolveCategoryId(tutorial) {
     }
     if (tutorial && tutorial.category_id != null) {
         return tutorial.category_id;
+    }
+    if (tutorial && tutorial.category_slug) {
+        const matched = helpCenterFindCategoryBySlug(HelpCenterState.categories, tutorial.category_slug);
+        if (matched && matched.id != null) return matched.id;
     }
     const id = tutorial && tutorial.id ? String(tutorial.id) : '';
     const match = id.match(/^builtin-(\d+)-/);
@@ -1105,6 +1119,25 @@ const HelpCenterController = {
                             if (arr[i] && arr[i].id === tutorialId) {
                                 tutorial = arr[i];
                                 HelpCenterState.currentCategory = cid;
+                                break;
+                            }
+                        }
+                        if (tutorial) break;
+                    }
+                }
+                if (!tutorial && window.HelpCenterCategoryIdentity && window.HELP_CENTER_BUILTIN_BY_SLUG) {
+                    var slugPacks = window.HELP_CENTER_BUILTIN_BY_SLUG;
+                    for (var slug in slugPacks) {
+                        if (!Object.prototype.hasOwnProperty.call(slugPacks, slug)) continue;
+                        var slugRows = slugPacks[slug];
+                        if (!Array.isArray(slugRows)) continue;
+                        for (var s = 0; s < slugRows.length; s++) {
+                            if (slugRows[s] && slugRows[s].id === tutorialId) {
+                                tutorial = slugRows[s];
+                                var matchedCategory = helpCenterFindCategoryBySlug(HelpCenterState.categories, slug);
+                                if (matchedCategory && matchedCategory.id != null) {
+                                    HelpCenterState.currentCategory = matchedCategory.id;
+                                }
                                 break;
                             }
                         }

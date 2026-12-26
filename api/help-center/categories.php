@@ -16,6 +16,7 @@ header('Content-Type: application/json');
 session_start();
 require_once(__DIR__ . '/../core/Database.php');
 require_once(__DIR__ . '/../core/ApiResponse.php');
+require_once(__DIR__ . '/healthcare-practitioners-help.php');
 
 class CategoriesAPI {
     private $db;
@@ -368,7 +369,7 @@ class CategoriesAPI {
     }
 
     /**
-     * Ensure the healthcare practitioner guide category exists for Help Center and the chat board.
+     * Ensure the healthcare practitioner guide category exists. Identity is the slug, not a fixed id.
      */
     private function ensureHealthcarePractitionersCategory(): void
     {
@@ -376,64 +377,10 @@ class CategoriesAPI {
             if (!$this->conn) {
                 return;
             }
-            $slug = 'healthcare-practitioners';
-            $chk = $this->conn->prepare('SELECT id FROM tutorial_categories WHERE slug = ? LIMIT 1');
-            $chk->execute([$slug]);
-            $existingId = (int) $chk->fetchColumn();
-            if ($existingId > 0) {
-                $this->upsertHealthcarePractitionerCategoryTranslations($existingId);
-                return;
-            }
-            try {
-                $ins = $this->conn->prepare(
-                    "INSERT INTO tutorial_categories (id, parent_id, slug, icon, display_order, status)
-                     VALUES (15, NULL, ?, 'fa-user-doctor', 15, 'active')"
-                );
-                $ins->execute([$slug]);
-                $this->upsertHealthcarePractitionerCategoryTranslations(15);
-            } catch (Throwable $e) {
-                $ins2 = $this->conn->prepare(
-                    "INSERT INTO tutorial_categories (parent_id, slug, icon, display_order, status)
-                     VALUES (NULL, ?, 'fa-user-doctor', 15, 'active')"
-                );
-                $ins2->execute([$slug]);
-                $cidStmt = $this->conn->prepare('SELECT id FROM tutorial_categories WHERE slug = ? LIMIT 1');
-                $cidStmt->execute([$slug]);
-                $newId = (int) $cidStmt->fetchColumn();
-                if ($newId > 0) {
-                    $this->upsertHealthcarePractitionerCategoryTranslations($newId);
-                }
-            }
+            help_center_ensure_healthcare_practitioners_category($this->conn);
         } catch (Throwable $e) {
             error_log('ensureHealthcarePractitionersCategory: ' . $e->getMessage());
         }
-    }
-
-    private function upsertHealthcarePractitionerCategoryTranslations(int $categoryId): void
-    {
-        if ($categoryId <= 0 || !$this->conn) {
-            return;
-        }
-        $stmt = $this->conn->prepare(
-            "INSERT INTO tutorial_category_translations (category_id, language_code, name, description)
-             VALUES (?, 'en', ?, ?)
-             ON DUPLICATE KEY UPDATE name = VALUES(name), description = VALUES(description)"
-        );
-        $stmt->execute([
-            $categoryId,
-            'Healthcare practitioners',
-            'Register HIS practitioner profiles from ERP employees. This guide does not open patient charts.',
-        ]);
-        $stmtAr = $this->conn->prepare(
-            "INSERT INTO tutorial_category_translations (category_id, language_code, name, description)
-             VALUES (?, 'ar', ?, ?)
-             ON DUPLICATE KEY UPDATE name = VALUES(name), description = VALUES(description)"
-        );
-        $stmtAr->execute([
-            $categoryId,
-            'الممارسون في النظام الصحي',
-            'تسجيل ملفات الممارسين من موظفي ERP. هذا الشرح لا يفتح ملفات المرضى.',
-        ]);
     }
 
     private function upsertInfrastructureCategoryTranslations(int $categoryId): void

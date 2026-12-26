@@ -2237,9 +2237,14 @@ window.HELP_CENTER_BUILTIN = {
             updated_at: '2026-05-12'
         }
     ],
-    15: [
+};
+
+/* Practitioner guides are selected by category slug. The database category id is resolved separately. */
+window.HELP_CENTER_BUILTIN_BY_SLUG = {
+    'healthcare-practitioners': [
         {
-            id: 'builtin-15-0',
+            id: 'builtin-healthcare-practitioners-0',
+            category_slug: 'healthcare-practitioners',
             title: 'Healthcare practitioners – Register a practitioner in RATEB ERP',
             overview: 'How to open Practitioners, who can use it, and the exact steps to register an employee as a practitioner. Patient charts stay closed.',
             content:
@@ -2259,4 +2264,79 @@ window.HELP_CENTER_BUILTIN = {
             updated_at: '2026-12-26'
         }
     ]
+};
+
+window.HelpCenterCategoryIdentity = {
+    flattenCategories: function (nodes) {
+        var flat = [];
+        if (!Array.isArray(nodes)) return flat;
+        for (var i = 0; i < nodes.length; i++) {
+            var node = nodes[i];
+            if (!node) continue;
+            flat.push(node);
+            if (node.children && node.children.length) {
+                flat = flat.concat(this.flattenCategories(node.children));
+            }
+        }
+        return flat;
+    },
+    categoryBySlug: function (categories, slug) {
+        var wanted = String(slug || '');
+        if (!wanted) return null;
+        var flat = this.flattenCategories(categories);
+        for (var i = 0; i < flat.length; i++) {
+            if (String(flat[i].slug || '') === wanted) return flat[i];
+        }
+        return null;
+    },
+    categoryIdBySlug: function (categories, slug) {
+        var category = this.categoryBySlug(categories, slug);
+        return category && category.id != null ? category.id : null;
+    },
+    tutorialsForSlug: function (slug) {
+        var pack = window.HELP_CENTER_BUILTIN_BY_SLUG || {};
+        var rows = pack[String(slug || '')];
+        return Array.isArray(rows) ? rows : [];
+    },
+    tutorialsForCategory: function (categoryId, categories) {
+        var flat = this.flattenCategories(categories);
+        var category = null;
+        for (var i = 0; i < flat.length; i++) {
+            if (String(flat[i].id) === String(categoryId)) {
+                category = flat[i];
+                break;
+            }
+        }
+        if (category && category.slug) {
+            var bySlug = this.tutorialsForSlug(category.slug);
+            if (bySlug.length) return bySlug;
+        }
+        return null;
+    },
+    tutorialsForChatTopic: function (topic) {
+        if (!topic || !topic.hc) return [];
+        var out = [];
+        var seen = {};
+        var self = this;
+        function addRows(rows, filterFn, categoryKey) {
+            if (!Array.isArray(rows)) return;
+            for (var i = 0; i < rows.length; i++) {
+                var tutorial = rows[i];
+                if (!tutorial || !tutorial.id || seen[tutorial.id]) continue;
+                if (filterFn && !filterFn(tutorial)) continue;
+                seen[tutorial.id] = true;
+                out.push({
+                    id: tutorial.id,
+                    title: String(tutorial.title || 'Guide').trim(),
+                    categoryId: categoryKey,
+                    categorySlug: tutorial.category_slug || null
+                });
+            }
+        }
+        var slugs = topic.hc.categorySlugs || [];
+        for (var s = 0; s < slugs.length; s++) {
+            addRows(self.tutorialsForSlug(slugs[s]), topic.hc.filter || null, String(slugs[s]));
+        }
+        return out;
+    }
 };

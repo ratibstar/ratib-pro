@@ -187,8 +187,8 @@ $chat = (string) file_get_contents($repo . '/js/help-center/help-center-builtin-
 $widget = (string) file_get_contents($repo . '/js/chat-widget.js');
 $seed = (string) file_get_contents($repo . '/api/help-center/seed-tutorial-content.php');
 $agent = (string) file_get_contents($root . '/config/agent.php');
-$check('chat board builtin guide describes practitioner registration', str_contains($chat, 'builtin-15-0') && str_contains($chat, 'Practitioners') && str_contains($chat, 'الممارسين'));
-$check('chat board quick topic opens the practitioner guide', str_contains($widget, "id: 'practitioners'") && str_contains($widget, "categoryIds: ['15']"));
+$check('chat board builtin guide describes practitioner registration', str_contains($chat, 'builtin-healthcare-practitioners-0') && str_contains($chat, 'healthcare-practitioners') && str_contains($chat, 'Practitioners') && str_contains($chat, 'الممارسين'));
+$check('chat board quick topic opens the practitioner guide', str_contains($widget, "id: 'practitioners'") && str_contains($widget, "categorySlugs: ['healthcare-practitioners']"));
 $check('help center seed includes the practitioner guide', str_contains($seed, 'Healthcare practitioners'));
 $check('RATEB AI instructions describe practitioner setup without opening charts', str_contains($agent, 'healthcare practitioner setup') && str_contains($agent, 'Do not open or describe patient charts'));
 $check('practitioner migration stores no national id or salary', !str_contains((string) file_get_contents($root . '/migrations-his/0003_his_practitioners.php'), 'national_id') && !str_contains((string) file_get_contents($root . '/migrations-his/0003_his_practitioners.php'), 'salary'));

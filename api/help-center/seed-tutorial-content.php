@@ -171,20 +171,6 @@ function help_center_seed_content() {
             <h2>Expert Tips</h2>
             <ul><li>Keep records that may be needed for audits; avoid deleting important history.</li><li>When in doubt about a legal or compliance question, ask your supervisor or legal contact—do not rely on the program alone for legal advice.</li></ul>'
         ],
-        15 => [
-            'Healthcare practitioners – Register a practitioner in RATEB ERP',
-            'How to open Practitioners and register an eligible ERP employee. Patient charts stay closed.',
-            '<h2>What this screen does</h2>
-            <p>In RATEB ERP, open the healthcare system, then Medical workforce, then Practitioners. Register an active HR employee who is linked to an active user of the same company. Enter the license number and specialty, and select at least one facility of that company.</p>
-            <h2>Who can open it</h2>
-            <p>Company users need HIS foundation administration. The platform administrator chooses the company first. Company users stay in their own company. This screen does not open patient charts.</p>
-            <h2>Steps</h2>
-            <ol><li>Open Practitioners.</li><li>Choose the company if you are the platform administrator.</li><li>Choose an eligible employee, enter the license and specialty, select facilities, and save.</li><li>Use Update to change license, specialty, or facilities. A facility-limited update keeps facilities outside that access. Deactivate keeps the profile, and it is refused when the practitioner is also assigned outside the user’s facilities.</li></ol>
-            <h2>Limits</h2>
-            <p>A visiting clinician without an HR employee cannot be registered. Profiles are not created automatically.</p>
-            <h2>بالعربية</h2>
-            <p>افتح النظام الصحي ثم الممارسين. سجّل موظفاً نشطاً مرتبطاً بمستخدم نشط، وأدخل الترخيص والتخصص، وحدد منشأة من نفس الشركة. مسؤول المنصة يختار الشركة أولاً. الشاشة لا تفتح ملفات المرضى.</p>'
-        ],
     ];
 }
 
@@ -210,7 +196,43 @@ function help_center_seed_extra_tutorials() {
         10 => ['troubleshooting-quick-tips', 'Quick Fixes for Common Issues', 'Short fixes for login, blank screen, and missing menus.', '<h2>Quick Fixes</h2><ul><li>Blank page: refresh (F5), clear cache, try another browser.</li><li>Cannot log in: check password, use Forgot password.</li><li>Missing menu: your role may not have permission – contact admin.</li></ul>'],
         11 => ['best-practices-quick-tips', 'Daily Best Practices', 'Short list of habits for consistent use.', '<h2>Habits</h2><ul><li>Use consistent names and data entry.</li><li>Review and update data on a schedule.</li><li>Do not share passwords; log out on shared devices.</li></ul>'],
         12 => ['compliance-quick-tips', 'Compliance Checklist', 'Short checklist for staying compliant.', '<h2>Checklist</h2><ul><li>Keep accurate records; do not delete audit-relevant data.</li><li>Track status and dates (visas, documents).</li><li>Report compliance concerns through the correct channel.</li></ul>'],
-        15 => ['healthcare-practitioners-quick-tips', 'Practitioner setup checklist', 'Short checklist for registering a practitioner.', '<h2>Checklist</h2><ol><li>Confirm the employee is active and linked to a user.</li><li>Open Healthcare, then Practitioners.</li><li>Enter license and specialty and select facilities of the same company.</li><li>Do not expect a patient chart to open.</li></ol>'],
+    ];
+}
+
+}
+
+/**
+ * Practitioner guides are keyed by tutorial slug. The category id is resolved from healthcare-practitioners.
+ *
+ * @return list<array{slug:string,title:string,overview:string,content:string,minutes:int}>
+ */
+if (!function_exists('help_center_healthcare_practitioners_tutorials')) {
+
+function help_center_healthcare_practitioners_tutorials() {
+    return [
+        [
+            'slug' => 'healthcare-practitioners-guide',
+            'title' => 'Healthcare practitioners – Register a practitioner in RATEB ERP',
+            'overview' => 'How to open Practitioners and register an eligible ERP employee. Patient charts stay closed.',
+            'minutes' => 6,
+            'content' => '<h2>What this screen does</h2>
+            <p>In RATEB ERP, open the healthcare system, then Medical workforce, then Practitioners. Register an active HR employee who is linked to an active user of the same company. Enter the license number and specialty, and select at least one facility of that company.</p>
+            <h2>Who can open it</h2>
+            <p>Company users need HIS foundation administration. The platform administrator chooses the company first. Company users stay in their own company. This screen does not open patient charts.</p>
+            <h2>Steps</h2>
+            <ol><li>Open Practitioners.</li><li>Choose the company if you are the platform administrator.</li><li>Choose an eligible employee, enter the license and specialty, select facilities, and save.</li><li>Use Update to change license, specialty, or facilities. A facility-limited update keeps facilities outside that access. Deactivate keeps the profile, and it is refused when the practitioner is also assigned outside the user’s facilities.</li></ol>
+            <h2>Limits</h2>
+            <p>A visiting clinician without an HR employee cannot be registered. Profiles are not created automatically.</p>
+            <h2>بالعربية</h2>
+            <p>افتح النظام الصحي ثم الممارسين. سجّل موظفاً نشطاً مرتبطاً بمستخدم نشط، وأدخل الترخيص والتخصص، وحدد منشأة من نفس الشركة. مسؤول المنصة يختار الشركة أولاً. الشاشة لا تفتح ملفات المرضى.</p>',
+        ],
+        [
+            'slug' => 'healthcare-practitioners-quick-tips',
+            'title' => 'Practitioner setup checklist',
+            'overview' => 'Short checklist for registering a practitioner.',
+            'minutes' => 5,
+            'content' => '<h2>Checklist</h2><ol><li>Confirm the employee is active and linked to a user.</li><li>Open Healthcare, then Practitioners.</li><li>Enter license and specialty and select facilities of the same company.</li><li>Do not expect a patient chart to open.</li></ol>',
+        ],
     ];
 }
 
