@@ -218,7 +218,7 @@ $assert(HisAccess::canOpenModule('notifications'), 'physician opens the personal
 foreach (['patients', 'encounters', 'orders', 'inpatient', 'specialty'] as $slug) {
     $assert(HisAccess::canOpenModule($slug), "physician opens {$slug}");
 }
-foreach (['audit', 'billing', 'pharmacy', 'laboratory', 'radiology', 'foundation', 'facility', 'integrations', 'appointments'] as $slug) {
+foreach (['audit', 'billing', 'pharmacy', 'laboratory', 'radiology', 'foundation', 'facility', 'integrations', 'appointments', 'practitioners'] as $slug) {
     $assert(HisAccess::canOpenModule($slug) === false, "physician denied {$slug}");
 }
 $assert(HisAccess::canOpenModule('not-a-module') === false, 'unknown module slug denied');
@@ -232,7 +232,8 @@ $assert(!str_contains($html, 'href="his/audit"'), 'sidebar hides audit link with
 $assert(!str_contains($html, 'href="his/billing"'), 'sidebar hides billing link without his.billing.finalize');
 $assert(!str_contains($html, 'href="his/foundation"'), 'sidebar hides foundation link without his.foundation.admin');
 $assert(str_contains($html, 'data-his-nav-planned='), 'planned items stay labels');
-$assert(!preg_match('/<a [^>]*href="his\/(audit|billing|foundation|facility|integrations|pharmacy|laboratory|radiology|appointments)"/', $html), 'no denied module rendered as a link');
+$assert(!preg_match('/<a [^>]*href="his\/(audit|billing|foundation|facility|integrations|pharmacy|laboratory|radiology|appointments|practitioners)"/', $html), 'no denied module rendered as a link');
+$assert(!str_contains($html, 'href="his/practitioners"'), 'sidebar hides practitioners without his.foundation.admin');
 
 putenv('RATEB_HIS_ACCESS_DISABLED=1');
 $assert(HisAccess::canOpenShell() === false && HisAccess::canOpenModule('patients') === false && $renderSidebar() === '',
@@ -244,9 +245,10 @@ putenv('RATEB_HIS_ACCESS_DISABLED');
 // ------------------------------------------------------------- tenant 2 system administrator
 $as(3, 2, 3);
 $assert(HisAccess::canOpenModule('audit') && HisAccess::canOpenModule('foundation'), 'sysadmin opens audit and foundation');
+$assert(HisAccess::canOpenModule('practitioners'), 'sysadmin opens practitioners with foundation administration');
 $assert(HisAccess::canOpenModule('patients') === false, 'sysadmin denied patients (no his.patient.read)');
 $html = $renderSidebar();
-$assert(str_contains($html, 'href="his/audit"') && !str_contains($html, 'href="his/patients"'), 'sysadmin sidebar mirrors module permissions');
+$assert(str_contains($html, 'href="his/audit"') && str_contains($html, 'href="his/practitioners"') && !str_contains($html, 'href="his/patients"'), 'sysadmin sidebar mirrors module permissions');
 
 // ------------------------------------------------------------- authorizer unavailable
 HisAccess::configure(new HisAuthorizationService(
@@ -269,7 +271,8 @@ $assert(str_contains($controller, '!HisAccess::canOpenModule($slug)'), 'HIS modu
 $assert(str_contains($controller, "HisAccess::canOpenModule((string) \$module['slug'])"), 'HIS home lists only permitted modules');
 $assert(str_contains($controller, 'catch (HisAuditFailure)') && str_contains($controller, 'http_response_code(503)'), 'audited module fails closed when audit write fails');
 $routes = (string) file_get_contents($root . '/routes/modules/his.php');
-$assert(substr_count($routes, '$hisMw);') === 22 && str_contains($routes, '$hisMw = rateb_erp_mw();'), 'ERP auth/company middleware still wraps every HIS route');
+$assert(substr_count($routes, '$hisMw);') === 24 && str_contains($routes, '$hisMw = rateb_erp_mw();'), 'ERP auth/company middleware still wraps every HIS route');
+$assert(str_contains($routes, 'practitioners/save') && str_contains($routes, 'HisPractitionerController'), 'practitioner writes are registered on the HIS routes');
 $assert(str_contains($routes, 'master-data/save') && str_contains($routes, 'HisMasterDataController'), 'master data writes are registered on the HIS routes');
 $assert(str_contains($routes, 'approvals/act') && str_contains($routes, 'HisApprovalController'), 'approval actions are registered on the HIS routes');
 $assert(str_contains($routes, 'audit/verify') && str_contains($routes, 'HisAuditController'), 'audit verification is registered on the HIS routes');

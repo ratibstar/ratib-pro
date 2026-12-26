@@ -2236,5 +2236,27 @@ window.HELP_CENTER_BUILTIN = {
             views_count: 0,
             updated_at: '2026-05-12'
         }
+    ],
+    15: [
+        {
+            id: 'builtin-15-0',
+            title: 'Healthcare practitioners – Register a practitioner in RATEB ERP',
+            overview: 'How to open Practitioners, who can use it, and the exact steps to register an employee as a practitioner. Patient charts stay closed.',
+            content:
+            '<h2>What this screen does</h2>' +
+            '<p>In RATEB ERP, open the healthcare system, then <strong>Medical workforce</strong>, then <strong>Practitioners</strong>. The screen registers a practitioner profile for one company. The profile points at an active HR employee and that employee’s linked user. License number, specialty, and facilities are stored in HIS. Employee names stay in HR.</p>' +
+            '<h2>Who can open it</h2>' +
+            '<p>A company user needs the HIS foundation administration permission in that company. The platform administrator chooses the company first. A company user cannot see another company’s practitioners. This permission does not open a patient chart.</p>' +
+            '<h2>Steps</h2>' +
+            '<ol><li>Open Practitioners.</li><li>If you are the platform administrator, choose the company and open it.</li><li>Choose an eligible employee. The list shows active employees linked to an active user of this company who do not already have a profile.</li><li>Enter the license number and specialty. Arabic specialty is optional.</li><li>Select at least one active facility of the same company, then save.</li><li>Use Update to change license, specialty, or facilities. A facility-limited update keeps facilities outside that access. Deactivate keeps the profile, and it is refused when the practitioner is also assigned outside the user’s facilities.</li></ol>' +
+            '<h2>What is not available</h2>' +
+            '<p>A visiting clinician without an HR employee cannot be registered. Profiles are not created automatically. A facility from another company is rejected.</p>' +
+            '<h2>بالعربية</h2>' +
+            '<p>من نظام رتب ERP افتح النظام الصحي، ثم الكادر الطبي، ثم الممارسين. سجّل موظفاً نشطاً مرتبطاً بمستخدم نشط في نفس الشركة، وأدخل رقم الترخيص والتخصص، وحدد منشأة واحدة على الأقل. مسؤول المنصة يختار الشركة أولاً. مستخدم الشركة يبقى في شركته. لا يمكن إضافة ممارس زائر بلا سجل موظف. الشاشة لا تفتح ملفات المرضى.</p>',
+            estimated_time: 6,
+            difficulty_level: 'beginner',
+            views_count: 0,
+            updated_at: '2026-12-26'
+        }
     ]
 };

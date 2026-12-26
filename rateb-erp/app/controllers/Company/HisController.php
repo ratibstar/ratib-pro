@@ -122,6 +122,10 @@ final class HisController extends Controller
             (new HisCostCenterMappingController())->show();
             return;
         }
+        if ($slug === 'practitioners') {
+            (new HisPractitionerController())->show();
+            return;
+        }
 
         if (in_array($slug, self::AUDITED_MODULES, true)
             && !(HisAccess::platformAdminShell() && HisAccess::context() === null)

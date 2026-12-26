@@ -126,7 +126,7 @@ final class HelpContentBuilder
                     'related' => $related,
                     'sort' => $sortBase + (++$i),
                     'status' => 'published',
-                    'sections' => self::buildSections($titleAr, $titleEn, (string) $moduleSlug, $flowAr, $flowEn, $i),
+                    'sections' => self::articleSections($raw, $titleAr, $titleEn, (string) $moduleSlug, $flowAr, $flowEn, $i),
                 ];
             }
             $sortBase += 100;
@@ -135,6 +135,56 @@ final class HelpContentBuilder
         self::$articlesCache = $out;
 
         return $out;
+    }
+
+    /**
+     * Use authored sections when a blueprint supplies them. Otherwise keep the generated guide.
+     *
+     * @param array<string,mixed> $raw
+     * @param list<string> $flowAr
+     * @param list<string> $flowEn
+     * @return array<string,mixed>
+     */
+    private static function articleSections(
+        array $raw,
+        string $titleAr,
+        string $titleEn,
+        string $module,
+        array $flowAr,
+        array $flowEn,
+        int $index
+    ): array {
+        $custom = $raw['sections'] ?? null;
+        if (!is_array($custom)) {
+            return self::buildSections($titleAr, $titleEn, $module, $flowAr, $flowEn, $index);
+        }
+
+        return [
+            'what' => [
+                'ar' => (string) ($custom['what_ar'] ?? ''),
+                'en' => (string) ($custom['what_en'] ?? ''),
+            ],
+            'when' => [
+                'ar' => (string) ($custom['when_ar'] ?? ''),
+                'en' => (string) ($custom['when_en'] ?? ''),
+            ],
+            'steps' => [
+                'ar' => array_values(array_map('strval', $custom['steps_ar'] ?? [])),
+                'en' => array_values(array_map('strval', $custom['steps_en'] ?? [])),
+            ],
+            'example' => [
+                'ar' => (string) ($custom['example_ar'] ?? ''),
+                'en' => (string) ($custom['example_en'] ?? ''),
+            ],
+            'tips' => [
+                'ar' => array_values(array_map('strval', $custom['tips_ar'] ?? [])),
+                'en' => array_values(array_map('strval', $custom['tips_en'] ?? [])),
+            ],
+            'mistakes' => [
+                'ar' => array_values(array_map('strval', $custom['mistakes_ar'] ?? [])),
+                'en' => array_values(array_map('strval', $custom['mistakes_en'] ?? [])),
+            ],
+        ];
     }
 
     /** @param list<string> $flowAr @param list<string> $flowEn */

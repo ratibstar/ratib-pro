@@ -9,6 +9,7 @@ use Rateb\App\Controllers\Company\HisFacilityController;
 use Rateb\App\Controllers\Company\HisCostCenterMappingController;
 use Rateb\App\Controllers\Company\HisMasterDataController;
 use Rateb\App\Controllers\Company\HisNotificationController;
+use Rateb\App\Controllers\Company\HisPractitionerController;
 
 require_once RATEB_ROOT . '/routes/middleware-helpers.php';
 
@@ -41,4 +42,6 @@ foreach ([$app('his'), '/admin/his', '/admin/ops/his'] as $hisBase) {
     $router->get($hisBase . '/cost-center-mapping/units', [HisCostCenterMappingController::class, 'units'], $hisMw);
     $router->post($hisBase . '/cost-center-mapping/save', [HisCostCenterMappingController::class, 'save'], $hisMw);
     $router->post($hisBase . '/cost-center-mapping/status', [HisCostCenterMappingController::class, 'status'], $hisMw);
+    $router->post($hisBase . '/practitioners/save', [HisPractitionerController::class, 'save'], $hisMw);
+    $router->post($hisBase . '/practitioners/status', [HisPractitionerController::class, 'status'], $hisMw);
 }

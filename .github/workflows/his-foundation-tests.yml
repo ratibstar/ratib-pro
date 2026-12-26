@@ -17,6 +17,13 @@ on:
       - 'rateb-erp/app/controllers/Company/HisApprovalController.php'
       - 'rateb-erp/app/controllers/Company/HisMasterDataController.php'
       - 'rateb-erp/app/controllers/Company/HisCostCenterMappingController.php'
+      - 'rateb-erp/app/controllers/Company/HisPractitionerController.php'
+      - 'rateb-erp/config/help-center/**'
+      - 'rateb-erp/app/services/Help/**'
+      - 'rateb-erp/config/agent.php'
+      - 'js/help-center/**'
+      - 'js/chat-widget.js'
+      - 'api/help-center/**'
       - 'rateb-erp/app/controllers/Company/AccountingControllers.php'
       - 'rateb-erp/app/services/BranchAccessService.php'
       - 'rateb-erp/app/services/CostCenterOwnership.php'
@@ -59,6 +66,13 @@ on:
       - 'rateb-erp/app/controllers/Company/HisApprovalController.php'
       - 'rateb-erp/app/controllers/Company/HisMasterDataController.php'
       - 'rateb-erp/app/controllers/Company/HisCostCenterMappingController.php'
+      - 'rateb-erp/app/controllers/Company/HisPractitionerController.php'
+      - 'rateb-erp/config/help-center/**'
+      - 'rateb-erp/app/services/Help/**'
+      - 'rateb-erp/config/agent.php'
+      - 'js/help-center/**'
+      - 'js/chat-widget.js'
+      - 'api/help-center/**'
       - 'rateb-erp/app/controllers/Company/AccountingControllers.php'
       - 'rateb-erp/app/services/BranchAccessService.php'
       - 'rateb-erp/app/services/CostCenterOwnership.php'
@@ -194,6 +208,12 @@ jobs:
         working-directory: rateb-erp
         run: php tests/foundation/run-cost-center-ownership-tests.php
 
+      - name: HIS practitioners (isolated test databases)
+        working-directory: rateb-erp
+        run: |
+          php tests/foundation/run-his-practitioner-tests.php
+          php tests/foundation/run-his-practitioner-http-tests.php
+
       - name: HIS organizational unit loading (isolated test databases)
         working-directory: rateb-erp
         run: php tests/foundation/run-his-org-unit-loading-tests.php
@@ -300,6 +320,12 @@ jobs:
       - name: Cost-center ownership on MariaDB 10.11.18
         working-directory: rateb-erp
         run: php tests/foundation/run-cost-center-ownership-tests.php
+
+      - name: HIS practitioners on MariaDB 10.11.18
+        working-directory: rateb-erp
+        run: |
+          php tests/foundation/run-his-practitioner-tests.php
+          php tests/foundation/run-his-practitioner-http-tests.php
 
       - name: HIS organizational unit loading on MariaDB 10.11.18
         working-directory: rateb-erp

@@ -227,6 +227,82 @@ class TutorialsAPI {
     /**
      * Seed one tutorial per category with detailed program explanations, or upgrade existing ones.
      */
+    private function ensureHealthcarePractitionerCategoryForSeed(): void
+    {
+        if (!$this->conn) {
+            return;
+        }
+        try {
+            $chk = $this->conn->prepare('SELECT id FROM tutorial_categories WHERE slug = ? LIMIT 1');
+            $chk->execute(['healthcare-practitioners']);
+            if ((int) $chk->fetchColumn() > 0) {
+                return;
+            }
+            $ins = $this->conn->prepare(
+                "INSERT INTO tutorial_categories (id, parent_id, slug, icon, display_order, status)
+                 VALUES (15, NULL, 'healthcare-practitioners', 'fa-user-doctor', 15, 'active')"
+            );
+            $ins->execute();
+            $tr = $this->conn->prepare(
+                "INSERT INTO tutorial_category_translations (category_id, language_code, name, description)
+                 VALUES (15, 'en', 'Healthcare practitioners', 'Register HIS practitioner profiles from ERP employees.')
+                 ON DUPLICATE KEY UPDATE name = VALUES(name)"
+            );
+            $tr->execute();
+        } catch (Throwable $e) {
+            error_log('ensureHealthcarePractitionerCategoryForSeed: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Existing Help Centers already have published tutorials, so the empty-database seed
+     * does not run. Insert the practitioner guide when that category has none.
+     *
+     * @param array<int, array{0:string,1:string,2:string}> $content
+     * @param array<int, string> $slugs
+     */
+    private function ensureHealthcarePractitionerTutorialsForSeed(array $content, array $slugs): void
+    {
+        if (!$this->conn || !isset($content[15], $slugs[15])) {
+            return;
+        }
+        try {
+            $cat = $this->conn->prepare('SELECT id FROM tutorial_categories WHERE slug = ? LIMIT 1');
+            $cat->execute(['healthcare-practitioners']);
+            $categoryId = (int) $cat->fetchColumn();
+            if ($categoryId < 1) {
+                return;
+            }
+            $have = $this->conn->prepare("SELECT id FROM tutorials WHERE category_id = ? AND status = 'published' LIMIT 1");
+            $have->execute([$categoryId]);
+            if ((int) $have->fetchColumn() > 0) {
+                return;
+            }
+            $row = $content[15];
+            $insT = $this->conn->prepare("INSERT INTO tutorials (category_id, slug, difficulty_level, estimated_time, status, featured) VALUES (?, ?, 'beginner', 6, 'published', 0)");
+            $insT->execute([$categoryId, $slugs[15]]);
+            $tid = (int) $this->conn->lastInsertId();
+            if ($tid <= 0) {
+                return;
+            }
+            $insL = $this->conn->prepare("INSERT INTO tutorial_languages (tutorial_id, language_code, title, overview, content, overview_text, content_text) VALUES (?, 'en', ?, ?, ?, ?, ?)");
+            $insL->execute([$tid, $row[0], $row[1], $row[2], strip_tags($row[1]), strip_tags($row[2])]);
+            $extra = function_exists('help_center_seed_extra_tutorials') ? help_center_seed_extra_tutorials() : [];
+            if (!isset($extra[15])) {
+                return;
+            }
+            $tip = $extra[15];
+            $insT2 = $this->conn->prepare("INSERT INTO tutorials (category_id, slug, difficulty_level, estimated_time, status, featured) VALUES (?, ?, 'beginner', 5, 'published', 0)");
+            $insT2->execute([$categoryId, $tip[0]]);
+            $tipId = (int) $this->conn->lastInsertId();
+            if ($tipId > 0) {
+                $insL->execute([$tipId, $tip[1], $tip[2], $tip[3], strip_tags($tip[2]), strip_tags($tip[3])]);
+            }
+        } catch (Throwable $e) {
+            error_log('ensureHealthcarePractitionerTutorialsForSeed: ' . $e->getMessage());
+        }
+    }
+
     private function seedDefaultTutorials() {
         if (!$this->conn) return;
         try {
@@ -237,8 +313,10 @@ class TutorialsAPI {
             $slugs = [
                 1 => 'getting-started-guide', 2 => 'dashboard-overview', 3 => 'user-management-guide', 4 => 'contracts-recruitment-guide',
                 5 => 'client-management-guide', 6 => 'worker-management-guide', 7 => 'finance-billing-guide', 8 => 'reports-analytics-guide',
-                9 => 'notifications-automation-guide', 10 => 'troubleshooting-faq', 11 => 'best-practices-guide', 12 => 'compliance-legal-guide'
+                9 => 'notifications-automation-guide', 10 => 'troubleshooting-faq', 11 => 'best-practices-guide', 12 => 'compliance-legal-guide',
+                15 => 'healthcare-practitioners-guide'
             ];
+            $this->ensureHealthcarePractitionerCategoryForSeed();
 
             if ($count > 0) {
                 // Upgrade existing tutorials with detailed content
@@ -276,6 +354,7 @@ class TutorialsAPI {
                         $insL->execute([$tid, $row[1], $row[2], $row[3], strip_tags($row[2]), strip_tags($row[3])]);
                     }
                 }
+                $this->ensureHealthcarePractitionerTutorialsForSeed($content, $slugs);
                 return;
             }
 

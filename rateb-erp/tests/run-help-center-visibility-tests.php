@@ -63,7 +63,7 @@ $tenantExpected = [
     'dashboard', 'sales-screen', 'branches', 'purchases', 'inventory', 'pos',
     'logistics', 'suppliers', 'hr', 'recruitment', 'crm', 'marketplace', 'projects',
     'approvals', 'manufacturing', 'payroll', 'quality', 'bi', 'accounting',
-    'contracts-assets', 'access-control', 'notifications', 'profile', 'settings-support', 'website',
+    'contracts-assets', 'access-control', 'notifications', 'profile', 'settings-support', 'his', 'website',
 ];
 foreach ($tenantExpected as $slug) {
     hc_assert(isset($bySlug[$slug]), "tenant help module exists: {$slug}");

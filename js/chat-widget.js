@@ -437,6 +437,7 @@
             hc: { categoryIds: ['9'], filter: function(t) { return /cases/i.test(t.title || ''); } }
         },
         { id: 'accounting', label: 'Accounting', hc: { categoryIds: ['7'] } },
+        { id: 'practitioners', label: 'Practitioners', hc: { categoryIds: ['15'] } },
         { id: 'reports', label: 'Reports', hc: { categoryIds: ['8'] } },
         { id: 'visa', label: 'Visa', hc: { categoryIds: ['4', '6'] } },
         {

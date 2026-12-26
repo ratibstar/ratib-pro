@@ -107,6 +107,9 @@ function helpCenterBuiltinTutorialsForCategory(categoryId) {
     if (cat && String(cat.slug || '') === 'control-panel-infrastructure' && HELP_CENTER_BUILTIN[14]) {
         return HELP_CENTER_BUILTIN[14];
     }
+    if (cat && String(cat.slug || '') === 'healthcare-practitioners' && HELP_CENTER_BUILTIN[15]) {
+        return HELP_CENTER_BUILTIN[15];
+    }
     return HELP_CENTER_BUILTIN[categoryId];
 }
 
