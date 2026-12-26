@@ -223,7 +223,7 @@ SQL);
 
         $tables = $grantor->query("SELECT TABLE_NAME, TABLE_COLLATION, ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = '{$hisDbName}' ORDER BY TABLE_NAME")->fetchAll();
         $check('HIS migrations create the foundation tables, all InnoDB', array_column($tables, 'TABLE_NAME') === [
-            'his_audit_chain_heads', 'his_foundation_files', 'his_master_data', 'his_org_units', 'his_schema_migrations', 'his_sensitive_audit_log', 'his_user_unit_assignments',
+            'his_audit_chain_heads', 'his_foundation_files', 'his_master_data', 'his_org_units', 'his_practitioners', 'his_practitioner_facilities', 'his_schema_migrations', 'his_sensitive_audit_log', 'his_user_unit_assignments',
         ] && array_unique(array_column($tables, 'ENGINE')) === ['InnoDB']);
         $collation = array_column($tables, 'TABLE_COLLATION', 'TABLE_NAME');
         $check('0001: audit log uses binary utf8mb4 collation', ($collation['his_sensitive_audit_log'] ?? '') === 'utf8mb4_bin');

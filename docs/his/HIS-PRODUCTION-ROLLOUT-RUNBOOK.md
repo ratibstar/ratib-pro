@@ -141,7 +141,9 @@ unset RATEB_HIS_MIGRATOR_USER RATEB_HIS_MIGRATOR_PASS RATEB_HIS_MIGRATE_ALLOW_PR
 - Then lock the migrator (section 4, step 4).
 - **Verify:**
   - `SHOW TABLES FROM admin_his;` lists exactly `his_audit_chain_heads`, `his_foundation_files`,
-    `his_org_units`, `his_schema_migrations`, `his_sensitive_audit_log` and `his_user_unit_assignments`.
+    `his_master_data`, `his_org_units`, `his_practitioner_facilities`, `his_practitioners`,
+    `his_schema_migrations`, `his_sensitive_audit_log` and `his_user_unit_assignments`.
+    Practitioner tables come from `0003_his_practitioners.php` and are not applied until that migration is approved.
   - `SHOW TRIGGERS FROM admin_his;` lists `his_sensitive_audit_no_update`,
     `his_sensitive_audit_no_delete`, `his_audit_chain_heads_no_delete` and
     `his_audit_chain_heads_forward_only`.
@@ -155,6 +157,9 @@ unset RATEB_HIS_MIGRATOR_USER RATEB_HIS_MIGRATOR_PASS RATEB_HIS_MIGRATE_ALLOW_PR
    | `his_sensitive_audit_log` | SELECT, INSERT |
    | `his_audit_chain_heads` | SELECT, INSERT, UPDATE |
    | `his_org_units` | SELECT, INSERT, UPDATE |
+   | `his_master_data` | SELECT, INSERT, UPDATE |
+   | `his_practitioners` | SELECT, INSERT, UPDATE |
+   | `his_practitioner_facilities` | SELECT, INSERT, DELETE |
    | `his_user_unit_assignments` | SELECT, INSERT, DELETE |
    | `his_foundation_files` | SELECT, INSERT |
    | `his_schema_migrations` | SELECT |

@@ -40,6 +40,8 @@ final class HisDatabase
         'his_foundation_files',
         'his_master_data',
         'his_org_units',
+        'his_practitioner_facilities',
+        'his_practitioners',
         'his_sensitive_audit_log',
         'his_user_unit_assignments',
     ];
