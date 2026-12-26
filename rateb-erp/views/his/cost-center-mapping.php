@@ -35,6 +35,19 @@ $setupUrl = rateb_app_url($setupPath);
 if ($setupQuery !== []) {
     $setupUrl .= (str_contains($setupUrl, '?') ? '&' : '?') . http_build_query($setupQuery);
 }
+$centerFits = static function (array $center, int $branchId): bool {
+    $centerBranch = (int) ($center['branch_id'] ?? 0);
+
+    return $branchId < 1 || $centerBranch < 1 || $centerBranch === $branchId;
+};
+$fittingCenters = static fn (int $branchId): array => array_values(array_filter(
+    $costCenters,
+    static fn (array $center): bool => $centerFits($center, $branchId)
+));
+$costCenterSetupUrl = rateb_app_url('cost-centers');
+if ($platform && $selectedCompanyId > 0 && !str_contains($costCenterSetupUrl, 'company_id=')) {
+    $costCenterSetupUrl .= (str_contains($costCenterSetupUrl, '?') ? '&' : '?') . http_build_query(['company_id' => $selectedCompanyId]);
+}
 $unitLabel = static function (array $unit): string {
     $label = trim((string) ($unit['display_name'] ?? ''));
     if ($label === '') {
@@ -133,10 +146,10 @@ $label = static function (array $row, string $en, string $ar) use ($isAr): strin
                     </div>
                     <div class="col-md-3">
                         <label class="form-label"><?php echo $esc(__('cost_center')); ?></label>
-                        <select class="form-select" name="cost_center_id" required>
+                        <select class="form-select" id="his-cc-map-cost-center" name="cost_center_id" required>
                             <option value=""><?php echo $esc(__('his_cc_map_choose')); ?></option>
                             <?php foreach ($costCenters as $center) { ?>
-                                <option value="<?php echo (int) $center['id']; ?>"><?php echo $esc($label($center, 'name', 'name_ar') . ' (' . (string) ($center['code'] ?? '') . ')'); ?></option>
+                                <option value="<?php echo (int) $center['id']; ?>" data-branch-id="<?php echo (int) ($center['branch_id'] ?? 0); ?>"<?php echo $centerFits($center, $selectedBranchId) ? '' : ' hidden disabled'; ?>><?php echo $esc($label($center, 'name', 'name_ar') . ' (' . (string) ($center['code'] ?? '') . ')'); ?></option>
                             <?php } ?>
                         </select>
                     </div>
@@ -145,6 +158,12 @@ $label = static function (array $row, string $en, string $ar) use ($isAr): strin
                     </div>
                 </form>
                 <p class="text-muted small mt-2 mb-0"><?php echo $esc(__('his_cc_map_note')); ?></p>
+                <?php if ($blocked === null) { ?>
+                <div class="alert alert-info mt-3 mb-0" id="his-cc-map-cost-center-empty"<?php echo $fittingCenters($selectedBranchId) === [] ? '' : ' hidden'; ?>>
+                    <?php echo $esc(__('his_cc_map_no_cost_centers')); ?>
+                    <a class="alert-link" id="his-cc-map-cost-center-setup-link" href="<?php echo $esc($costCenterSetupUrl); ?>"><?php echo $esc(__('his_cc_map_open_cost_centers')); ?></a>
+                </div>
+                <?php } ?>
                 <div class="alert alert-info mt-3 mb-0" id="his-cc-map-unit-empty"<?php echo ($selectedBranchId > 0 && $units === []) ? '' : ' hidden'; ?>>
                     <?php echo $esc(__('his_cc_map_no_units')); ?>
                     <a class="alert-link" id="his-cc-map-setup-link" href="<?php echo $esc($setupUrl); ?>" data-setup-base="<?php echo $esc(rateb_app_url($setupPath)); ?>"><?php echo $esc(__('his_cc_map_open_setup')); ?></a>
@@ -236,7 +255,7 @@ $label = static function (array $row, string $en, string $ar) use ($isAr): strin
                     <div class="col-md-4">
                         <label class="form-label"><?php echo $esc(__('cost_center')); ?></label>
                         <select class="form-select" name="cost_center_id" required>
-                            <?php foreach ($costCenters as $center) { ?>
+                            <?php foreach ($fittingCenters((int) $detail['branch_id']) as $center) { ?>
                                 <option value="<?php echo (int) $center['id']; ?>"<?php echo (int) $center['id'] === (int) $detail['cost_center_id'] ? ' selected' : ''; ?>><?php echo $esc($label($center, 'name', 'name_ar') . ' (' . (string) ($center['code'] ?? '') . ')'); ?></option>
                             <?php } ?>
                         </select>
@@ -268,10 +287,36 @@ $label = static function (array $row, string $en, string $ar) use ($isAr): strin
     var empty = document.getElementById('his-cc-map-unit-empty');
     var hint = document.getElementById('his-cc-map-select-facility');
     var setup = document.getElementById('his-cc-map-setup-link');
+    var center = document.getElementById('his-cc-map-cost-center');
+    var centerEmpty = document.getElementById('his-cc-map-cost-center-empty');
     if (!facility || !unit) {
         return;
     }
     var choose = unit.options.length ? unit.options[0].textContent : '';
+    function filterCenters(branchId) {
+        if (!center) {
+            return;
+        }
+        var visible = 0;
+        Array.prototype.forEach.call(center.options, function (option) {
+            if (option.value === '') {
+                return;
+            }
+            var owner = option.getAttribute('data-branch-id') || '0';
+            var fits = !branchId || owner === '0' || owner === String(branchId);
+            option.hidden = !fits;
+            option.disabled = !fits;
+            if (!fits && option.selected) {
+                center.value = '';
+            }
+            if (fits) {
+                visible++;
+            }
+        });
+        if (centerEmpty) {
+            centerEmpty.hidden = visible > 0;
+        }
+    }
     function setEmpty(show) {
         if (empty) {
             empty.hidden = !show;
@@ -310,6 +355,7 @@ $label = static function (array $row, string $en, string $ar) use ($isAr): strin
     }
     facility.addEventListener('change', function () {
         var branchId = facility.value;
+        filterCenters(branchId);
         if (!branchId) {
             fill([]);
             return;

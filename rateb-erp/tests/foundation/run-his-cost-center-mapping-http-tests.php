@@ -88,27 +88,34 @@ CREATE TABLE rateb_cost_centers (
     is_active TINYINT(1) NOT NULL DEFAULT 1,
     deleted_at DATETIME NULL
 ) ENGINE=InnoDB;
-INSERT INTO rateb_companies VALUES (1,'Synthetic Hospital A','syn-a','active'),(2,'Synthetic Clinic B','syn-b','active');
-INSERT INTO rateb_branches VALUES (10,1,'A Main','A-MAIN','active'),(11,1,'A North','A-NORTH','active'),(20,2,'B Main','B-MAIN','active');
+INSERT INTO rateb_companies VALUES (1,'Synthetic Hospital A','syn-a','active'),(2,'Synthetic Clinic B','syn-b','active'),(3,'Synthetic Clinic C','syn-c','active');
+INSERT INTO rateb_branches VALUES (10,1,'A Main','A-MAIN','active'),(11,1,'A North','A-NORTH','active'),(20,2,'B Main','B-MAIN','active'),(30,3,'C Main','C-MAIN','active'),(31,3,'C Closed','C-CLOSED','inactive');
 INSERT INTO rateb_users VALUES
  (4,NULL,'Platform Admin','platform@test.invalid',1,'active'),
  (7,1,'Accountant A','acct@test.invalid',0,'active'),
  (8,1,'Viewer A','view@test.invalid',0,'active'),
- (11,2,'Accountant B','acctb@test.invalid',0,'active');
-INSERT INTO rateb_hr_departments VALUES (1,1,'Internal Medicine','IM','active'),(3,2,'General Practice','GP','active');
-INSERT INTO rateb_cost_centers (id, company_id, branch_id, code, name, name_ar, is_active) VALUES
- (100,1,10,'CC-A','Main clinic cost','تكلفة العيادة',1),
- (200,2,20,'CC-B','Clinic B cost','تكلفة ب',1);
+ (11,2,'Accountant B','acctb@test.invalid',0,'active'),
+ (13,3,'Accountant C','acctc@test.invalid',0,'active');
+INSERT INTO rateb_hr_departments VALUES (1,1,'Internal Medicine','IM','active'),(3,2,'General Practice','GP','active'),(5,3,'Family Medicine','FM','active');
+INSERT INTO rateb_cost_centers (id, company_id, branch_id, code, name, name_ar, is_active, deleted_at) VALUES
+ (100,1,10,'CC-A','Main clinic cost','تكلفة العيادة',1,NULL),
+ (101,1,NULL,'CC-A-ALL','A company-wide cost','تكلفة أ العامة',1,NULL),
+ (102,1,11,'CC-A-NORTH','A north cost','تكلفة أ الشمال',1,NULL),
+ (200,2,20,'CC-B','Clinic B cost','تكلفة ب',1,NULL),
+ (300,3,10,'CC-C-FOREIGN','C cost on A facility','تكلفة ج على منشأة أ',1,NULL),
+ (301,3,30,'CC-C-OFF','C deactivated cost','تكلفة ج موقوفة',0,NULL),
+ (302,3,30,'CC-C-DEL','C deleted cost','تكلفة ج محذوفة',1,'2026-01-01 00:00:00'),
+ (303,3,31,'CC-C-CLOSED','C closed facility cost','تكلفة ج منشأة مغلقة',1,NULL);
 SQL);
 $erp->exec((string) file_get_contents($root . '/migrations/300_his_cost_center_mapping.sql'));
 $erp->exec("INSERT INTO rateb_permissions (name, slug, module, description) VALUES
  ('View Accounting','accounting.view','accounting','View accounting'),
  ('Manage Accounting','accounting.manage','accounting','Manage accounting')");
-$erp->exec("INSERT INTO rateb_roles (id, company_id, name, slug) VALUES (1,1,'acct-a','acct-a'),(2,1,'view-a','view-a'),(3,2,'acct-b','acct-b')");
-$erp->exec('INSERT INTO rateb_user_roles VALUES (7,1),(8,2),(11,3)');
+$erp->exec("INSERT INTO rateb_roles (id, company_id, name, slug) VALUES (1,1,'acct-a','acct-a'),(2,1,'view-a','view-a'),(3,2,'acct-b','acct-b'),(4,3,'acct-c','acct-c')");
+$erp->exec('INSERT INTO rateb_user_roles VALUES (7,1),(8,2),(11,3),(13,4)');
 $viewPerm = (int) $erp->query("SELECT id FROM rateb_permissions WHERE slug = 'accounting.view'")->fetchColumn();
 $managePerm = (int) $erp->query("SELECT id FROM rateb_permissions WHERE slug = 'accounting.manage'")->fetchColumn();
-$erp->exec("INSERT INTO rateb_role_permissions VALUES (1, {$viewPerm}), (1, {$managePerm}), (2, {$viewPerm}), (3, {$viewPerm}), (3, {$managePerm})");
+$erp->exec("INSERT INTO rateb_role_permissions VALUES (1, {$viewPerm}), (1, {$managePerm}), (2, {$viewPerm}), (3, {$viewPerm}), (3, {$managePerm}), (4, {$viewPerm}), (4, {$managePerm})");
 
 $his->exec(
     "INSERT INTO his_org_units (company_id, branch_id, unit_type, hr_department_id, code)
@@ -121,6 +128,13 @@ $his->exec(
      VALUES (1, 10, {$deptA}, 'clinic', 'CL-A', 'Clinic A', 'active')"
 );
 $clinicA = (int) $his->query("SELECT id FROM his_org_units WHERE code = 'CL-A'")->fetchColumn();
+$his->exec("INSERT INTO his_org_units (company_id, branch_id, unit_type, hr_department_id, code) VALUES (3, 30, 'department', 5, 'DEP-C3')");
+$deptC3 = (int) $his->query("SELECT id FROM his_org_units WHERE code = 'DEP-C3'")->fetchColumn();
+$his->exec(
+    "INSERT INTO his_org_units (company_id, branch_id, parent_id, unit_type, code, name, status)
+     VALUES (3, 30, {$deptC3}, 'clinic', 'CL-C', 'Clinic C', 'active')"
+);
+$clinicC = (int) $his->query("SELECT id FROM his_org_units WHERE code = 'CL-C'")->fetchColumn();
 $erp->exec(
     "INSERT INTO rateb_his_cost_center_maps (company_id, branch_id, facility_id, org_unit_id, cost_center_id, status)
      VALUES (1, 10, 10, {$deptA}, 100, 'active')"
@@ -249,6 +263,30 @@ $check('facility change request returns the saved department and clinic', $joine
 $brokenJoin = $request('GET', '/admin/his/cost-center-mapping/units?company_id=1?branch_id=10&company_id=1');
 $check('a second question mark drops branch_id and the units endpoint rejects the request', $brokenJoin['status'] === 404);
 $check('mapping page still renders company A cost centers independently of the units request', str_contains($companyA['body'], 'تكلفة العيادة') || str_contains($companyA['body'], 'Main clinic cost'));
+$check('platform Super Admin company with cost centers hides the cost-center empty state', str_contains($companyA['body'], 'value="100"') && str_contains($companyA['body'], 'id="his-cc-map-cost-center-empty" hidden'));
+$check('cost-center options carry their facility for every branch of the company', str_contains($companyA['body'], 'value="100" data-branch-id="10"') && str_contains($companyA['body'], 'value="101" data-branch-id="0"') && str_contains($companyA['body'], 'value="102" data-branch-id="11"'));
+$check('without a facility every company cost center is selectable', !str_contains($companyA['body'], 'data-branch-id="10" hidden') && !str_contains($companyA['body'], 'data-branch-id="11" hidden'));
+$check('facility change filters cost centers to company-wide and that facility', str_contains($companyA['body'], 'filterCenters(branchId)') && str_contains($companyA['body'], "owner === '0' || owner === String(branchId)"));
+$companyAMain = $request('GET', '/admin/his/cost-center-mapping?company_id=1&branch_id=10');
+$check('main facility lists its own and company-wide cost centers only', str_contains($companyAMain['body'], 'value="100" data-branch-id="10">') && str_contains($companyAMain['body'], 'value="101" data-branch-id="0">') && str_contains($companyAMain['body'], 'value="102" data-branch-id="11" hidden disabled'));
+$northCc = $request('GET', '/admin/his/cost-center-mapping?company_id=1&branch_id=11');
+$check('second facility lists its own and company-wide cost centers only', str_contains($northCc['body'], 'value="102" data-branch-id="11">') && str_contains($northCc['body'], 'value="101" data-branch-id="0">') && str_contains($northCc['body'], 'value="100" data-branch-id="10" hidden disabled') && str_contains($northCc['body'], 'id="his-cc-map-cost-center-empty" hidden'));
+$check('platform Super Admin company A does not list another company cost center on its facility', !str_contains($companyA['body'], 'CC-C-FOREIGN') && !str_contains($companyA['body'], 'value="300"'));
+$companyC = $request('GET', '/admin/his/cost-center-mapping?company_id=3');
+$check('platform Super Admin opens a company whose cost centers are all unusable', $companyC['status'] === 200 && str_contains($companyC['body'], 'C Main'));
+$check('platform Super Admin cost-center list excludes foreign-facility, deactivated, deleted, and closed-facility rows', !str_contains($companyC['body'], 'CC-C-FOREIGN') && !str_contains($companyC['body'], 'CC-C-OFF') && !str_contains($companyC['body'], 'CC-C-DEL') && !str_contains($companyC['body'], 'CC-C-CLOSED'));
+preg_match('/id="his-cc-map-cost-center-setup-link" href="([^"]*)"/', $companyC['body'], $ccSetupMatch);
+$ccSetupUrl = html_entity_decode((string) ($ccSetupMatch[1] ?? ''), ENT_QUOTES, 'UTF-8');
+parse_str((string) parse_url($ccSetupUrl, PHP_URL_QUERY), $ccSetupParams);
+$check('platform Super Admin empty cost-center state links to cost centers for the selected company', str_contains($companyC['body'], 'id="his-cc-map-cost-center-empty">') && str_contains((string) parse_url($ccSetupUrl, PHP_URL_PATH), 'cost-centers') && (string) ($ccSetupParams['company_id'] ?? '') === '3' && substr_count($ccSetupUrl, 'company_id=') === 1);
+$cantUseForeign = $request('POST', '/admin/his/cost-center-mapping/save', [
+    '_csrf' => $csrf,
+    'company_id' => 3,
+    'branch_id' => 30,
+    'org_unit_id' => $clinicC,
+    'cost_center_id' => 300,
+]);
+$check('platform Super Admin cannot map a cost center linked to another company facility', $cantUseForeign['status'] === 302 && str_contains($cantUseForeign['headers'], 'error=') && $mapCount() === 1);
 $emptyNorth = $request('GET', '/admin/accounting/cost-center-mapping/units?company_id=1&branch_id=11');
 $emptyNorthJson = json_decode($emptyNorth['body'], true);
 $check('empty facility returns no organizational units', $emptyNorth['status'] === 200 && is_array($emptyNorthJson) && ($emptyNorthJson['units'] ?? null) === []);
@@ -354,6 +392,44 @@ $check('tenant viewer HTTP write is rejected', $viewerWrite['status'] === 404);
 $csrfB = $login(11);
 $other = $request('GET', '/admin/his/cost-center-mapping');
 $check('other tenant accountant HTTP read stays inside company B', $other['status'] === 200 && str_contains($other['body'], 'تكلفة ب') && !str_contains($other['body'], 'تكلفة العيادة'));
+$check('tenant with cost centers hides the cost-center empty state', str_contains($other['body'], 'id="his-cc-map-cost-center-empty" hidden'));
+$check('tenant never sees another company cost centers', !str_contains($other['body'], 'CC-A') && !str_contains($other['body'], 'CC-C-') && !str_contains($other['body'], 'CC-NEW'));
+
+$login(13);
+$tenantC = $request('GET', '/admin/his/cost-center-mapping');
+$check('tenant without usable cost centers sees the cost-center empty state', $tenantC['status'] === 200 && str_contains($tenantC['body'], 'C Main') && str_contains($tenantC['body'], 'id="his-cc-map-cost-center-empty">') && str_contains($tenantC['body'], 'cost-centers'));
+$check('tenant cost-center list excludes foreign-facility, deactivated, deleted, and closed-facility rows', !str_contains($tenantC['body'], 'CC-C-') && !str_contains($tenantC['body'], 'تكلفة العيادة') && !str_contains($tenantC['body'], 'his-cc-map-company'));
+$erp->exec("INSERT INTO rateb_companies VALUES (5,'Synthetic New Clinic','syn-new','active')");
+$erp->exec("INSERT INTO rateb_branches VALUES (50,5,'New Main','NEW-MAIN','active'),(51,5,'New East','NEW-EAST','active')");
+$erp->exec("INSERT INTO rateb_hr_departments VALUES (7,5,'Pediatrics','PED','active')");
+$his->exec("INSERT INTO his_org_units (company_id, branch_id, unit_type, hr_department_id, code) VALUES (5, 51, 'department', 7, 'DEP-NEW')");
+$deptNew = (int) $his->query("SELECT id FROM his_org_units WHERE code = 'DEP-NEW'")->fetchColumn();
+$csrf = $login(4);
+$newSelector = $request('GET', '/admin/his/cost-center-mapping');
+$check('newly created company appears for Platform Super Admin', str_contains($newSelector['body'], 'Synthetic New Clinic'));
+$newEmpty = $request('GET', '/admin/his/cost-center-mapping?company_id=5');
+$check('newly created company starts with no cost centers and shows the empty state', $newEmpty['status'] === 200 && str_contains($newEmpty['body'], 'New Main') && str_contains($newEmpty['body'], 'New East') && str_contains($newEmpty['body'], 'id="his-cc-map-cost-center-empty">') && !str_contains($newEmpty['body'], 'data-branch-id='));
+$check('no cost center was fabricated for the new company', (int) $erp->query('SELECT COUNT(*) FROM rateb_cost_centers WHERE company_id = 5')->fetchColumn() === 0);
+$newBranch = \Rateb\App\Services\CostCenterOwnership::branchForCompany($erp, 5, 51);
+$erp->exec("INSERT INTO rateb_cost_centers (id, company_id, branch_id, code, name, name_ar, is_active) VALUES (500, 5, {$newBranch}, 'CC-NEW', 'New east cost', 'تكلفة الشرق', 1)");
+$newEast = $request('GET', '/admin/his/cost-center-mapping?company_id=5&branch_id=51');
+$check('cost center created for the new company second facility is listed there', $newBranch === 51 && str_contains($newEast['body'], 'value="500" data-branch-id="51">') && str_contains($newEast['body'], 'id="his-cc-map-cost-center-empty" hidden'));
+$newMain = $request('GET', '/admin/his/cost-center-mapping?company_id=5&branch_id=50');
+$check('new company main facility does not offer the second facility cost center', str_contains($newMain['body'], 'value="500" data-branch-id="51" hidden disabled') && str_contains($newMain['body'], 'id="his-cc-map-cost-center-empty">'));
+$newSave = $request('POST', '/admin/his/cost-center-mapping/save', [
+    '_csrf' => $csrf,
+    'company_id' => 5,
+    'branch_id' => 51,
+    'org_unit_id' => $deptNew,
+    'cost_center_id' => 500,
+]);
+$check('Platform Super Admin maps the new company facility unit to its cost center', $newSave['status'] === 302 && !str_contains($newSave['headers'], 'error=') && (int) $erp->query('SELECT COUNT(*) FROM rateb_his_cost_center_maps WHERE company_id = 5 AND branch_id = 51 AND cost_center_id = 500')->fetchColumn() === 1);
+$check('existing mappings of other companies are preserved', (int) $erp->query('SELECT COUNT(*) FROM rateb_his_cost_center_maps WHERE company_id IN (1, 2)')->fetchColumn() === 2 && (int) $erp->query('SELECT cost_center_id FROM rateb_his_cost_center_maps WHERE id = ' . $mapA)->fetchColumn() === 100);
+$check('existing cost centers are preserved', (int) $erp->query('SELECT COUNT(*) FROM rateb_cost_centers WHERE company_id IN (1, 2, 3)')->fetchColumn() === 8);
+$login(7);
+$tenantAfterNew = $request('GET', '/admin/his/cost-center-mapping');
+$tenantNewUnits = $request('GET', '/admin/his/cost-center-mapping/units?branch_id=51');
+$check('tenant cannot see or load the new company cost centers or facilities', !str_contains($tenantAfterNew['body'], 'CC-NEW') && !str_contains($tenantAfterNew['body'], 'New East') && $tenantNewUnits['status'] === 404);
 $check('clinical charts stay closed during mapping HTTP checks', HisAccess::clinicalOpen() === false);
 
 $status = proc_get_status($process);

@@ -17,6 +17,9 @@ on:
       - 'rateb-erp/app/controllers/Company/HisApprovalController.php'
       - 'rateb-erp/app/controllers/Company/HisMasterDataController.php'
       - 'rateb-erp/app/controllers/Company/HisCostCenterMappingController.php'
+      - 'rateb-erp/app/controllers/Company/AccountingControllers.php'
+      - 'rateb-erp/app/services/BranchAccessService.php'
+      - 'rateb-erp/app/services/CostCenterOwnership.php'
       - 'rateb-erp/app/services/ApprovalDomainServices.php'
       - 'rateb-erp/app/services/ApprovalWorkflowService.php'
       - 'rateb-erp/app/services/DocumentService.php'
@@ -56,6 +59,9 @@ on:
       - 'rateb-erp/app/controllers/Company/HisApprovalController.php'
       - 'rateb-erp/app/controllers/Company/HisMasterDataController.php'
       - 'rateb-erp/app/controllers/Company/HisCostCenterMappingController.php'
+      - 'rateb-erp/app/controllers/Company/AccountingControllers.php'
+      - 'rateb-erp/app/services/BranchAccessService.php'
+      - 'rateb-erp/app/services/CostCenterOwnership.php'
       - 'rateb-erp/app/services/ApprovalDomainServices.php'
       - 'rateb-erp/app/services/ApprovalWorkflowService.php'
       - 'rateb-erp/app/services/DocumentService.php'
@@ -184,6 +190,10 @@ jobs:
         working-directory: rateb-erp
         run: php tests/foundation/run-his-cost-center-mapping-tests.php
 
+      - name: Cost-center ownership across companies and branches (isolated test database)
+        working-directory: rateb-erp
+        run: php tests/foundation/run-cost-center-ownership-tests.php
+
       - name: HIS organizational unit loading (isolated test databases)
         working-directory: rateb-erp
         run: php tests/foundation/run-his-org-unit-loading-tests.php
@@ -286,6 +296,10 @@ jobs:
       - name: HIS cost center mapping on MariaDB 10.11.18
         working-directory: rateb-erp
         run: php tests/foundation/run-his-cost-center-mapping-tests.php
+
+      - name: Cost-center ownership on MariaDB 10.11.18
+        working-directory: rateb-erp
+        run: php tests/foundation/run-cost-center-ownership-tests.php
 
       - name: HIS organizational unit loading on MariaDB 10.11.18
         working-directory: rateb-erp
