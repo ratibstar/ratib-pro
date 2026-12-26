@@ -4,9 +4,12 @@ declare(strict_types=1);
 namespace Rateb\App\Controllers\Company;
 
 use Rateb\App\Core\Controller;
+use Rateb\App\Core\Database;
 use Rateb\App\Foundation\HisAuditFailure;
 use Rateb\App\Foundation\HisAuthorizationService;
+use Rateb\App\Foundation\HisCostCenterMappingAccess;
 use Rateb\App\Foundation\HisNotificationService;
+use Rateb\App\Foundation\HisOrganizationAccess;
 use Rateb\App\Foundation\SensitiveAuditService;
 use Rateb\App\His\FacilityWorkspaceCatalog;
 use Rateb\App\His\HisAccess;
@@ -87,7 +90,7 @@ final class HisController extends Controller
     public function module(string $slug): void
     {
         $module = HisModuleCatalog::module($slug);
-        if ($module === null || !HisAccess::canOpenModule($slug)) {
+        if ($module === null || (!HisAccess::canOpenModule($slug) && !$this->platformAdministrationModule($slug))) {
             $this->notFound();
             return;
         }
@@ -169,6 +172,27 @@ final class HisController extends Controller
         }
 
         return true;
+    }
+
+    /**
+     * Platform Super Admin may open facility setup and cost-center mapping for a selected company.
+     * This is not a tenant HIS grant and does not open clinical charts.
+     */
+    private function platformAdministrationModule(string $slug): bool
+    {
+        if (!in_array($slug, ['facility', 'cost-center-mapping'], true) || HisAccess::disabledByOperator()) {
+            return false;
+        }
+        try {
+            $erp = Database::connection();
+            if ($slug === 'facility') {
+                return (new HisOrganizationAccess($erp))->isPlatformSuperAdmin();
+            }
+
+            return (new HisCostCenterMappingAccess($erp))->isPlatformSuperAdmin();
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     private static function canSeeTechnicalDetails(): bool

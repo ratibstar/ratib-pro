@@ -102,6 +102,10 @@ $showPaths = [
     '/admin/his/cost-center-mapping',
     '/admin/accounting/cost-center-mapping',
 ];
+$unitPaths = [
+    '/admin/his/cost-center-mapping/units',
+    '/admin/accounting/cost-center-mapping/units',
+];
 $savePaths = [
     '/admin/his/cost-center-mapping/save',
     '/admin/accounting/cost-center-mapping/save',
@@ -112,6 +116,10 @@ $statusPaths = [
 ];
 if ($method === 'GET' && in_array($path, $showPaths, true)) {
     $controller->show();
+    return true;
+}
+if ($method === 'GET' && in_array($path, $unitPaths, true)) {
+    $controller->units();
     return true;
 }
 if ($method === 'POST' && in_array($path, $savePaths, true)) {

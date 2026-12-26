@@ -86,6 +86,7 @@ final class HisCostCenterMappingController extends Controller
         $units = [];
         $costCenters = [];
         $blocked = null;
+        $selectedBranchId = 0;
         try {
             $allowed = $this->allowedBranches($gate);
             $service = $this->service();
@@ -95,26 +96,24 @@ final class HisCostCenterMappingController extends Controller
                 $org->facilities($ctx['company_id']),
                 fn (array $facility): bool => $this->facilityAllowed($gate, (int) $facility['id'])
             ));
-            $branchForUnits = (int) ($filters['branch_id'] ?? 0);
-            if ($branchForUnits < 1 && $ctx['branch_id'] !== null) {
-                $branchForUnits = $ctx['branch_id'];
-            }
-            $unitFacilities = $branchForUnits > 0 ? [$branchForUnits] : array_map(
-                static fn (array $facility): int => (int) $facility['id'],
-                $facilities
-            );
-            foreach ($unitFacilities as $facilityId) {
-                if ($facilityId > 0 && $this->facilityAllowed($gate, $facilityId)) {
-                    foreach ($org->unitsForFacility($ctx['company_id'], $facilityId) as $unit) {
-                        $units[] = $unit;
-                    }
-                }
-            }
-            $costCenters = $service->costCenters($ctx['company_id'], $allowed);
             $detailId = (int) ($_GET['id'] ?? 0);
             if ($detailId > 0) {
                 $detail = $service->find($ctx['company_id'], $detailId, $allowed);
             }
+            $selectedBranchId = (int) ($filters['branch_id'] ?? 0);
+            if ($detail !== null) {
+                $selectedBranchId = (int) $detail['branch_id'];
+            } elseif ($selectedBranchId < 1 && $ctx['branch_id'] !== null) {
+                $selectedBranchId = $ctx['branch_id'];
+            }
+            if ($selectedBranchId > 0 && $this->facilityAllowed($gate, $selectedBranchId)
+                && $this->access()->branchBelongsToCompany($ctx['company_id'], $selectedBranchId)
+            ) {
+                $units = $this->activeUnits($ctx['company_id'], $selectedBranchId);
+            } else {
+                $selectedBranchId = 0;
+            }
+            $costCenters = $service->costCenters($ctx['company_id'], $allowed);
         } catch (Throwable) {
             $blocked = 'unavailable';
         }
@@ -125,6 +124,7 @@ final class HisCostCenterMappingController extends Controller
             'needsCompany' => false,
             'companies' => $gate['platform'] ? $access->companies() : [],
             'selectedCompanyId' => $ctx['company_id'],
+            'selectedBranchId' => $selectedBranchId,
             'filters' => $filters,
             'rows' => $rows,
             'detail' => $detail,
@@ -137,7 +137,52 @@ final class HisCostCenterMappingController extends Controller
             'error' => self::noticeCode($_GET['error'] ?? null),
             'csrf' => Csrf::token(),
             'basePath' => $this->basePath(),
+            'setupPath' => 'his/facility',
         ], $this->pageLayout());
+    }
+
+    public function units(): void
+    {
+        $gate = $this->gate(false);
+        if ($gate === null || !empty($gate['needs_company'])) {
+            $this->notFound();
+            return;
+        }
+        $companyId = (int) $gate['company_id'];
+        $branchId = (int) ($_GET['branch_id'] ?? 0);
+        if ($companyId < 1 || $branchId < 1
+            || !$this->access()->branchBelongsToCompany($companyId, $branchId)
+            || !$this->facilityAllowed($gate, $branchId)
+        ) {
+            $this->notFound();
+            return;
+        }
+        try {
+            $units = [];
+            foreach ($this->activeUnits($companyId, $branchId) as $unit) {
+                $label = trim((string) ($unit['display_name'] ?? ''));
+                if ($label === '') {
+                    $label = trim((string) ($unit['code'] ?? ''));
+                }
+                if ($label === '') {
+                    $label = (string) (int) $unit['id'];
+                }
+                $units[] = [
+                    'id' => (int) $unit['id'],
+                    'branch_id' => (int) $unit['branch_id'],
+                    'label' => $label,
+                ];
+            }
+        } catch (Throwable) {
+            $this->json(['ok' => false, 'units' => []], 503);
+            return;
+        }
+        $this->json([
+            'ok' => true,
+            'company_id' => $companyId,
+            'branch_id' => $branchId,
+            'units' => $units,
+        ]);
     }
 
     public function save(): void
@@ -189,6 +234,14 @@ final class HisCostCenterMappingController extends Controller
         $this->rememberRedirect($gate);
         if (!$this->validateCsrf()) {
             $this->back('csrf_invalid');
+            return;
+        }
+        $postedBranch = (int) $this->input('branch_id', 0);
+        if ($postedBranch > 0 && (
+            !$this->access()->branchBelongsToCompany((int) $gate['company_id'], $postedBranch)
+            || !$this->facilityAllowed($gate, $postedBranch)
+        )) {
+            $this->back('facility_denied');
             return;
         }
         $ctx = $this->contextFromGate($gate);
@@ -256,6 +309,24 @@ final class HisCostCenterMappingController extends Controller
     private function access(): HisCostCenterMappingAccess
     {
         return new HisCostCenterMappingAccess($this->erp());
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function activeUnits(int $companyId, int $branchId): array
+    {
+        $org = new OrganizationStructureService($this->erp(), $this->his());
+        $units = [];
+        foreach ($org->unitsForFacility($companyId, $branchId) as $unit) {
+            if ((int) ($unit['company_id'] ?? 0) !== $companyId || (int) ($unit['branch_id'] ?? 0) !== $branchId) {
+                continue;
+            }
+            if ((string) ($unit['status'] ?? '') !== 'active') {
+                continue;
+            }
+            $units[] = $unit;
+        }
+
+        return $units;
     }
 
     private function service(): HisCostCenterMappingService

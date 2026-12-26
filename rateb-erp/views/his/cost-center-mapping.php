@@ -5,6 +5,8 @@ $platform = !empty($platform);
 $needsCompany = !empty($needsCompany);
 $companies = is_array($companies ?? null) ? $companies : [];
 $selectedCompanyId = (int) ($selectedCompanyId ?? 0);
+$selectedBranchId = (int) ($selectedBranchId ?? 0);
+$setupPath = isset($setupPath) && is_string($setupPath) && $setupPath !== '' ? $setupPath : 'his/facility';
 $filters = is_array($filters ?? null) ? $filters : [];
 $rows = is_array($rows ?? null) ? $rows : [];
 $detail = is_array($detail ?? null) ? $detail : null;
@@ -21,6 +23,26 @@ $esc = static fn (mixed $value): string => htmlspecialchars((string) $value, ENT
 $locale = function_exists('rateb_locale') ? (string) rateb_locale() : 'ar';
 $isAr = str_starts_with(strtolower($locale), 'ar');
 $base = rateb_app_url($basePath);
+$unitsUrl = rateb_app_url($basePath . '/units');
+$setupQuery = [];
+if ($platform && $selectedCompanyId > 0) {
+    $setupQuery['company_id'] = $selectedCompanyId;
+}
+if ($selectedBranchId > 0) {
+    $setupQuery['branch_id'] = $selectedBranchId;
+}
+$setupUrl = rateb_app_url($setupPath);
+if ($setupQuery !== []) {
+    $setupUrl .= (str_contains($setupUrl, '?') ? '&' : '?') . http_build_query($setupQuery);
+}
+$unitLabel = static function (array $unit): string {
+    $label = trim((string) ($unit['display_name'] ?? ''));
+    if ($label === '') {
+        $label = trim((string) ($unit['code'] ?? ''));
+    }
+
+    return $label !== '' ? $label : (string) (int) ($unit['id'] ?? 0);
+};
 $companyQuery = $platform && $selectedCompanyId > 0 ? 'company_id=' . $selectedCompanyId : '';
 $withCompany = static function (string $url) use ($companyQuery): string {
     if ($companyQuery === '') {
@@ -91,19 +113,21 @@ $label = static function (array $row, string $en, string $ar) use ($isAr): strin
                     <input type="hidden" name="company_id" value="<?php echo (int) $selectedCompanyId; ?>">
                     <div class="col-md-3">
                         <label class="form-label"><?php echo $esc(__('his_cc_map_facility')); ?></label>
-                        <select class="form-select" name="branch_id" required>
+                        <select class="form-select" id="his-cc-map-facility" name="branch_id" required
+                                data-units-url="<?php echo $esc($unitsUrl); ?>"
+                                data-company-id="<?php echo (int) $selectedCompanyId; ?>">
                             <option value=""><?php echo $esc(__('his_cc_map_choose')); ?></option>
                             <?php foreach ($facilities as $facility) { ?>
-                                <option value="<?php echo (int) $facility['id']; ?>"><?php echo $esc((string) ($facility['name'] ?? $facility['id'])); ?></option>
+                                <option value="<?php echo (int) $facility['id']; ?>"<?php echo (int) $facility['id'] === $selectedBranchId ? ' selected' : ''; ?>><?php echo $esc((string) ($facility['name'] ?? $facility['id'])); ?></option>
                             <?php } ?>
                         </select>
                     </div>
                     <div class="col-md-3">
                         <label class="form-label"><?php echo $esc(__('his_cc_map_unit')); ?></label>
-                        <select class="form-select" name="org_unit_id" required>
+                        <select class="form-select" id="his-cc-map-unit" name="org_unit_id" required>
                             <option value=""><?php echo $esc(__('his_cc_map_choose')); ?></option>
                             <?php foreach ($units as $unit) { ?>
-                                <option value="<?php echo (int) $unit['id']; ?>"><?php echo $esc((string) ($unit['display_name'] ?? $unit['code'] ?? $unit['id'])); ?></option>
+                                <option value="<?php echo (int) $unit['id']; ?>"><?php echo $esc($unitLabel($unit)); ?></option>
                             <?php } ?>
                         </select>
                     </div>
@@ -121,6 +145,11 @@ $label = static function (array $row, string $en, string $ar) use ($isAr): strin
                     </div>
                 </form>
                 <p class="text-muted small mt-2 mb-0"><?php echo $esc(__('his_cc_map_note')); ?></p>
+                <div class="alert alert-info mt-3 mb-0" id="his-cc-map-unit-empty"<?php echo ($selectedBranchId > 0 && $units === []) ? '' : ' hidden'; ?>>
+                    <?php echo $esc(__('his_cc_map_no_units')); ?>
+                    <a class="alert-link" id="his-cc-map-setup-link" href="<?php echo $esc($setupUrl); ?>" data-setup-base="<?php echo $esc(rateb_app_url($setupPath)); ?>"><?php echo $esc(__('his_cc_map_open_setup')); ?></a>
+                </div>
+                <p class="text-muted small mt-2 mb-0" id="his-cc-map-select-facility"<?php echo $selectedBranchId > 0 ? ' hidden' : ''; ?>><?php echo $esc(__('his_cc_map_select_facility_hint')); ?></p>
             </div>
         </div>
         <?php } ?>
@@ -200,7 +229,7 @@ $label = static function (array $row, string $en, string $ar) use ($isAr): strin
                         <label class="form-label"><?php echo $esc(__('his_cc_map_unit')); ?></label>
                         <select class="form-select" name="org_unit_id" required>
                             <?php foreach ($units as $unit) { ?>
-                                <option value="<?php echo (int) $unit['id']; ?>"<?php echo (int) $unit['id'] === (int) $detail['org_unit_id'] ? ' selected' : ''; ?>><?php echo $esc((string) ($unit['display_name'] ?? $unit['code'] ?? $unit['id'])); ?></option>
+                                <option value="<?php echo (int) $unit['id']; ?>"<?php echo (int) $unit['id'] === (int) $detail['org_unit_id'] ? ' selected' : ''; ?>><?php echo $esc($unitLabel($unit)); ?></option>
                             <?php } ?>
                         </select>
                     </div>
@@ -231,3 +260,85 @@ $label = static function (array $row, string $en, string $ar) use ($isAr): strin
         <?php } ?>
     <?php } ?>
 </div>
+<?php if ($canManage && !$needsCompany) { ?>
+<script>
+(function () {
+    var facility = document.getElementById('his-cc-map-facility');
+    var unit = document.getElementById('his-cc-map-unit');
+    var empty = document.getElementById('his-cc-map-unit-empty');
+    var hint = document.getElementById('his-cc-map-select-facility');
+    var setup = document.getElementById('his-cc-map-setup-link');
+    if (!facility || !unit) {
+        return;
+    }
+    var choose = unit.options.length ? unit.options[0].textContent : '';
+    function setEmpty(show) {
+        if (empty) {
+            empty.hidden = !show;
+        }
+        if (hint) {
+            hint.hidden = facility.value !== '';
+        }
+        if (setup && facility.value) {
+            var setupUrl = setup.getAttribute('data-setup-base') || setup.getAttribute('href');
+            var params = [];
+            var companyId = facility.getAttribute('data-company-id');
+            if (companyId && companyId !== '0') {
+                params.push('company_id=' + encodeURIComponent(companyId));
+            }
+            params.push('branch_id=' + encodeURIComponent(facility.value));
+            setup.setAttribute('href', setupUrl + (setupUrl.indexOf('?') >= 0 ? '&' : '?') + params.join('&'));
+        }
+    }
+    function fill(units) {
+        var current = unit.value;
+        unit.innerHTML = '';
+        var placeholder = document.createElement('option');
+        placeholder.value = '';
+        placeholder.textContent = choose;
+        unit.appendChild(placeholder);
+        (units || []).forEach(function (row) {
+            var option = document.createElement('option');
+            option.value = String(row.id);
+            option.textContent = row.label || String(row.id);
+            if (String(row.id) === current) {
+                option.selected = true;
+            }
+            unit.appendChild(option);
+        });
+        setEmpty(facility.value !== '' && (!units || units.length === 0));
+    }
+    facility.addEventListener('change', function () {
+        var branchId = facility.value;
+        if (!branchId) {
+            fill([]);
+            return;
+        }
+        var url = facility.getAttribute('data-units-url') + '?branch_id=' + encodeURIComponent(branchId);
+        var companyId = facility.getAttribute('data-company-id');
+        if (companyId && companyId !== '0') {
+            url += '&company_id=' + encodeURIComponent(companyId);
+        }
+        fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+            .then(function (response) {
+                if (!response.ok) {
+                    throw new Error('units');
+                }
+                return response.json();
+            })
+            .then(function (payload) {
+                if (!payload || payload.ok !== true || String(payload.branch_id) !== String(branchId)) {
+                    throw new Error('units');
+                }
+                if (companyId && companyId !== '0' && String(payload.company_id) !== String(companyId)) {
+                    throw new Error('company');
+                }
+                fill(payload.units || []);
+            })
+            .catch(function () {
+                fill([]);
+            });
+    });
+})();
+</script>
+<?php } ?>

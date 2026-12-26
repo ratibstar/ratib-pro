@@ -38,6 +38,7 @@ foreach ([$app('his'), '/admin/his', '/admin/ops/his'] as $hisBase) {
     $router->post($hisBase . '/approvals/act', [HisApprovalController::class, 'act'], $hisMw);
     $router->post($hisBase . '/master-data/save', [HisMasterDataController::class, 'save'], $hisMw);
     $router->post($hisBase . '/master-data/status', [HisMasterDataController::class, 'status'], $hisMw);
+    $router->get($hisBase . '/cost-center-mapping/units', [HisCostCenterMappingController::class, 'units'], $hisMw);
     $router->post($hisBase . '/cost-center-mapping/save', [HisCostCenterMappingController::class, 'save'], $hisMw);
     $router->post($hisBase . '/cost-center-mapping/status', [HisCostCenterMappingController::class, 'status'], $hisMw);
 }

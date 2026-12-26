@@ -96,6 +96,19 @@ final class HisCostCenterMappingAccess
         return (int) $stmt->fetchColumn() === $companyId;
     }
 
+    public function branchBelongsToCompany(int $companyId, int $branchId): bool
+    {
+        if ($companyId < 1 || $branchId < 1) {
+            return false;
+        }
+        $stmt = $this->erp->prepare(
+            'SELECT id FROM rateb_branches WHERE id = :bid AND company_id = :cid LIMIT 1'
+        );
+        $stmt->execute(['bid' => $branchId, 'cid' => $companyId]);
+
+        return (int) $stmt->fetchColumn() === $branchId;
+    }
+
     /** @return list<int> */
     public function activeFacilityIds(int $companyId): array
     {
