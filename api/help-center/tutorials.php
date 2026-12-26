@@ -17,6 +17,7 @@ session_start();
 require_once(__DIR__ . '/../core/Database.php');
 require_once(__DIR__ . '/../core/ApiResponse.php');
 require_once(__DIR__ . '/seed-tutorial-content.php');
+require_once(__DIR__ . '/healthcare-practitioners-help.php');
 
 class TutorialsAPI {
     private $db;
@@ -224,9 +225,6 @@ class TutorialsAPI {
         }
     }
 
-    /**
-     * Seed one tutorial per category with detailed program explanations, or upgrade existing ones.
-     */
     private function seedDefaultTutorials() {
         if (!$this->conn) return;
         try {
@@ -237,7 +235,7 @@ class TutorialsAPI {
             $slugs = [
                 1 => 'getting-started-guide', 2 => 'dashboard-overview', 3 => 'user-management-guide', 4 => 'contracts-recruitment-guide',
                 5 => 'client-management-guide', 6 => 'worker-management-guide', 7 => 'finance-billing-guide', 8 => 'reports-analytics-guide',
-                9 => 'notifications-automation-guide', 10 => 'troubleshooting-faq', 11 => 'best-practices-guide', 12 => 'compliance-legal-guide'
+                9 => 'notifications-automation-guide', 10 => 'troubleshooting-faq', 11 => 'best-practices-guide', 12 => 'compliance-legal-guide',
             ];
 
             if ($count > 0) {
@@ -276,6 +274,7 @@ class TutorialsAPI {
                         $insL->execute([$tid, $row[1], $row[2], $row[3], strip_tags($row[2]), strip_tags($row[3])]);
                     }
                 }
+                help_center_ensure_healthcare_practitioners_tutorials($this->conn);
                 return;
             }
 
@@ -296,6 +295,7 @@ class TutorialsAPI {
                 if ($tid <= 0) continue;
                 $insL->execute([$tid, $row[1], $row[2], $row[3], strip_tags($row[2]), strip_tags($row[3])]);
             }
+            help_center_ensure_healthcare_practitioners_tutorials($this->conn);
         } catch (Exception $e) {
             error_log("seedDefaultTutorials error: " . $e->getMessage());
         }

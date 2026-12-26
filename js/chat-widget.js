@@ -437,6 +437,7 @@
             hc: { categoryIds: ['9'], filter: function(t) { return /cases/i.test(t.title || ''); } }
         },
         { id: 'accounting', label: 'Accounting', hc: { categoryIds: ['7'] } },
+        { id: 'practitioners', label: 'Practitioners', hc: { categorySlugs: ['healthcare-practitioners'] } },
         { id: 'reports', label: 'Reports', hc: { categoryIds: ['8'] } },
         { id: 'visa', label: 'Visa', hc: { categoryIds: ['4', '6'] } },
         {
@@ -542,6 +543,12 @@
         }
 
         var hc = topic.hc;
+        if (hc.categorySlugs && window.HelpCenterCategoryIdentity) {
+            var slugGuides = window.HelpCenterCategoryIdentity.tutorialsForChatTopic(topic);
+            for (var sg = 0; sg < slugGuides.length; sg++) {
+                out.push(slugGuides[sg]);
+            }
+        }
         if (hc.segments) {
             for (var s = 0; s < hc.segments.length; s++) {
                 var seg = hc.segments[s];
@@ -571,6 +578,17 @@
             for (var i = 0; i < arr.length; i++) {
                 if (arr[i] && arr[i].id === id) {
                     return { tutorial: arr[i], categoryId: cid };
+                }
+            }
+        }
+        var slugPacks = window.HELP_CENTER_BUILTIN_BY_SLUG || {};
+        for (var slug in slugPacks) {
+            if (!Object.prototype.hasOwnProperty.call(slugPacks, slug)) continue;
+            var slugRows = slugPacks[slug];
+            if (!Array.isArray(slugRows)) continue;
+            for (var s = 0; s < slugRows.length; s++) {
+                if (slugRows[s] && slugRows[s].id === id) {
+                    return { tutorial: slugRows[s], categoryId: slug, categorySlug: slug };
                 }
             }
         }
@@ -736,6 +754,15 @@
             addMessage('support', msg);
             updateQuickPicksVisibility();
             return;
+        }
+        var slugGuides = collectHelpCenterTutorialsForTopic(topic);
+        if (slugGuides.length > 0) {
+            var slugGuide = findBuiltinTutorialGlobal(slugGuides[0].id);
+            if (slugGuide && slugGuide.tutorial) {
+                addMessage('support', formatHelpCenterAnswer(slugGuide.tutorial, topic.label || ''));
+                updateQuickPicksVisibility();
+                return;
+            }
         }
         addMessage('support', getAIResponse(topic.label || ''));
         updateQuickPicksVisibility();
@@ -1751,9 +1778,19 @@
         let bestAdj = -Infinity;
         const matches = [];
 
+        const searchablePacks = [];
         for (const categoryId in contentSource) {
-            const tutorials = contentSource[categoryId];
-            if (!Array.isArray(tutorials)) continue;
+            if (Array.isArray(contentSource[categoryId])) searchablePacks.push(contentSource[categoryId]);
+        }
+        const slugSource = window.HELP_CENTER_BUILTIN_BY_SLUG;
+        if (slugSource && typeof slugSource === 'object') {
+            for (const slug in slugSource) {
+                if (Array.isArray(slugSource[slug])) searchablePacks.push(slugSource[slug]);
+            }
+        }
+
+        for (let packIndex = 0; packIndex < searchablePacks.length; packIndex++) {
+            const tutorials = searchablePacks[packIndex];
 
             tutorials.forEach(tutorial => {
                 let titlePart = 0;

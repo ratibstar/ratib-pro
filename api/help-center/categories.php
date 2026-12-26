@@ -16,6 +16,7 @@ header('Content-Type: application/json');
 session_start();
 require_once(__DIR__ . '/../core/Database.php');
 require_once(__DIR__ . '/../core/ApiResponse.php');
+require_once(__DIR__ . '/healthcare-practitioners-help.php');
 
 class CategoriesAPI {
     private $db;
@@ -45,6 +46,7 @@ class CategoriesAPI {
             $this->ensureBengaliTranslations();
             $this->ensurePartnerAgenciesCategory();
             $this->ensureInfrastructureControlCategory();
+            $this->ensureHealthcarePractitionersCategory();
             $sql = "SELECT 
                         c.id,
                         c.parent_id,
@@ -363,6 +365,21 @@ class CategoriesAPI {
             }
         } catch (Throwable $e) {
             error_log('ensureInfrastructureControlCategory: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Ensure the healthcare practitioner guide category exists. Identity is the slug, not a fixed id.
+     */
+    private function ensureHealthcarePractitionersCategory(): void
+    {
+        try {
+            if (!$this->conn) {
+                return;
+            }
+            help_center_ensure_healthcare_practitioners_category($this->conn);
+        } catch (Throwable $e) {
+            error_log('ensureHealthcarePractitionersCategory: ' . $e->getMessage());
         }
     }
 

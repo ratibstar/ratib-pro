@@ -52,4 +52,13 @@ return [
         'a_en' => 'Admin oversight guides appear only on rateb.sa. They are a platform Super Admin tool, not part of the tenant company console.',
         'keywords' => ['مراقبة الإدارة', 'المنصة', 'rateb.sa', 'oversight'],
     ],
+    [
+        'id' => 'faq-his-practitioner-employee',
+        'module' => 'his',
+        'q_ar' => 'لماذا لا يظهر الموظف في قائمة الممارسين؟',
+        'q_en' => 'Why is an employee missing from the practitioner list?',
+        'a_ar' => 'القائمة تعرض موظفاً نشطاً في نفس الشركة ومرتبطاً بمستخدم نشط، ولم يُسجَّل له ملف ممارس بعد. الموظف غير النشط أو بلا حساب مستخدم لا يظهر.',
+        'a_en' => 'The list shows an active employee of the same company who is linked to an active user and does not already have a practitioner profile. An inactive employee, or an employee with no user account, is not listed.',
+        'keywords' => ['ممارس', 'موظف', 'practitioner', 'employee'],
+    ],
 ];

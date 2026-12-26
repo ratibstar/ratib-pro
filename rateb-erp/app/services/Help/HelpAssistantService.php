@@ -179,8 +179,8 @@ final class HelpAssistantService
             'ok' => true,
             'locale' => $locale,
             'welcome' => $locale === 'en'
-                ? "Hello 👋 I'm RATIB Assistant. Ask me anything about RATIB ERP."
-                : 'مرحباً 👋 أنا مساعد رتب. اسألني عن أي وظيفة أو شاشة في نظام رتب ERP.',
+                ? "Hello 👋 I'm RATIB Assistant. Ask me about RATEB ERP, including healthcare practitioner setup. I answer from the Help Center and I do not open patient charts."
+                : 'مرحباً 👋 أنا مساعد رتب. اسألني عن نظام رتب ERP، بما فيه إعداد الممارسين في النظام الصحي. أجيب من مركز المساعدة ولا أفتح ملفات المرضى.',
             'title' => $locale === 'en' ? 'RATIB AI Assistant' : 'مساعد رتب الذكي',
             'subtitle' => $locale === 'en' ? 'How can I help you?' : 'كيف يمكنني مساعدتك؟',
             'quick' => $quick,
@@ -328,6 +328,7 @@ final class HelpAssistantService
             'كيف أستخدم نقطة البيع؟',
             'كيف أوافق على طلب؟',
             'كيف أستخدم الحسابات؟',
+            'كيف أسجل ممارساً في النظام الصحي؟',
         ];
     }
 
@@ -343,6 +344,7 @@ final class HelpAssistantService
             'How do I use POS?',
             'How do I approve a request?',
             'How do I use accounting?',
+            'How do I register a practitioner?',
         ];
     }
 }

@@ -169,7 +169,7 @@ final class HisNavigationCatalog
                 self::erp('users', 'his_nav_users', 'user-check', 'users', 'access_control', 'access.manage', false, 'users'),
                 self::erp('hr', 'his_nav_hr', 'briefcase', 'hr', 'hr'),
                 self::erp('payroll', 'his_nav_payroll', 'wallet', 'payroll', 'payroll'),
-                self::item('practitioners', 'his_nav_practitioners', 'stethoscope', self::PLANNED),
+                self::item('practitioners', 'his_nav_practitioners', 'stethoscope', self::EXISTING, 'his/practitioners'),
                 self::item('rosters', 'his_nav_rosters', 'calendar-range', self::PLANNED),
             ]),
             self::group('quality', 'his_nav_group_quality', 'shield-plus', $all, [

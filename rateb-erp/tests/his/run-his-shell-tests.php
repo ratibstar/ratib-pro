@@ -212,6 +212,8 @@ $assert(str_contains($hisDatabaseSource, "'his_audit_chain_heads'")
     && str_contains($hisDatabaseSource, "'his_foundation_files'")
     && str_contains($hisDatabaseSource, "'his_master_data'")
     && str_contains($hisDatabaseSource, "'his_org_units'")
+    && str_contains($hisDatabaseSource, "'his_practitioners'")
+    && str_contains($hisDatabaseSource, "'his_practitioner_facilities'")
     && str_contains($hisDatabaseSource, "'his_sensitive_audit_log'")
     && str_contains($hisDatabaseSource, "'his_user_unit_assignments'"), 'probe operational table list names the foundation tables');
 $assert(str_contains($hisDatabaseSource, 'TABLE_NAME IN'), 'probe counts the operational table names');

@@ -120,7 +120,7 @@ final class HisOrganizationAccess
      *   branch_id:?int
      * }
      */
-    public function authorize(bool $manage, ?int $requestedCompanyId): array
+    public function authorize(bool $manage, ?int $requestedCompanyId, string $module = 'facility'): array
     {
         $denied = [
             'ok' => false,
@@ -177,7 +177,7 @@ final class HisOrganizationAccess
         if ($requestedCompanyId !== null && $requestedCompanyId !== (int) $ctx['company_id']) {
             return $denied;
         }
-        if (!HisAccess::canOpenModule('facility')) {
+        if (!HisAccess::canOpenModule($module)) {
             return $denied;
         }
 
