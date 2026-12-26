@@ -2283,6 +2283,23 @@ window.HELP_CENTER_BUILTIN_BY_SLUG = {
             difficulty_level: 'beginner',
             views_count: 0,
             updated_at: '2026-12-26'
+        },
+        {
+            id: 'builtin-healthcare-practitioners-2',
+            category_slug: 'healthcare-practitioners',
+            title: 'HIS migration credentials stay out of chat',
+            overview: 'HIS schema migration uses a separate database account supplied only in the operator shell. Do not paste database passwords into chat or Help Center.',
+            content:
+            '<h2>What to do</h2>' +
+            '<p>HIS schema migration is an operator task. The runner reads the migrator username and password only from that command session. The environment file and deploy do not supply them. If a dry-run stops with <code>his_migrator_user_required</code>, the current session has not exported the migrator username. That error alone does not prove the database account is missing.</p>' +
+            '<h2>What not to send</h2>' +
+            '<p>Do not paste a database password into chat, a ticket, or Help Center. Do not use the HIS application account for migration, and do not grant that account migration privileges.</p>' +
+            '<h2>بالعربية</h2>' +
+            '<p>ترحيل مخطط النظام الصحي مهمة مشغّل. اسم حساب الترحيل وكلمته يُصدَّران في جلسة الأمر فقط. إذا توقف التشغيل التجريبي عند his_migrator_user_required فالجلسة لم تصدّر اسم الحساب، وهذا لا يثبت وحده أن الحساب غير موجود. لا تلصق كلمة مرور قاعدة البيانات في المحادثة. لا تستخدم حساب تطبيق النظام الصحي للترحيل.</p>',
+            estimated_time: 4,
+            difficulty_level: 'advanced',
+            views_count: 0,
+            updated_at: '2026-12-26'
         }
     ]
 };

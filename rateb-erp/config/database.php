@@ -87,6 +87,10 @@ if (!defined('DB_HOST') && !defined('DB_NAME')) {
             }
             [$key, $val] = explode('=', $line, 2);
             $key = trim($key);
+            // Migrator credentials are operator-shell only. Never import them from .env.
+            if ($key === 'RATEB_HIS_MIGRATOR_USER' || $key === 'RATEB_HIS_MIGRATOR_PASS') {
+                continue;
+            }
             if ($key !== '' && getenv($key) === false) {
                 putenv($key . '=' . trim($val, " \t\"'"));
             }

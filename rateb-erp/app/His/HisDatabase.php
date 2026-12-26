@@ -175,6 +175,10 @@ final class HisDatabase
         if ($migratorUser === '') {
             throw new PDOException('his_migrator_user_required');
         }
+        $appUser = self::configuredValue('RATEB_HIS_DB_USER');
+        if ($appUser !== '' && $migratorUser === $appUser) {
+            throw new PDOException('his_migrator_matches_application_user');
+        }
         $migratorPass = self::processValue('RATEB_HIS_MIGRATOR_PASS');
         if ($migratorPass === '') {
             throw new PDOException('his_migrator_password_required');
@@ -183,6 +187,49 @@ final class HisDatabase
         [$host, $port] = self::hostAndPort();
 
         return self::open(self::REQUIRED_NAME, $host, $port, $migratorUser, $migratorPass);
+    }
+
+    /**
+     * Presence check for the operator shell. Reports no credential values.
+     *
+     * @return array{
+     *   database_name_ok:bool,
+     *   application_user_present:bool,
+     *   migrator_user_present:bool,
+     *   migrator_password_present:bool,
+     *   migrator_matches_application_user:bool,
+     *   ready:bool,
+     *   blocked_reason:?string
+     * }
+     */
+    public static function migratorPreflight(): array
+    {
+        $nameError = self::databaseNameError();
+        $appUser = self::configuredValue('RATEB_HIS_DB_USER');
+        $migratorUser = self::processValue('RATEB_HIS_MIGRATOR_USER');
+        $migratorPass = self::processValue('RATEB_HIS_MIGRATOR_PASS');
+        $matches = $appUser !== '' && $migratorUser !== '' && $migratorUser === $appUser;
+
+        $reason = $nameError;
+        if ($reason === null && $migratorUser === '') {
+            $reason = 'his_migrator_user_required';
+        }
+        if ($reason === null && $matches) {
+            $reason = 'his_migrator_matches_application_user';
+        }
+        if ($reason === null && $migratorPass === '') {
+            $reason = 'his_migrator_password_required';
+        }
+
+        return [
+            'database_name_ok' => $nameError === null,
+            'application_user_present' => $appUser !== '',
+            'migrator_user_present' => $migratorUser !== '',
+            'migrator_password_present' => $migratorPass !== '',
+            'migrator_matches_application_user' => $matches,
+            'ready' => $reason === null,
+            'blocked_reason' => $reason,
+        ];
     }
 
     public static function disconnect(): void
@@ -308,6 +355,7 @@ final class HisDatabase
             'his_db_password_required',
             'his_migrator_user_required',
             'his_migrator_password_required',
+            'his_migrator_matches_application_user',
             'connected_name_mismatch',
         ];
 

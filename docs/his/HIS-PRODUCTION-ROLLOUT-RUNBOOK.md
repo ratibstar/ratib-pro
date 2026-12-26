@@ -123,15 +123,30 @@ Target: `admin_his` only. The runner refuses:
 - edited migrations (checksum check);
 - statements that reference `rateb_*` tables or another database.
 
+The login SSH environment is not expected to contain `RATEB_HIS_MIGRATOR_USER` or
+`RATEB_HIS_MIGRATOR_PASS`. Deploy does not set them. The dotenv bridge loads
+`RATEB_HIS_DB_*` from project-root `.env` and deliberately ignores the migrator keys.
+`php bin/his-migrate.php` then fails with `his_migrator_user_required` until the
+operator exports the migrator account in that same shell. That failure does not by
+itself prove the migrator account is missing. Confirm the account with the DBA
+query in the evidence package before creating anything.
+
 ```bash
 cd <deploy_root>/rateb-erp
 read -r  RATEB_HIS_MIGRATOR_USER && export RATEB_HIS_MIGRATOR_USER
 read -rs RATEB_HIS_MIGRATOR_PASS && export RATEB_HIS_MIGRATOR_PASS
+php bin/his-migrate-preflight.php   # presence only; prints no credential values
 export RATEB_HIS_MIGRATE_ALLOW_PRODUCTION=1
 php bin/his-migrate.php --target=admin_his --dry-run   # expect: Pending: 0001_his_foundation_schema.php
 php bin/his-migrate.php --target=admin_his             # expect: Applied: 0001_his_foundation_schema.php
 unset RATEB_HIS_MIGRATOR_USER RATEB_HIS_MIGRATOR_PASS RATEB_HIS_MIGRATE_ALLOW_PRODUCTION
 ```
+
+- Do not put the migrator variables in `.env`, Git, a ticket, or shell history.
+- Do not set `RATEB_HIS_MIGRATOR_USER` to the application account (`RATEB_HIS_DB_USER`).
+  The runner refuses that with `his_migrator_matches_application_user`.
+- Do not grant schema or migration privileges to the application account.
+- Practitioner migration `0003_his_practitioners.php` stays unapplied until a separate approval.
 
 - **Binary logging.** If `@@log_bin = 1` and `@@log_bin_trust_function_creators = 0`, `CREATE TRIGGER`
   fails for a non-SUPER account (error 1419). The runner checks this **before any DDL** and stops with

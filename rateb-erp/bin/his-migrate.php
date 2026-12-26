@@ -53,6 +53,16 @@ try {
         echo $line . PHP_EOL;
     }
 } catch (Throwable $e) {
-    fwrite(STDERR, 'HIS migration failed: ' . $e->getMessage() . PHP_EOL);
+    $code = $e->getMessage();
+    fwrite(STDERR, 'HIS migration failed: ' . $code . PHP_EOL);
+    $hint = match ($code) {
+        'his_migrator_user_required' => 'Export RATEB_HIS_MIGRATOR_USER in this shell for the approved run. The login environment, deploy, and project .env do not supply it. Do not use the HIS application database account.',
+        'his_migrator_password_required' => 'Export RATEB_HIS_MIGRATOR_PASS in this shell for the approved run. Do not write it to .env, Git, or the command line.',
+        'his_migrator_matches_application_user' => 'RATEB_HIS_MIGRATOR_USER must be a separate account from RATEB_HIS_DB_USER. Do not grant migration privileges to the application account.',
+        default => '',
+    };
+    if ($hint !== '') {
+        fwrite(STDERR, $hint . PHP_EOL);
+    }
     exit(1);
 }

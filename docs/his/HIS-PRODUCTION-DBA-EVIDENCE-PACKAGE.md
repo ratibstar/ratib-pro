@@ -91,6 +91,27 @@ Expected interpretation: 0 rows. The runbook says an anonymous `''@'localhost'` 
 
 If any row is returned, record `user` and `host`. Do not delete the account as part of this evidence collection.
 
+## 3a. HIS database accounts (read-only)
+
+This check does not assume a migrator account exists. Record the raw rows. Do not create, lock, or grant anything from this package.
+
+```sql
+SELECT user, host, account_locked FROM mysql.user
+ WHERE user LIKE '%his%' OR user LIKE '%migrat%'
+ ORDER BY user, host;
+```
+
+Also record grants for the application account named on the change ticket, without printing passwords:
+
+```sql
+SHOW GRANTS FOR 'admin_rateb_his_app'@'<HIS_APP_HOST>';
+```
+
+Expected interpretation:
+- The application account may exist. Its grants must not include `CREATE`, `ALTER`, `DROP`, `INDEX`, `REFERENCES`, or `TRIGGER` on `admin_his`.
+- A second account is the migrator only if the DBA identifies it as the schema owner created for `bin/his-migrate.php`. Absence of that second account is a recorded gap. It is not permission to reuse `admin_rateb_his_app` for migrations.
+- If `mysql.user` cannot be read, mark this item **NOT VERIFIED**.
+
 ## 4. ERP migrations 291 through 299
 
 Select database `admin_rateb-erp`.

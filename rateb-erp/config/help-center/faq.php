@@ -70,4 +70,13 @@ return [
         'a_en' => 'It shows company employees from HR, registered HIS practitioner profiles, and existing facility assignments. It distinguishes an employee from a registered practitioner. It does not create records, show national IDs or salaries, or open patient charts.',
         'keywords' => ['كادر طبي', 'نظرة الكادر', 'workforce overview', 'clinical workforce'],
     ],
+    [
+        'id' => 'faq-his-migration-credentials',
+        'module' => 'his',
+        'q_ar' => 'لماذا يتوقف ترحيل النظام الصحي عند his_migrator_user_required؟',
+        'q_en' => 'Why does HIS migration stop with his_migrator_user_required?',
+        'a_ar' => 'المشغّل يصدّر اسم حساب الترحيل وكلمته في جلسة الأمر فقط. ملف البيئة والنشر لا يحمّلان هذين المتغيرين. غيابهما من جلسة الدخول متوقع ولا يثبت أن حساب الترحيل غير موجود. لا يُستخدم حساب تطبيق النظام الصحي للترحيل.',
+        'a_en' => 'The operator exports the migrator username and password in the command session only. The environment file and deploy do not load those two variables. Their absence from the login session is expected and does not prove the migrator account is missing. The HIS application account is not used for migration.',
+        'keywords' => ['his_migrator_user_required', 'ترحيل النظام الصحي', 'migrator credentials'],
+    ],
 ];

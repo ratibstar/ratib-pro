@@ -35,6 +35,8 @@ if (!function_exists('rateb_env_load_bridge_dotenv')) {
             'RATEB_HIS_DB_NAME',
             'RATEB_HIS_DB_USER',
             'RATEB_HIS_DB_PASS',
+            // RATEB_HIS_MIGRATOR_USER and RATEB_HIS_MIGRATOR_PASS stay out of this allowlist.
+            // bin/his-migrate.php reads them only from the operator process environment.
             'RATEB_HEALTHCARE_MODE',
             'RATEB_PRO_DB_NAME',
             'RATEB_DB_PREFIX',

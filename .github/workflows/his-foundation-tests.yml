@@ -176,6 +176,7 @@ jobs:
           php tests/his/run-his-shell-tests.php
           php tests/his/run-theme-workspace-tests.php
           php tests/his/run-his-credential-isolation-tests.php
+          php tests/his/run-his-migrator-docs-tests.php
           php tests/his/run-his-probe-table-count-tests.php
 
       - name: Phase 4 foundation (isolated test databases)
@@ -297,6 +298,12 @@ jobs:
       - name: HIS rollout compatibility on MariaDB 10.11.18
         working-directory: rateb-erp
         run: php tests/foundation/run-his-mariadb-compat-tests.php
+
+      - name: HIS credential isolation on MariaDB 10.11.18
+        working-directory: rateb-erp
+        run: |
+          php tests/his/run-his-credential-isolation-tests.php
+          php tests/his/run-his-migrator-docs-tests.php
 
       - name: HIS probe operational table count on MariaDB 10.11.18
         working-directory: rateb-erp

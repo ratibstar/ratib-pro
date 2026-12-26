@@ -275,3 +275,25 @@ function help_center_healthcare_workforce_tutorials() {
 }
 
 }
+
+/**
+ * HIS migration credential guide. It stays in the healthcare-practitioners category
+ * and tells readers not to paste database passwords into chat.
+ *
+ * @return list<array{slug:string,title:string,overview:string,content:string,minutes:int}>
+ */
+if (!function_exists('help_center_his_migration_credential_tutorials')) {
+
+function help_center_his_migration_credential_tutorials() {
+    return [
+        [
+            'slug' => 'healthcare-his-migration-credentials',
+            'title' => 'HIS migration credentials stay out of chat',
+            'overview' => 'HIS schema migration uses a separate database account supplied only in the operator shell.',
+            'minutes' => 4,
+            'content' => '<h2>Operator session</h2><p>The HIS migration runner reads the migrator username and password only from the operator command session. The environment file and deploy do not supply them. A dry-run that stops with his_migrator_user_required means that session has not exported the migrator username. That error alone does not prove the database account is missing.</p><h2>Do not</h2><p>Do not paste a database password into chat. Do not use the HIS application account for migration, and do not grant that account migration privileges.</p><h2>بالعربية</h2><p>حساب ترحيل النظام الصحي يُصدَّر في جلسة الأمر فقط. لا تلصق كلمة مرور قاعدة البيانات في المحادثة. لا تستخدم حساب التطبيق للترحيل.</p>',
+        ],
+    ];
+}
+
+}
