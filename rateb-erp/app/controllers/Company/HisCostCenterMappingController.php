@@ -3,39 +3,74 @@ declare(strict_types=1);
 
 namespace Rateb\App\Controllers\Company;
 
+use PDO;
 use Rateb\App\Core\Controller;
 use Rateb\App\Core\Csrf;
 use Rateb\App\Core\Database;
+use Rateb\App\Foundation\DatabaseHisScopeSource;
+use Rateb\App\Foundation\ErpRbacHisPermissionSource;
 use Rateb\App\Foundation\HisAuditFailure;
 use Rateb\App\Foundation\HisAuthorizationService;
+use Rateb\App\Foundation\HisCostCenterMappingAccess;
 use Rateb\App\Foundation\HisCostCenterMappingService;
 use Rateb\App\Foundation\OrganizationStructureService;
 use Rateb\App\Foundation\SensitiveAuditService;
 use Rateb\App\His\HisAccess;
 use Rateb\App\His\HisDatabase;
+use RuntimeException;
 use Throwable;
 
 /**
  * Healthcare cost-center mapping.
- * Financial rows stay in the ERP database. Super Admin does not receive tenant mapping records.
+ * Financial rows stay in the ERP database.
+ * Platform Super Admin administers a selected company. Tenant users stay in their own company.
+ * This module does not open clinical charts.
  */
 final class HisCostCenterMappingController extends Controller
 {
+    private static ?PDO $testHis = null;
+
+    private static bool $httpTest = false;
+
+    private int $redirectCompanyId = 0;
+
+    private bool $redirectPlatform = false;
+
+    /**
+     * Local HTTP tests only. Production never sets RATEB_HIS_MAPPING_HTTP_TEST.
+     */
+    public static function enableHttpTestSeam(PDO $his): void
+    {
+        if (!self::httpTestSeamAllowed()) {
+            throw new RuntimeException('mapping test seam disabled');
+        }
+        self::$testHis = $his;
+        self::$httpTest = true;
+    }
+
     public function show(): void
     {
-        if ($this->platformBoundary()) {
-            $this->view('his/cost-center-mapping', [
-                'title' => __('his_nav_cost_center_mapping'),
-                'platform' => true,
-                'csrf' => Csrf::token(),
-            ], 'main');
-            return;
-        }
-        $ctx = $this->tenantContext(false);
-        if ($ctx === null) {
+        $gate = $this->gate(false);
+        if ($gate === null) {
             $this->notFound();
             return;
         }
+        $this->rememberRedirect($gate);
+        $access = $this->access();
+        if ($gate['needs_company']) {
+            $this->view('his/cost-center-mapping', [
+                'title' => __('his_nav_cost_center_mapping'),
+                'platform' => true,
+                'needsCompany' => true,
+                'companies' => $access->companies(),
+                'selectedCompanyId' => 0,
+                'csrf' => Csrf::token(),
+                'basePath' => $this->basePath(),
+            ], $this->pageLayout());
+            return;
+        }
+
+        $ctx = $this->contextFromGate($gate);
         if (!$this->audit($ctx, 'his_cost_center_mapping_listed', 'list', $ctx['branch_id'])) {
             $this->unavailable();
             return;
@@ -51,15 +86,14 @@ final class HisCostCenterMappingController extends Controller
         $units = [];
         $costCenters = [];
         $blocked = null;
-        $canManage = $this->canManage();
         try {
-            $allowed = $this->allowedBranches($ctx);
+            $allowed = $this->allowedBranches($gate);
             $service = $this->service();
             $rows = $service->list($ctx['company_id'], $filters, $allowed);
-            $org = new OrganizationStructureService(Database::connection(), HisDatabase::connection());
+            $org = new OrganizationStructureService($this->erp(), $this->his());
             $facilities = array_values(array_filter(
                 $org->facilities($ctx['company_id']),
-                fn (array $facility): bool => $this->facilityAllowed($ctx, (int) $facility['id'])
+                fn (array $facility): bool => $this->facilityAllowed($gate, (int) $facility['id'])
             ));
             $branchForUnits = (int) ($filters['branch_id'] ?? 0);
             if ($branchForUnits < 1 && $ctx['branch_id'] !== null) {
@@ -70,7 +104,7 @@ final class HisCostCenterMappingController extends Controller
                 $facilities
             );
             foreach ($unitFacilities as $facilityId) {
-                if ($facilityId > 0 && $this->facilityAllowed($ctx, $facilityId)) {
+                if ($facilityId > 0 && $this->facilityAllowed($gate, $facilityId)) {
                     foreach ($org->unitsForFacility($ctx['company_id'], $facilityId) as $unit) {
                         $units[] = $unit;
                     }
@@ -87,20 +121,23 @@ final class HisCostCenterMappingController extends Controller
 
         $this->view('his/cost-center-mapping', [
             'title' => __('his_nav_cost_center_mapping'),
-            'platform' => false,
+            'platform' => $gate['platform'],
+            'needsCompany' => false,
+            'companies' => $gate['platform'] ? $access->companies() : [],
+            'selectedCompanyId' => $ctx['company_id'],
             'filters' => $filters,
             'rows' => $rows,
             'detail' => $detail,
             'facilities' => $facilities,
             'units' => $units,
             'costCenters' => $costCenters,
-            'canManage' => $canManage,
+            'canManage' => $gate['can_manage'],
             'blocked' => $blocked,
             'saved' => isset($_GET['saved']) && (string) $_GET['saved'] === '1',
             'error' => self::noticeCode($_GET['error'] ?? null),
             'csrf' => Csrf::token(),
             'basePath' => $this->basePath(),
-        ], 'main');
+        ], $this->pageLayout());
     }
 
     public function save(): void
@@ -144,22 +181,24 @@ final class HisCostCenterMappingController extends Controller
     /** @param callable(array{user_id:int, company_id:int, branch_id:?int}, ?array, HisCostCenterMappingService): array{0:string,1:array<string,mixed>} $work */
     private function write(callable $work): void
     {
-        if ($this->platformBoundary() || $this->tenantContext(true) === null) {
+        $gate = $this->gate(true);
+        if ($gate === null) {
             $this->notFound();
             return;
         }
+        $this->rememberRedirect($gate);
         if (!$this->validateCsrf()) {
             $this->back('csrf_invalid');
             return;
         }
-        $ctx = $this->tenantContext(true);
-        if ($ctx === null) {
-            $this->notFound();
-            return;
-        }
+        $ctx = $this->contextFromGate($gate);
         try {
-            $allowed = $this->allowedBranches($ctx);
+            $allowed = $this->allowedBranches($gate);
             [$action, $row] = $work($ctx, $allowed, $this->service());
+            if ((int) ($row['company_id'] ?? 0) !== $ctx['company_id']) {
+                $this->notFound();
+                return;
+            }
             if (!$this->audit($ctx, $action, (string) $row['id'], (int) $row['branch_id'], [
                 'org_unit_id' => (int) $row['org_unit_id'],
                 'cost_center_id' => (int) $row['cost_center_id'],
@@ -176,62 +215,87 @@ final class HisCostCenterMappingController extends Controller
         $this->back(null, true);
     }
 
-    private function service(): HisCostCenterMappingService
+    /**
+     * @return array{ok:bool, platform:bool, needs_company:bool, can_manage:bool, user_id:int, company_id:int, branch_id:?int}|null
+     */
+    private function gate(bool $manage): ?array
     {
-        return new HisCostCenterMappingService(Database::connection(), HisDatabase::connection());
-    }
-
-    private function platformBoundary(): bool
-    {
-        if (HisAccess::platformAdminShell()) {
-            return true;
-        }
-
-        return function_exists('rateb_is_super_admin') && rateb_is_super_admin();
-    }
-
-    /** @return array{user_id:int, company_id:int, branch_id:?int}|null */
-    private function tenantContext(bool $manage): ?array
-    {
-        if ($this->platformBoundary()) {
+        if (HisAccess::disabledByOperator()) {
             return null;
         }
-        $ctx = HisAccess::context();
-        if ($ctx === null) {
-            return null;
-        }
-        if ($manage ? !$this->canManage() : !$this->canView()) {
+        try {
+            $access = $this->access();
+            $decision = $access->authorize($manage, $access->requestedCompanyId());
+        } catch (Throwable) {
             return null;
         }
 
-        return $ctx;
+        return !empty($decision['ok']) ? $decision : null;
     }
 
-    private function canView(): bool
+    /** @param array{user_id:int, company_id:int, branch_id:?int, platform:bool} $gate */
+    private function rememberRedirect(array $gate): void
     {
-        return function_exists('rateb_can') && rateb_can('accounting.view');
-    }
-
-    private function canManage(): bool
-    {
-        return function_exists('rateb_can') && rateb_can('accounting.manage');
+        $this->redirectPlatform = !empty($gate['platform']);
+        $this->redirectCompanyId = (int) $gate['company_id'];
     }
 
     /**
-     * @param array{user_id:int, company_id:int, branch_id:?int} $ctx
+     * @param array{user_id:int, company_id:int, branch_id:?int} $gate
+     * @return array{user_id:int, company_id:int, branch_id:?int}
+     */
+    private function contextFromGate(array $gate): array
+    {
+        return [
+            'user_id' => (int) $gate['user_id'],
+            'company_id' => (int) $gate['company_id'],
+            'branch_id' => $gate['branch_id'],
+        ];
+    }
+
+    private function access(): HisCostCenterMappingAccess
+    {
+        return new HisCostCenterMappingAccess($this->erp());
+    }
+
+    private function service(): HisCostCenterMappingService
+    {
+        return new HisCostCenterMappingService($this->erp(), $this->his());
+    }
+
+    private function erp(): PDO
+    {
+        return Database::connection();
+    }
+
+    private function his(): PDO
+    {
+        if (self::$testHis instanceof PDO && self::httpTestSeamAllowed()) {
+            return self::$testHis;
+        }
+
+        return HisDatabase::connection();
+    }
+
+    /**
+     * @param array{platform:bool, company_id:int, user_id:int, branch_id:?int} $gate
      * @return list<int>
      */
-    private function allowedBranches(array $ctx): array
+    private function allowedBranches(array $gate): array
     {
+        if (!empty($gate['platform'])) {
+            return $this->access()->activeFacilityIds((int) $gate['company_id']);
+        }
+        $ctx = $this->contextFromGate($gate);
         if ($ctx['branch_id'] !== null) {
-            return $this->facilityAllowed($ctx, $ctx['branch_id']) ? [$ctx['branch_id']] : [];
+            return $this->facilityAllowed($gate, $ctx['branch_id']) ? [$ctx['branch_id']] : [];
         }
         try {
-            $org = new OrganizationStructureService(Database::connection(), HisDatabase::connection());
+            $org = new OrganizationStructureService($this->erp(), $this->his());
             $ids = [];
             foreach ($org->facilities($ctx['company_id']) as $facility) {
                 $id = (int) ($facility['id'] ?? 0);
-                if ($id > 0 && $this->facilityAllowed($ctx, $id)) {
+                if ($id > 0 && $this->facilityAllowed($gate, $id)) {
                     $ids[] = $id;
                 }
             }
@@ -242,12 +306,16 @@ final class HisCostCenterMappingController extends Controller
         }
     }
 
-    /** @param array{user_id:int, company_id:int, branch_id:?int} $ctx */
-    private function facilityAllowed(array $ctx, int $branchId): bool
+    /** @param array{platform:bool, company_id:int, user_id:int, branch_id:?int} $gate */
+    private function facilityAllowed(array $gate, int $branchId): bool
     {
         if ($branchId < 1) {
             return false;
         }
+        if (!empty($gate['platform'])) {
+            return in_array($branchId, $this->access()->activeFacilityIds((int) $gate['company_id']), true);
+        }
+        $ctx = $this->contextFromGate($gate);
         if ($ctx['branch_id'] !== null && $ctx['branch_id'] !== $branchId) {
             return false;
         }
@@ -255,7 +323,13 @@ final class HisCostCenterMappingController extends Controller
             return false;
         }
         try {
-            return HisAuthorizationService::forRuntime()->canAccessFacility($ctx['user_id'], $ctx['company_id'], $branchId);
+            $erp = $this->erp();
+            $authz = new HisAuthorizationService(
+                new ErpRbacHisPermissionSource($erp),
+                new DatabaseHisScopeSource($erp, fn (): PDO => $this->his())
+            );
+
+            return $authz->canAccessFacility($ctx['user_id'], $ctx['company_id'], $branchId);
         } catch (Throwable) {
             return false;
         }
@@ -268,7 +342,10 @@ final class HisCostCenterMappingController extends Controller
     private function audit(array $ctx, string $action, string $resourceId, ?int $branchId, ?array $payload = null): bool
     {
         try {
-            SensitiveAuditService::forHis()->append(
+            $audit = self::$testHis instanceof PDO && self::httpTestSeamAllowed()
+                ? new SensitiveAuditService($this->his())
+                : SensitiveAuditService::forHis();
+            $audit->append(
                 $ctx['company_id'],
                 $ctx['user_id'],
                 $action,
@@ -300,6 +377,9 @@ final class HisCostCenterMappingController extends Controller
     private function back(?string $error, bool $saved = false): void
     {
         $query = [];
+        if ($this->redirectPlatform && $this->redirectCompanyId > 0) {
+            $query['company_id'] = $this->redirectCompanyId;
+        }
         if ($saved) {
             $query['saved'] = '1';
         }
@@ -313,11 +393,40 @@ final class HisCostCenterMappingController extends Controller
         $this->redirect($url);
     }
 
+    private function pageLayout(): ?string
+    {
+        return self::$httpTest && self::httpTestSeamAllowed() ? null : 'main';
+    }
+
+    protected function notFound(): void
+    {
+        if (self::$httpTest && self::httpTestSeamAllowed()) {
+            http_response_code(404);
+            header('Content-Type: text/plain; charset=UTF-8');
+            echo 'Not found';
+            exit;
+        }
+        parent::notFound();
+    }
+
     private function unavailable(): void
     {
         http_response_code(503);
         header('Content-Type: text/plain; charset=UTF-8');
         echo __('his_audit_unavailable');
+    }
+
+    private static function httpTestSeamAllowed(): bool
+    {
+        if (getenv('RATEB_HIS_MAPPING_HTTP_TEST') !== '1') {
+            return false;
+        }
+        if (!in_array(PHP_SAPI, ['cli', 'cli-server'], true)) {
+            return false;
+        }
+        $remote = (string) ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1');
+
+        return $remote === '' || in_array($remote, ['127.0.0.1', '::1'], true);
     }
 
     /** @return list<string> */

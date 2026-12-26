@@ -42,6 +42,9 @@ require_once $root . '/app/Core/Bootstrap.php';
 use Rateb\App\Foundation\DatabaseHisScopeSource;
 use Rateb\App\Foundation\ErpRbacHisPermissionSource;
 use Rateb\App\Foundation\HisAuthorizationService;
+use Rateb\App\Core\Auth;
+use Rateb\App\Core\Database;
+use Rateb\App\Foundation\HisCostCenterMappingAccess;
 use Rateb\App\Foundation\HisCostCenterMappingService;
 use Rateb\App\Foundation\HisPermissionCatalog;
 use Rateb\App\Foundation\HisRoleChangeAudit;
@@ -102,6 +105,7 @@ INSERT INTO rateb_companies VALUES (1,'Synthetic Hospital A','syn-a','active'),(
 INSERT INTO rateb_branches VALUES (10,1,'A Main','A-MAIN','active'),(11,1,'A North','A-NORTH','active'),(20,2,'B Main','B-MAIN','active');
 INSERT INTO rateb_users VALUES
  (1,1,'Physician A','phys@test.invalid',0,'active'),
+ (4,NULL,'Platform Admin','platform@test.invalid',1,'active'),
  (7,1,'Accountant A','acct@test.invalid',0,'active'),
  (8,1,'Viewer A','view@test.invalid',0,'active'),
  (9,1,'Restricted A','rest@test.invalid',0,'active'),
@@ -207,8 +211,10 @@ HisAccess::configure(null, static fn (): ?array => null, static fn (): bool => f
 $check('guest cannot open cost center mapping', HisAccess::canOpenModule('cost-center-mapping') === false);
 HisAccess::configure(null, null, null);
 $check('mapping writes validate CSRF', str_contains($controller, 'validateCsrf()'));
-$check('mapping controller requires existing accounting permissions', str_contains($controller, "rateb_can('accounting.view')") && str_contains($controller, "rateb_can('accounting.manage')"));
-$check('platform Super Admin does not receive tenant mapping records', str_contains($controller, 'rateb_is_super_admin') && str_contains($controller, 'platformAdminShell()') && str_contains($view, 'his_cc_map_platform_note'));
+$accessSource = (string) file_get_contents($root . '/app/Foundation/HisCostCenterMappingAccess.php');
+$check('mapping controller requires existing accounting permissions', str_contains($accessSource, "rateb_can('accounting.view')") && str_contains($accessSource, "rateb_can('accounting.manage')"));
+$check('platform Super Admin uses an explicit cross-tenant mapping path', str_contains($controller, 'HisCostCenterMappingAccess') && str_contains($view, 'name="company_id"') && str_contains($view, 'his_cc_map_select_company'));
+$check('mapping page no longer hides tenant records from Platform Super Admin', !str_contains($view, 'does not list tenant mapping records') && str_contains((string) file_get_contents($root . '/config/lang/en.php'), 'Platform Super Admin selects a company'));
 $check('mapping changes are audited on the existing chain', str_contains($controller, 'his_cost_center_mapping_created') && str_contains($controller, 'his_cost_center_mapping_updated') && str_contains($controller, 'his_cost_center_mapping_deactivated'));
 $check('mapping routes expose no delete handler', !str_contains($routes, 'cost-center-mapping/delete') && !str_contains($ops, 'cost-center-mapping/delete'));
 $check('clinical charts stay closed', HisAccess::clinicalOpen() === false);
@@ -300,6 +306,66 @@ $check('restricted facility list still hides the north mapping', count($service-
 
 $check('mapping changes are recorded on the HIS hash chain', $audit->verifyChain(1)['ok'] === true && $audit->verifyChain(1)['entries'] === 4);
 $check('existing cost center rows stay unchanged', (int) $erp->query('SELECT COUNT(*) FROM rateb_cost_centers')->fetchColumn() === 4);
+
+Database::useConnectionOverride(['host' => $host, 'port' => $port, 'user' => $user, 'pass' => $password, 'db' => $erpDb]);
+$access = new HisCostCenterMappingAccess($erp);
+$signIn = static function (?int $userId, bool $super, int $companyId) use (&$context): void {
+    $_SESSION = [];
+    Auth::clearUserCache();
+    if (function_exists('rateb_ops_company_request_state_reset')) {
+        rateb_ops_company_request_state_reset();
+    }
+    if ($userId === null) {
+        $context = null;
+        return;
+    }
+    $_SESSION['rateb_user_id'] = $userId;
+    $_SESSION['rateb_is_super_admin'] = $super ? 1 : 0;
+    $_SESSION['rateb_company_id'] = $companyId;
+    $context = $companyId > 0 ? ['user_id' => $userId, 'company_id' => $companyId, 'branch_id' => null] : null;
+};
+$context = null;
+HisAccess::configure($authz, static function () use (&$context): ?array {
+    return $context;
+}, static fn (): bool => false);
+
+$signIn(4, true, 0);
+$platformCompanies = $access->companies();
+$check('platform Super Admin can list every company', count($platformCompanies) === 2);
+$platformA = $access->authorize(true, 1);
+$platformB = $access->authorize(true, 2);
+$check('platform Super Admin can manage mappings for company A', $platformA['ok'] && $platformA['platform'] && $platformA['company_id'] === 1 && $platformA['can_manage']);
+$check('platform Super Admin can manage mappings for company B', $platformB['ok'] && $platformB['company_id'] === 2);
+$check('platform Super Admin must select a company before records load', $access->authorize(false, null)['needs_company'] === true);
+$check('platform Super Admin write without a company is rejected', $access->authorize(true, null)['ok'] === false);
+$check('platform Super Admin cannot select a missing company', $access->authorize(false, 999)['ok'] === false);
+$mapB = $service->create(2, 4, ['branch_id' => 20, 'org_unit_id' => (int) $his->query("SELECT id FROM his_org_units WHERE code = 'DEP-C'")->fetchColumn(), 'cost_center_id' => 200], [20]);
+$check('platform Super Admin can create a mapping in another company', (int) $mapB['company_id'] === 2);
+$check('company A list does not include company B mapping', $service->find(1, (int) $mapB['id'], [10, 11]) === null);
+$check('selected company B list returns that company mapping', count($service->list(2, [], [20])) === 1);
+
+$signIn(7, false, 1);
+$tenantOwn = $access->authorize(true, 1);
+$check('tenant accountant can manage only the authorized company', $tenantOwn['ok'] && !$tenantOwn['platform'] && $tenantOwn['company_id'] === 1);
+$check('tenant accountant cannot list platform companies', $access->companies() === []);
+$check('tenant accountant cross-tenant company selection is rejected', $access->authorize(false, 2)['ok'] === false && $access->authorize(true, 2)['ok'] === false);
+$check('tenant accountant cannot read another company mapping', $service->find(1, (int) $mapB['id'], [10, 11]) === null);
+
+$signIn(8, false, 1);
+$check('tenant viewer can read own company and cannot manage', $access->authorize(false, null)['ok'] === true && $access->authorize(true, null)['ok'] === false);
+
+$signIn(1, false, 1);
+$check('physician without accounting permission cannot open mappings', $access->authorize(false, null)['ok'] === false);
+
+$signIn(null, false, 0);
+$check('guest mapping authorization is rejected', $access->authorize(false, 1)['ok'] === false);
+$check('clinical charts stay closed for platform mapping administration', HisAccess::clinicalOpen() === false);
+HisAccess::configure(null, null, null);
+Database::clearConnectionOverride();
+
+$http = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($root . '/tests/foundation/run-his-cost-center-mapping-http-tests.php');
+passthru($http, $httpCode);
+$check('direct HTTP mapping authorization suite', $httpCode === 0);
 
 HisRoleChangeAudit::useAuditFactory(null);
 if (getenv('HIS_TEST_KEEP_DB') !== '1') {
