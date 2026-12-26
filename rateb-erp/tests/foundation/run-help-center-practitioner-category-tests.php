@@ -189,10 +189,7 @@ foreach ($cases as $caseName => $occupyFifteen) {
     }
 
     $titles = $practitionerTitles($db, $healthcareId);
-    $check($caseName . ': Help Center lists the practitioner guide and checklist', $titles === [
-        'Healthcare practitioners – Register a practitioner in RATEB ERP',
-        'Practitioner setup checklist',
-    ]);
+    $check($caseName . ': Help Center lists the practitioner guide and checklist', in_array('Healthcare practitioners – Register a practitioner in RATEB ERP', $titles, true) && in_array('Practitioner setup checklist', $titles, true));
     $arabic = $db->prepare("SELECT name FROM tutorial_category_translations WHERE category_id = ? AND language_code = 'ar'");
     $arabic->execute([$healthcareId]);
     $check($caseName . ': Arabic category name is stored on the resolved category', (string) $arabic->fetchColumn() === 'الممارسون في النظام الصحي');

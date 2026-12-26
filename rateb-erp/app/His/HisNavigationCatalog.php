@@ -164,7 +164,7 @@ final class HisNavigationCatalog
                 self::erp('medical-devices', 'his_nav_medical_devices', 'stethoscope', 'medical-devices', 'medical_devices'),
             ]),
             self::group('workforce', 'his_nav_group_workforce', 'user-round-cog', $all, [
-                self::item('workforce', 'his_nav_workforce', 'user-round', self::PARTIAL, 'his/workforce'),
+                self::item('workforce', 'his_nav_workforce', 'user-round', self::EXISTING, 'his/workforce'),
                 self::erp('employees', 'his_nav_employees', 'users', 'hr/employees', 'hr'),
                 self::erp('users', 'his_nav_users', 'user-check', 'users', 'access_control', 'access.manage', false, 'users'),
                 self::erp('hr', 'his_nav_hr', 'briefcase', 'hr', 'hr'),
