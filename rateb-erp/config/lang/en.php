@@ -5639,6 +5639,8 @@ return [
     'his_cc_map_select_facility_hint' => 'Select a facility to load its organizational units.',
     'his_cc_map_no_units' => 'This facility has no organizational units yet. Place the company\'s existing HR departments on the facility setup page. Units are not created automatically.',
     'his_cc_map_open_setup' => 'Open facility setup',
+    'his_cc_map_no_cost_centers' => 'This company has no active cost centers for its facilities. Cost centers are created in Accounting and are not created automatically. Deactivated or deleted cost centers, and cost centers linked to a facility outside this company, are not listed.',
+    'his_cc_map_open_cost_centers' => 'Open cost centers',
     'his_cc_map_activate' => 'Activate',
     'his_cc_map_deactivate' => 'Deactivate',
     'his_cc_map_status_active' => 'Active',

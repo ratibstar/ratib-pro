@@ -35,6 +35,10 @@ $setupUrl = rateb_app_url($setupPath);
 if ($setupQuery !== []) {
     $setupUrl .= (str_contains($setupUrl, '?') ? '&' : '?') . http_build_query($setupQuery);
 }
+$costCenterSetupUrl = rateb_app_url('cost-centers');
+if ($platform && $selectedCompanyId > 0 && !str_contains($costCenterSetupUrl, 'company_id=')) {
+    $costCenterSetupUrl .= (str_contains($costCenterSetupUrl, '?') ? '&' : '?') . http_build_query(['company_id' => $selectedCompanyId]);
+}
 $unitLabel = static function (array $unit): string {
     $label = trim((string) ($unit['display_name'] ?? ''));
     if ($label === '') {
@@ -145,6 +149,12 @@ $label = static function (array $row, string $en, string $ar) use ($isAr): strin
                     </div>
                 </form>
                 <p class="text-muted small mt-2 mb-0"><?php echo $esc(__('his_cc_map_note')); ?></p>
+                <?php if ($blocked === null && $costCenters === []) { ?>
+                <div class="alert alert-info mt-3 mb-0" id="his-cc-map-cost-center-empty">
+                    <?php echo $esc(__('his_cc_map_no_cost_centers')); ?>
+                    <a class="alert-link" id="his-cc-map-cost-center-setup-link" href="<?php echo $esc($costCenterSetupUrl); ?>"><?php echo $esc(__('his_cc_map_open_cost_centers')); ?></a>
+                </div>
+                <?php } ?>
                 <div class="alert alert-info mt-3 mb-0" id="his-cc-map-unit-empty"<?php echo ($selectedBranchId > 0 && $units === []) ? '' : ' hidden'; ?>>
                     <?php echo $esc(__('his_cc_map_no_units')); ?>
                     <a class="alert-link" id="his-cc-map-setup-link" href="<?php echo $esc($setupUrl); ?>" data-setup-base="<?php echo $esc(rateb_app_url($setupPath)); ?>"><?php echo $esc(__('his_cc_map_open_setup')); ?></a>
