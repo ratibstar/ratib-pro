@@ -131,6 +131,7 @@ final class ProductionResetRunner
         'rateb_approval_workflow_steps',
         'rateb_approval_workflows',
         'rateb_chart_of_accounts',
+        'rateb_his_cost_center_maps',
         'rateb_cost_centers',
         'rateb_bank_accounts',
         'rateb_fiscal_periods',

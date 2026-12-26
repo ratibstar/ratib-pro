@@ -142,6 +142,7 @@ final class HisNavigationCatalog
                 self::item('pediatrics', 'his_nav_pediatrics', 'users', self::PLANNED),
             ]),
             self::group('revenue', 'his_nav_group_revenue', 'receipt', $billing, [
+                self::item('cost-center-mapping', 'his_nav_cost_center_mapping', 'network', self::EXISTING, 'his/cost-center-mapping'),
                 self::item('billing', 'his_nav_billing', 'receipt', self::PARTIAL, 'his/billing'),
                 self::item('price-list', 'his_nav_price_list', 'clipboard-list', self::PLANNED),
                 self::item('charge-capture', 'his_nav_charge_capture', 'file-spreadsheet', self::PLANNED),

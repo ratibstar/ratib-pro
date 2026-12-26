@@ -23,6 +23,7 @@ use Rateb\App\Controllers\Company\BranchFinancialReportsController;
 use Rateb\App\Controllers\Admin\AccountingControlController;
 use Rateb\App\Controllers\Company\InterBranchTransfersController;
 use Rateb\App\Controllers\Company\AccountingDashboardController as CompanyAccountingDashboardController;
+use Rateb\App\Controllers\Company\HisCostCenterMappingController as CompanyHisCostCenterMappingController;
 use Rateb\App\Controllers\Company\HrDashboardController;
 use Rateb\App\Controllers\Company\HrApprovalInboxController;
 use Rateb\App\Controllers\Company\HrEmployeesController;
@@ -1101,6 +1102,9 @@ $router->post($app('bank-accounts/bulk-delete'), [CompanyBankAccountsController:
 $router->post($app('bank-accounts/{id}'), [CompanyBankAccountsController::class, 'update'], rateb_erp_mw('accounting', 'accounting.manage', 'bank-accounts'));
 $router->post($app('bank-accounts/{id}/delete'), [CompanyBankAccountsController::class, 'destroy'], rateb_erp_mw('accounting', 'accounting.manage', 'bank-accounts'));
 
+$router->get($app('accounting/cost-center-mapping'), [CompanyHisCostCenterMappingController::class, 'show'], rateb_erp_mw('accounting', 'accounting.view', 'cost-center-mapping'));
+$router->post($app('accounting/cost-center-mapping/save'), [CompanyHisCostCenterMappingController::class, 'save'], rateb_erp_mw('accounting', 'accounting.manage', 'cost-center-mapping'));
+$router->post($app('accounting/cost-center-mapping/status'), [CompanyHisCostCenterMappingController::class, 'status'], rateb_erp_mw('accounting', 'accounting.manage', 'cost-center-mapping'));
 $router->get($app('cost-centers'), [CompanyCostCentersController::class, 'index'], rateb_erp_mw('accounting', '', 'cost-centers'));
 $router->get($app('cost-centers/create'), [CompanyCostCentersController::class, 'create'], rateb_erp_mw('accounting', 'accounting.manage', 'cost-centers'));
 $router->post($app('cost-centers'), [CompanyCostCentersController::class, 'store'], rateb_erp_mw('accounting', 'accounting.manage', 'cost-centers'));

@@ -115,6 +115,10 @@ final class HisController extends Controller
             (new HisMasterDataController())->show();
             return;
         }
+        if ($slug === 'cost-center-mapping') {
+            (new HisCostCenterMappingController())->show();
+            return;
+        }
 
         if (in_array($slug, self::AUDITED_MODULES, true)
             && !(HisAccess::platformAdminShell() && HisAccess::context() === null)
