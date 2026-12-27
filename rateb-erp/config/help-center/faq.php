@@ -79,4 +79,13 @@ return [
         'a_en' => 'The operator exports the migrator username and password in the command session only. The environment file and deploy do not load those two variables. Their absence from the login session is expected and does not prove the migrator account is missing. The HIS application account is not used for migration.',
         'keywords' => ['his_migrator_user_required', 'ترحيل النظام الصحي', 'migrator credentials'],
     ],
+    [
+        'id' => 'faq-his-facility-assignment',
+        'module' => 'his',
+        'q_ar' => 'كيف أعيّن مستخدماً لوحدة في منشأة؟',
+        'q_en' => 'How do I assign a user to a unit in a facility?',
+        'a_ar' => 'افتح النظام الصحي ثم المنشآت والأقسام، أو الأساس المشترك ثم المنشآت. اختر الشركة إن كنت مسؤول المنصة، ثم المنشأة. عيّن مستخدماً نشطاً من الشركة إلى وحدة نشطة. القائمة تعرض اسم المستخدم واسم المنشأة واسم الوحدة. يمكن تحديث التعيين إلى وحدة أخرى في المنشأة نفسها أو إلغاؤه. اسم القسم يبقى في الموارد البشرية. الصلاحية المطلوبة هي إدارة أساس النظام الصحي، وهي لا تفتح ملف مريض.',
+        'a_en' => 'Open the healthcare system, then Facilities and departments, or Shared foundation and then Facilities. Choose the company if you are the platform administrator, then choose the facility. Assign an active user of that company to an active unit. The list shows the user name, facility name, and unit name. The assignment can be moved to another unit in the same facility or revoked. A department name stays in HR. The required permission is HIS foundation administration, and it does not open a patient chart.',
+        'keywords' => ['تعيين وحدة', 'منشأة', 'عيادة', 'unit assignment', 'facility', 'clinic'],
+    ],
 ];

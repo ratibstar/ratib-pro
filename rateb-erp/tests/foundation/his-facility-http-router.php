@@ -119,6 +119,26 @@ if ($method === 'POST' && $path === '/admin/his/facility/location') {
     $controller->storeLocation();
     return true;
 }
+if ($method === 'POST' && $path === '/admin/his/facility/location/update') {
+    $controller->updateLocation();
+    return true;
+}
+if ($method === 'POST' && $path === '/admin/his/facility/status') {
+    $controller->updateStatus();
+    return true;
+}
+if ($method === 'POST' && $path === '/admin/his/facility/assign') {
+    $controller->assignUser();
+    return true;
+}
+if ($method === 'POST' && $path === '/admin/his/facility/assign/update') {
+    $controller->updateAssignment();
+    return true;
+}
+if ($method === 'POST' && $path === '/admin/his/facility/assign/revoke') {
+    $controller->revokeAssignment();
+    return true;
+}
 
 http_response_code(404);
 echo 'Not found';

@@ -145,6 +145,23 @@ $facilityQuery = static function (array $query) use ($facilityBase, $platform, $
                                     <td><?php echo $esc($unit['status'] ?? ''); ?></td>
                                     <?php if ($canWrite) { ?>
                                         <td>
+                                            <?php if (($unit['unit_type'] ?? '') !== 'department') { ?>
+                                                <form method="post" action="<?php echo $esc(rateb_app_url('his/facility/location/update')); ?>" class="row g-1 mb-1">
+                                                    <input type="hidden" name="_csrf" value="<?php echo $esc($csrf); ?>">
+                                                    <?php if ($platform) { ?><input type="hidden" name="company_id" value="<?php echo (int) $selectedCompanyId; ?>"><?php } ?>
+                                                    <input type="hidden" name="branch_id" value="<?php echo (int) $selected['id']; ?>">
+                                                    <input type="hidden" name="unit_id" value="<?php echo (int) $unit['id']; ?>">
+                                                    <div class="col-auto">
+                                                        <input class="form-control form-control-sm" name="name" maxlength="150" required value="<?php echo $esc((string) ($unit['name'] ?? '')); ?>" aria-label="<?php echo $esc(__('his_facility_name')); ?>">
+                                                    </div>
+                                                    <div class="col-auto">
+                                                        <input class="form-control form-control-sm" name="name_ar" maxlength="150" value="<?php echo $esc((string) ($unit['name_ar'] ?? '')); ?>" aria-label="<?php echo $esc(__('his_facility_name_ar')); ?>">
+                                                    </div>
+                                                    <div class="col-auto">
+                                                        <button class="btn btn-outline-primary btn-sm" type="submit"><?php echo $esc(__('his_facility_save_name')); ?></button>
+                                                    </div>
+                                                </form>
+                                            <?php } ?>
                                             <form method="post" action="<?php echo $esc(rateb_app_url('his/facility/status')); ?>" class="d-inline">
                                                 <input type="hidden" name="_csrf" value="<?php echo $esc($csrf); ?>">
                                                 <?php if ($platform) { ?><input type="hidden" name="company_id" value="<?php echo (int) $selectedCompanyId; ?>"><?php } ?>
@@ -232,14 +249,66 @@ $facilityQuery = static function (array $query) use ($facilityBase, $platform, $
             <div class="rateb-card mb-3">
                 <div class="rateb-card-body">
                     <h2 class="h6 mb-2"><?php echo $esc(__('his_facility_assignments')); ?></h2>
-                    <ul class="mb-3">
-                        <?php if ($assignments === []) { ?>
-                            <li class="text-muted"><?php echo $esc(__('his_facility_no_assignments')); ?></li>
-                        <?php } ?>
-                        <?php foreach ($assignments as $assignment) { ?>
-                            <li><?php echo $esc(($assignment['user_name'] ?? '') !== '' && $assignment['user_name'] !== null ? $assignment['user_name'] : ('#' . (int) $assignment['user_id'])); ?> — <?php echo (int) $assignment['org_unit_id']; ?></li>
-                        <?php } ?>
-                    </ul>
+                    <p class="text-muted"><?php echo $esc(__('his_facility_assignment_note')); ?></p>
+                    <div class="table-responsive mb-3">
+                        <table class="table table-sm">
+                            <thead>
+                                <tr>
+                                    <th><?php echo $esc(__('his_facility_user')); ?></th>
+                                    <th><?php echo $esc(__('his_facility_branch')); ?></th>
+                                    <th><?php echo $esc(__('his_facility_unit')); ?></th>
+                                    <?php if ($canWrite) { ?><th></th><?php } ?>
+                                </tr>
+                            </thead>
+                            <tbody>
+                            <?php if ($assignments === []) { ?>
+                                <tr><td colspan="4" class="text-muted"><?php echo $esc(__('his_facility_no_assignments')); ?></td></tr>
+                            <?php } ?>
+                            <?php foreach ($assignments as $assignment) {
+                                $userLabel = ($assignment['user_name'] ?? '') !== '' && $assignment['user_name'] !== null
+                                    ? (string) $assignment['user_name']
+                                    : __('his_facility_unknown_user');
+                                $unitName = trim((string) ($assignment['unit_name'] ?? ''));
+                                $facilityName = trim((string) ($assignment['facility_name'] ?? $selected['name'] ?? ''));
+                                ?>
+                                <tr>
+                                    <td><?php echo $esc($userLabel); ?></td>
+                                    <td><?php echo $esc($facilityName !== '' ? $facilityName : __('his_facility_unknown_facility')); ?></td>
+                                    <td><?php echo $esc($unitName !== '' ? $unitName : __('his_facility_unknown_unit')); ?></td>
+                                    <?php if ($canWrite) { ?>
+                                        <td>
+                                            <form method="post" action="<?php echo $esc(rateb_app_url('his/facility/assign/update')); ?>" class="row g-1 mb-1">
+                                                <input type="hidden" name="_csrf" value="<?php echo $esc($csrf); ?>">
+                                                <?php if ($platform) { ?><input type="hidden" name="company_id" value="<?php echo (int) $selectedCompanyId; ?>"><?php } ?>
+                                                <input type="hidden" name="branch_id" value="<?php echo (int) $selected['id']; ?>">
+                                                <input type="hidden" name="user_id" value="<?php echo (int) $assignment['user_id']; ?>">
+                                                <input type="hidden" name="from_unit_id" value="<?php echo (int) $assignment['org_unit_id']; ?>">
+                                                <div class="col-auto">
+                                                    <select class="form-select form-select-sm" name="unit_id" required aria-label="<?php echo $esc(__('his_facility_unit')); ?>">
+                                                        <?php foreach ($units as $unit) { ?>
+                                                            <option value="<?php echo (int) $unit['id']; ?>"<?php echo (int) $unit['id'] === (int) $assignment['org_unit_id'] ? ' selected' : ''; ?>><?php echo $esc($unitLabel($unit)); ?></option>
+                                                        <?php } ?>
+                                                    </select>
+                                                </div>
+                                                <div class="col-auto">
+                                                    <button class="btn btn-outline-primary btn-sm" type="submit"><?php echo $esc(__('his_facility_update_assignment')); ?></button>
+                                                </div>
+                                            </form>
+                                            <form method="post" action="<?php echo $esc(rateb_app_url('his/facility/assign/revoke')); ?>" class="d-inline">
+                                                <input type="hidden" name="_csrf" value="<?php echo $esc($csrf); ?>">
+                                                <?php if ($platform) { ?><input type="hidden" name="company_id" value="<?php echo (int) $selectedCompanyId; ?>"><?php } ?>
+                                                <input type="hidden" name="branch_id" value="<?php echo (int) $selected['id']; ?>">
+                                                <input type="hidden" name="user_id" value="<?php echo (int) $assignment['user_id']; ?>">
+                                                <input type="hidden" name="unit_id" value="<?php echo (int) $assignment['org_unit_id']; ?>">
+                                                <button class="btn btn-outline-secondary btn-sm" type="submit"><?php echo $esc(__('his_facility_revoke_assignment')); ?></button>
+                                            </form>
+                                        </td>
+                                    <?php } ?>
+                                </tr>
+                            <?php } ?>
+                            </tbody>
+                        </table>
+                    </div>
                     <?php if ($canWrite && $units !== [] && $users !== []) { ?>
                         <form method="post" action="<?php echo $esc(rateb_app_url('his/facility/assign')); ?>" class="row g-2">
                             <input type="hidden" name="_csrf" value="<?php echo $esc($csrf); ?>">

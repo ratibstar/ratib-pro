@@ -8,6 +8,11 @@ $rows = is_array($list['rows'] ?? null) ? $list['rows'] : [];
 $detail = is_array($detail ?? null) ? $detail : null;
 $facilities = is_array($facilities ?? null) ? $facilities : [];
 $units = is_array($units ?? null) ? $units : [];
+$unitNames = is_array($unitNames ?? null) ? $unitNames : [];
+$facilityNames = [];
+foreach ($facilities as $facility) {
+    $facilityNames[(int) ($facility['id'] ?? 0)] = (string) ($facility['name'] ?? '');
+}
 $blocked = isset($blocked) && is_string($blocked) ? $blocked : null;
 $error = isset($error) && is_string($error) ? $error : null;
 $saved = !empty($saved);
@@ -138,8 +143,22 @@ $statuses = ['', 'draft', 'submitted', 'pending', 'approved', 'rejected', 'cance
                             <tr>
                                 <td><?php echo $esc((string) ($row['request_no'] ?? '')); ?></td>
                                 <td><?php echo !empty($row['withheld']) ? $esc(__('his_approvals_withheld')) : $esc((string) ($row['title'] ?? '')); ?></td>
-                                <td><?php echo $row['branch_id'] !== null ? (int) $row['branch_id'] : '—'; ?></td>
-                                <td><?php echo $row['org_unit_id'] !== null ? (int) $row['org_unit_id'] : '—'; ?></td>
+                                <td><?php
+                                    if ($row['branch_id'] === null) {
+                                        echo '—';
+                                    } else {
+                                        $facilityLabel = trim((string) ($facilityNames[(int) $row['branch_id']] ?? ''));
+                                        echo $esc($facilityLabel !== '' ? $facilityLabel : __('his_facility_unknown_facility'));
+                                    }
+                                ?></td>
+                                <td><?php
+                                    if ($row['org_unit_id'] === null) {
+                                        echo '—';
+                                    } else {
+                                        $unitLabel = trim((string) ($unitNames[(int) $row['org_unit_id']] ?? ''));
+                                        echo $esc($unitLabel !== '' ? $unitLabel : __('his_facility_unknown_unit'));
+                                    }
+                                ?></td>
                                 <td><?php echo $esc(__('his_approvals_status_' . (string) ($row['workflow_status'] ?? 'draft'))); ?></td>
                                 <td><a href="<?php echo $esc($base . (str_contains($base, '?') ? '&' : '?') . http_build_query(['id' => (int) $row['id']])); ?>"><?php echo $esc(__('his_approvals_details')); ?></a></td>
                             </tr>

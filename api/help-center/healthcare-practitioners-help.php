@@ -58,11 +58,11 @@ function help_center_upsert_healthcare_practitioner_category_translations(PDO $c
     $rows = [
         'en' => [
             'Healthcare practitioners',
-            'Review the clinical workforce overview and register HIS practitioner profiles from ERP employees. This guide does not open patient charts.',
+            'Review the clinical workforce overview, register HIS practitioner profiles, and assign users to facility units. This guide does not open patient charts.',
         ],
         'ar' => [
             'الممارسون في النظام الصحي',
-            'مراجعة نظرة الكادر الطبي وتسجيل ملفات الممارسين من موظفي ERP. هذا الشرح لا يفتح ملفات المرضى.',
+            'مراجعة نظرة الكادر الطبي وتسجيل ملفات الممارسين وتعيين المستخدمين لوحدات المنشأة. هذا الشرح لا يفتح ملفات المرضى.',
         ],
     ];
     $stmt = $conn->prepare(
@@ -98,6 +98,9 @@ function help_center_ensure_healthcare_practitioners_tutorials(PDO $conn): void
     }
     if (function_exists('help_center_healthcare_workforce_tutorials')) {
         $guides = array_merge($guides, help_center_healthcare_workforce_tutorials());
+    }
+    if (function_exists('help_center_healthcare_facility_tutorials')) {
+        $guides = array_merge($guides, help_center_healthcare_facility_tutorials());
     }
     if (function_exists('help_center_his_migration_credential_tutorials')) {
         $guides = array_merge($guides, help_center_his_migration_credential_tutorials());

@@ -9,6 +9,11 @@ $chain = is_array($chain ?? null) ? $chain : ['ok' => false, 'entries' => 0, 're
 $actions = is_array($actions ?? null) ? $actions : [];
 $facilities = is_array($facilities ?? null) ? $facilities : [];
 $units = is_array($units ?? null) ? $units : [];
+$unitNames = is_array($unitNames ?? null) ? $unitNames : [];
+$facilityNames = [];
+foreach ($facilities as $facility) {
+    $facilityNames[(int) ($facility['id'] ?? 0)] = (string) ($facility['name'] ?? '');
+}
 $detail = is_array($detail ?? null) ? $detail : null;
 $blocked = isset($blocked) && is_string($blocked) ? $blocked : null;
 $error = isset($error) && is_string($error) ? $error : null;
@@ -118,7 +123,7 @@ $results = ['', 'recorded', 'sensitive', 'denied'];
                         <select class="form-select" name="org_unit_id">
                             <option value="0"><?php echo $esc(__('his_audit_all')); ?></option>
                             <?php foreach ($units as $unit) { ?>
-                                <option value="<?php echo (int) $unit['id']; ?>"<?php echo (int) ($filters['org_unit_id'] ?? 0) === (int) $unit['id'] ? ' selected' : ''; ?>><?php echo $esc((string) ($unit['code'] ?? $unit['id'])); ?></option>
+                                <option value="<?php echo (int) $unit['id']; ?>"<?php echo (int) ($filters['org_unit_id'] ?? 0) === (int) $unit['id'] ? ' selected' : ''; ?>><?php echo $esc((string) ($unit['display_name'] ?? $unit['name'] ?? $unit['code'] ?? __('his_facility_unknown_unit'))); ?></option>
                             <?php } ?>
                         </select>
                     </div>
@@ -169,7 +174,14 @@ $results = ['', 'recorded', 'sensitive', 'denied'];
                                 <td><?php echo $esc((string) ($row['created_at'] ?? '')); ?></td>
                                 <td><?php echo $row['user_id'] !== null ? (int) $row['user_id'] : '—'; ?></td>
                                 <td><?php echo $esc((string) ($row['action'] ?? '')); ?></td>
-                                <td><?php echo $row['branch_id'] !== null ? (int) $row['branch_id'] : '—'; ?></td>
+                                <td><?php
+                                    if ($row['branch_id'] === null) {
+                                        echo '—';
+                                    } else {
+                                        $facilityLabel = trim((string) ($facilityNames[(int) $row['branch_id']] ?? ''));
+                                        echo $esc($facilityLabel !== '' ? $facilityLabel : __('his_facility_unknown_facility'));
+                                    }
+                                ?></td>
                                 <td><?php echo $esc(__('his_audit_result_' . $result)); ?></td>
                                 <td><a href="<?php echo $esc($join($base, $detailQuery)); ?>"><?php echo $esc(__('his_audit_details')); ?></a></td>
                             </tr>

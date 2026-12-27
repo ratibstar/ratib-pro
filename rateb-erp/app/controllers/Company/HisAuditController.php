@@ -53,6 +53,7 @@ final class HisAuditController extends Controller
         $actions = [];
         $facilities = [];
         $units = [];
+        $unitNames = [];
         $detail = null;
         $blocked = null;
         try {
@@ -76,6 +77,7 @@ final class HisAuditController extends Controller
                     static fn (array $unit): bool => ($unit['unit_type'] ?? '') === 'department'
                 ));
             }
+            $unitNames = $org->unitNameIndex($ctx['company_id']);
             $detailId = (int) ($_GET['id'] ?? 0);
             if ($detailId > 0) {
                 $detail = $service->detail($ctx['company_id'], $detailId, $allowed);
@@ -97,6 +99,7 @@ final class HisAuditController extends Controller
             'actions' => $actions,
             'facilities' => $facilities,
             'units' => $units,
+            'unitNames' => $unitNames,
             'detail' => $detail,
             'blocked' => $blocked,
             'verified' => isset($_GET['verified']) && (string) $_GET['verified'] === '1',

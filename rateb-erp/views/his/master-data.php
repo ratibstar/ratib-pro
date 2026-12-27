@@ -7,6 +7,11 @@ $rows = is_array($rows ?? null) ? $rows : [];
 $detail = is_array($detail ?? null) ? $detail : null;
 $facilities = is_array($facilities ?? null) ? $facilities : [];
 $units = is_array($units ?? null) ? $units : [];
+$unitNames = is_array($unitNames ?? null) ? $unitNames : [];
+$facilityNames = [];
+foreach ($facilities as $facility) {
+    $facilityNames[(int) ($facility['id'] ?? 0)] = (string) ($facility['name'] ?? '');
+}
 $categories = is_array($categories ?? null) ? $categories : [];
 $blocked = isset($blocked) && is_string($blocked) ? $blocked : null;
 $error = isset($error) && is_string($error) ? $error : null;
@@ -166,7 +171,14 @@ $label = static function (array $row) use ($isAr): string {
                                 <td><?php echo $esc(__('his_master_category_' . (string) ($row['category'] ?? ''))); ?></td>
                                 <td><?php echo $esc((string) ($row['code'] ?? '')); ?></td>
                                 <td><?php echo $esc($label($row)); ?></td>
-                                <td><?php echo $row['branch_id'] !== null ? (int) $row['branch_id'] : $esc(__('his_master_tenant_wide')); ?></td>
+                                <td><?php
+                                    if ($row['branch_id'] === null) {
+                                        echo $esc(__('his_master_tenant_wide'));
+                                    } else {
+                                        $facilityLabel = trim((string) ($facilityNames[(int) $row['branch_id']] ?? ''));
+                                        echo $esc($facilityLabel !== '' ? $facilityLabel : __('his_facility_unknown_facility'));
+                                    }
+                                ?></td>
                                 <td><?php echo $esc(__('his_master_status_' . (string) ($row['status'] ?? 'active'))); ?></td>
                                 <td><a href="<?php echo $esc($base . (str_contains($base, '?') ? '&' : '?') . http_build_query(['id' => (int) $row['id']])); ?>"><?php echo $esc(__('his_master_edit')); ?></a></td>
                             </tr>

@@ -55,6 +55,7 @@ final class HisApprovalController extends Controller
         $detail = null;
         $facilities = [];
         $units = [];
+        $unitNames = [];
         $blocked = null;
         try {
             $allowed = $this->allowedBranches($ctx);
@@ -78,6 +79,7 @@ final class HisApprovalController extends Controller
                     static fn (array $unit): bool => ($unit['unit_type'] ?? '') === 'department'
                 ));
             }
+            $unitNames = $org->unitNameIndex($ctx['company_id']);
             $detailId = (int) ($_GET['id'] ?? 0);
             if ($detailId > 0) {
                 $detail = $service->find($ctx['company_id'], $detailId, $allowed);
@@ -94,6 +96,7 @@ final class HisApprovalController extends Controller
             'detail' => $detail,
             'facilities' => $facilities,
             'units' => $units,
+            'unitNames' => $unitNames,
             'blocked' => $blocked,
             'saved' => isset($_GET['saved']) && (string) $_GET['saved'] === '1',
             'error' => self::noticeCode($_GET['error'] ?? null),
