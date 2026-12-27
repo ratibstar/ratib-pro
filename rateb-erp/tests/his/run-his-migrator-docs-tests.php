@@ -49,6 +49,8 @@ $check(str_contains($agent, 'his_migrator_user_required') && str_contains($agent
 $runbook = (string) file_get_contents($repo . '/docs/his/HIS-PRODUCTION-ROLLOUT-RUNBOOK.md');
 $check(str_contains($runbook, 'his-migrate-preflight.php') && str_contains($runbook, 'prove the migrator account is missing'), 'runbook separates a missing shell variable from a missing database account');
 $check(str_contains($runbook, 'his-production-migrations') && str_contains($runbook, 'admin_rateb_his_mig'), 'runbook documents the approved production migration workflow and dedicated migrator account');
+$check(str_contains($runbook, 'HIS_MIGRATE_SSH_KNOWN_HOSTS') && str_contains($runbook, 'Environment secrets') && str_contains($runbook, 'independent of that migration SSH session'), 'runbook documents the pinned host key and environment-only migration secrets');
+$check(!str_contains($runbook, '**Repository secrets**'), 'runbook no longer stores migration credentials as repository secrets');
 
 echo $failed === 0 ? "ALL PASSED ({$passed})\n" : "FAILED {$failed} / " . ($passed + $failed) . "\n";
 exit($failed === 0 ? 0 : 1);

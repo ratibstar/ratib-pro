@@ -185,6 +185,8 @@ jobs:
           php tests/his/run-theme-workspace-tests.php
           php tests/his/run-his-credential-isolation-tests.php
           php tests/his/run-his-migrator-docs-tests.php
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y openssh-server
           php tests/his/run-his-production-migrate-workflow-tests.php
           php tests/his/run-his-probe-table-count-tests.php
 
@@ -330,6 +332,8 @@ jobs:
         run: |
           php tests/his/run-his-credential-isolation-tests.php
           php tests/his/run-his-migrator-docs-tests.php
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y openssh-server
           php tests/his/run-his-production-migrate-workflow-tests.php
 
       - name: HIS probe operational table count on MariaDB 10.11.18

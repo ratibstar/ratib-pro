@@ -1,8 +1,9 @@
 name: HIS Production Migrations
 
 # Manual HIS schema changes only. This workflow never deploys application code.
-# Dry-run is unattended. Apply waits for the his-production-migrations environment.
-# Secrets stay in GitHub Actions and are never written to the repository.
+# Dry-run and apply both require the his-production-migrations environment.
+# Migration credentials and the pinned SSH host key are environment secrets.
+# They are never written to the repository and are not repository-level secrets.
 
 on:
   workflow_dispatch:
@@ -17,7 +18,7 @@ on:
         required: true
         type: string
       mode:
-        description: "dry-run inspects only. apply runs dry-run first, then waits for environment approval."
+        description: "dry-run inspects only. apply runs dry-run first. Both jobs wait for environment approval."
         required: true
         default: "dry-run"
         type: choice
@@ -48,6 +49,7 @@ jobs:
     if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    environment: his-production-migrations
     outputs:
       target: ${{ steps.plan.outputs.target }}
       migration: ${{ steps.plan.outputs.migration }}
@@ -92,8 +94,7 @@ jobs:
           HIS_MIGRATE_SSH_HOST: ${{ secrets.HIS_MIGRATE_SSH_HOST }}
           HIS_MIGRATE_SSH_USER: ${{ secrets.HIS_MIGRATE_SSH_USER }}
           HIS_MIGRATE_SSH_PRIVATE_KEY: ${{ secrets.HIS_MIGRATE_SSH_PRIVATE_KEY }}
-          HIS_MIGRATE_SSH_PORT: ${{ secrets.HIS_MIGRATE_SSH_PORT || '22' }}
-          HIS_MIGRATE_REMOTE_BASE: ${{ secrets.HIS_MIGRATE_REMOTE_BASE || '/home/admin/domains/rateb.sa/public_html' }}
+          HIS_MIGRATE_SSH_KNOWN_HOSTS: ${{ secrets.HIS_MIGRATE_SSH_KNOWN_HOSTS }}
           RATEB_HIS_MIGRATOR_USER: ${{ secrets.RATEB_HIS_MIGRATOR_USER }}
           RATEB_HIS_MIGRATOR_PASS: ${{ secrets.RATEB_HIS_MIGRATOR_PASS }}
           SELECTED: ${{ steps.plan.outputs.migration }}
@@ -124,8 +125,7 @@ jobs:
           HIS_MIGRATE_SSH_HOST: ${{ secrets.HIS_MIGRATE_SSH_HOST }}
           HIS_MIGRATE_SSH_USER: ${{ secrets.HIS_MIGRATE_SSH_USER }}
           HIS_MIGRATE_SSH_PRIVATE_KEY: ${{ secrets.HIS_MIGRATE_SSH_PRIVATE_KEY }}
-          HIS_MIGRATE_SSH_PORT: ${{ secrets.HIS_MIGRATE_SSH_PORT || '22' }}
-          HIS_MIGRATE_REMOTE_BASE: ${{ secrets.HIS_MIGRATE_REMOTE_BASE || '/home/admin/domains/rateb.sa/public_html' }}
+          HIS_MIGRATE_SSH_KNOWN_HOSTS: ${{ secrets.HIS_MIGRATE_SSH_KNOWN_HOSTS }}
           RATEB_HIS_MIGRATOR_USER: ${{ secrets.RATEB_HIS_MIGRATOR_USER }}
           RATEB_HIS_MIGRATOR_PASS: ${{ secrets.RATEB_HIS_MIGRATOR_PASS }}
           SELECTED: ${{ needs.dry-run.outputs.migration }}
