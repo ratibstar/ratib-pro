@@ -55,6 +55,7 @@ final class HisMasterDataController extends Controller
         $detail = null;
         $facilities = [];
         $units = [];
+        $unitNames = [];
         $blocked = null;
         try {
             $allowed = $this->allowedBranches($ctx);
@@ -75,6 +76,7 @@ final class HisMasterDataController extends Controller
             if ($branchForUnits > 0 && $this->facilityAllowed($ctx, $branchForUnits)) {
                 $units = $org->unitsForFacility($ctx['company_id'], $branchForUnits);
             }
+            $unitNames = $org->unitNameIndex($ctx['company_id']);
             $detailId = (int) ($_GET['id'] ?? 0);
             if ($detailId > 0) {
                 $detail = $service->find($ctx['company_id'], $detailId, $allowed);
@@ -91,6 +93,7 @@ final class HisMasterDataController extends Controller
             'detail' => $detail,
             'facilities' => $facilities,
             'units' => $units,
+            'unitNames' => $unitNames,
             'categories' => HisMasterDataService::CATEGORIES,
             'blocked' => $blocked,
             'saved' => isset($_GET['saved']) && (string) $_GET['saved'] === '1',

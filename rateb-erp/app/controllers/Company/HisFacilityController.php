@@ -288,6 +288,10 @@ final class HisFacilityController extends Controller
             }
             $org->assignUserToUnit($ctx['company_id'], $userId, $unitId);
             if (!$this->audit($ctx, 'his_user_unit_assigned', (string) $unitId, $branchId, ['user_id' => $userId])) {
+                try {
+                    $org->revokeUserFromUnit($ctx['company_id'], $userId, $unitId);
+                } catch (Throwable) {
+                }
                 $this->unavailable();
                 return;
             }
@@ -300,6 +304,144 @@ final class HisFacilityController extends Controller
                 $unitId,
                 __('his_notif_facility_assign_title'),
                 __('his_notif_facility_assign_message')
+            );
+        } catch (Throwable $e) {
+            $this->back($branchId, self::safeError($e->getMessage()));
+            return;
+        }
+        $this->back($branchId, null, true);
+    }
+
+    public function updateAssignment(): void
+    {
+        $ctx = $this->writer();
+        if ($ctx === null) {
+            return;
+        }
+        $branchId = (int) $this->input('branch_id', 0);
+        $userId = (int) $this->input('user_id', 0);
+        $fromUnitId = (int) $this->input('from_unit_id', 0);
+        $toUnitId = (int) $this->input('unit_id', 0);
+        if (!$this->facilityAllowed($ctx, $branchId)) {
+            $this->back($branchId, 'facility_denied');
+            return;
+        }
+        try {
+            $org = new OrganizationStructureService($this->erp(), $this->his());
+            $from = $org->unit($ctx['company_id'], $fromUnitId);
+            $to = $org->unit($ctx['company_id'], $toUnitId);
+            if ($from === null || $to === null || (int) $from['branch_id'] !== $branchId || (int) $to['branch_id'] !== $branchId) {
+                throw new RuntimeException('org_unit_tenant_mismatch');
+            }
+            $org->reassignUserUnit($ctx['company_id'], $userId, $fromUnitId, $toUnitId);
+            if (!$this->audit($ctx, 'his_user_unit_reassigned', (string) $toUnitId, $branchId, [
+                'user_id' => $userId,
+                'from_unit_id' => $fromUnitId,
+            ])) {
+                try {
+                    $org->revokeUserFromUnit($ctx['company_id'], $userId, $toUnitId);
+                } catch (Throwable) {
+                }
+                $org->restoreUserUnitAssignment($ctx['company_id'], $userId, $fromUnitId);
+                $this->unavailable();
+                return;
+            }
+            HisNotificationService::publishBestEffort(
+                $ctx['company_id'],
+                $branchId,
+                $ctx['user_id'],
+                'his_facility_assign',
+                'his_org_unit',
+                $toUnitId,
+                __('his_notif_facility_assign_title'),
+                __('his_notif_facility_assign_message')
+            );
+        } catch (Throwable $e) {
+            $this->back($branchId, self::safeError($e->getMessage()));
+            return;
+        }
+        $this->back($branchId, null, true);
+    }
+
+    public function revokeAssignment(): void
+    {
+        $ctx = $this->writer();
+        if ($ctx === null) {
+            return;
+        }
+        $branchId = (int) $this->input('branch_id', 0);
+        $userId = (int) $this->input('user_id', 0);
+        $unitId = (int) $this->input('unit_id', 0);
+        if (!$this->facilityAllowed($ctx, $branchId)) {
+            $this->back($branchId, 'facility_denied');
+            return;
+        }
+        try {
+            $org = new OrganizationStructureService($this->erp(), $this->his());
+            $unit = $org->unit($ctx['company_id'], $unitId);
+            if ($unit === null || (int) $unit['branch_id'] !== $branchId) {
+                throw new RuntimeException('org_unit_tenant_mismatch');
+            }
+            $org->revokeUserFromUnit($ctx['company_id'], $userId, $unitId);
+            if (!$this->audit($ctx, 'his_user_unit_revoked', (string) $unitId, $branchId, ['user_id' => $userId])) {
+                $org->restoreUserUnitAssignment($ctx['company_id'], $userId, $unitId);
+                $this->unavailable();
+                return;
+            }
+            HisNotificationService::publishBestEffort(
+                $ctx['company_id'],
+                $branchId,
+                $ctx['user_id'],
+                'his_facility_assign',
+                'his_org_unit',
+                $unitId,
+                __('his_notif_facility_assign_title'),
+                __('his_notif_facility_assign_message')
+            );
+        } catch (Throwable $e) {
+            $this->back($branchId, self::safeError($e->getMessage()));
+            return;
+        }
+        $this->back($branchId, null, true);
+    }
+
+    public function updateLocation(): void
+    {
+        $ctx = $this->writer();
+        if ($ctx === null) {
+            return;
+        }
+        $branchId = (int) $this->input('branch_id', 0);
+        $unitId = (int) $this->input('unit_id', 0);
+        $name = trim((string) $this->input('name', ''));
+        $nameAr = trim((string) $this->input('name_ar', ''));
+        if (!$this->facilityAllowed($ctx, $branchId)) {
+            $this->back($branchId, 'facility_denied');
+            return;
+        }
+        try {
+            $org = new OrganizationStructureService($this->erp(), $this->his());
+            $unit = $org->unit($ctx['company_id'], $unitId);
+            if ($unit === null || (int) $unit['branch_id'] !== $branchId) {
+                throw new RuntimeException('org_unit_tenant_mismatch');
+            }
+            $previousName = (string) ($unit['name'] ?? '');
+            $previousNameAr = isset($unit['name_ar']) ? (string) $unit['name_ar'] : null;
+            $org->updateLocationNames($ctx['company_id'], $unitId, $name, $nameAr !== '' ? $nameAr : null);
+            if (!$this->audit($ctx, 'his_org_location_renamed', (string) $unitId, $branchId, ['name' => $name])) {
+                $org->updateLocationNames($ctx['company_id'], $unitId, $previousName, $previousNameAr);
+                $this->unavailable();
+                return;
+            }
+            HisNotificationService::publishBestEffort(
+                $ctx['company_id'],
+                $branchId,
+                $ctx['user_id'],
+                'his_facility_location',
+                'his_org_unit',
+                $unitId,
+                __('his_notif_facility_location_title'),
+                __('his_notif_facility_location_message')
             );
         } catch (Throwable $e) {
             $this->back($branchId, self::safeError($e->getMessage()));
@@ -535,7 +677,9 @@ final class HisFacilityController extends Controller
         $allowed = [
             'csrf_invalid', 'facility_denied', 'code_required', 'name_required', 'invalid_unit_type',
             'invalid_status', 'org_unit_duplicate', 'hr_department_tenant_mismatch', 'facility_tenant_mismatch',
-            'parent_unit_mismatch', 'user_tenant_mismatch', 'org_unit_tenant_mismatch', 'save_failed',
+            'parent_unit_mismatch', 'user_tenant_mismatch', 'org_unit_tenant_mismatch', 'org_unit_inactive',
+            'assignment_not_found', 'assignment_unchanged', 'assignment_facility_mismatch',
+            'department_name_from_hr', 'save_failed',
         ];
 
         return in_array($code, $allowed, true) ? $code : ($code !== '' ? 'save_failed' : null);

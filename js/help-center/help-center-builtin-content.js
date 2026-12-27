@@ -2300,6 +2300,25 @@ window.HELP_CENTER_BUILTIN_BY_SLUG = {
             difficulty_level: 'advanced',
             views_count: 0,
             updated_at: '2026-12-26'
+        },
+        {
+            id: 'builtin-healthcare-practitioners-3',
+            category_slug: 'healthcare-practitioners',
+            title: 'Facilities, units, and user assignments in RATEB ERP',
+            overview: 'How to place departments, add clinics and wards, and assign, update, or revoke a user unit assignment. Names are shown. Patient charts stay closed.',
+            content:
+            '<h2>What this screen does</h2>' +
+            '<p>In RATEB ERP, open the healthcare system, then <strong>Facilities and departments</strong>. Shared foundation opens the same setup. Place an existing HR department in a facility, add a clinic, unit, or ward, and assign an active company user to a unit. The assignment list shows the user name, facility name, and unit name. Update moves the user to another unit in the same facility. Revoke removes that assignment. A department name stays in HR. A location name can be edited.</p>' +
+            '<h2>Who can open it</h2>' +
+            '<p>A company user needs HIS foundation administration. The platform administrator chooses the company first. A company user cannot change another company. A facility-limited user stays in that facility. This permission is separate from clinical chart and patient-record permissions and does not open a patient chart.</p>' +
+            '<h2>Steps</h2>' +
+            '<ol><li>Open Facilities and departments.</li><li>Choose the company if you are the platform administrator, then open the facility.</li><li>Place the HR department and add locations when needed.</li><li>Assign a user to an active unit and confirm the names.</li><li>Update the assignment or revoke it.</li></ol>' +
+            '<h2>بالعربية</h2>' +
+            '<p>افتح النظام الصحي ثم المنشآت والأقسام. ضع قسم الموارد البشرية في المنشأة، وأضف المواقع، وعيّن مستخدماً لوحدة. القائمة تعرض الأسماء. يمكن تحديث التعيين أو إلغاؤه. مسؤول المنصة يختار الشركة أولاً. مستخدم الشركة يبقى في شركته. الصلاحية الإدارية لا تفتح ملف مريض.</p>',
+            estimated_time: 6,
+            difficulty_level: 'beginner',
+            views_count: 0,
+            updated_at: '2026-12-27'
         }
     ]
 };

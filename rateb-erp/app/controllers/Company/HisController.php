@@ -94,6 +94,10 @@ final class HisController extends Controller
             $this->notFound();
             return;
         }
+        if ($slug === 'foundation') {
+            $this->foundation();
+            return;
+        }
         if ($slug === 'facility') {
             (new HisFacilityController())->show();
             return;
@@ -152,6 +156,42 @@ final class HisController extends Controller
             'probe' => HisDatabase::probe(),
             'clinicalOpen' => HisAccess::clinicalOpen(),
             'canSeeTechnical' => self::canSeeTechnicalDetails(),
+        ], 'main');
+    }
+
+    /**
+     * Shared foundation landing. Lists administration screens and the permission
+     * each one needs. This page does not grant clinical or patient-record access.
+     */
+    private function foundation(): void
+    {
+        $screens = [];
+        foreach ([
+            'facility' => 'his_nav_facility',
+            'documents' => 'his_nav_documents',
+            'approvals' => 'his_nav_approvals',
+            'master-data' => 'his_nav_master_data',
+            'audit' => 'his_nav_audit',
+            'practitioners' => 'his_nav_practitioners',
+            'workforce' => 'his_nav_workforce',
+            'cost-center-mapping' => 'his_nav_cost_center_mapping',
+        ] as $slug => $label) {
+            if (!HisAccess::canOpenModule($slug) && !$this->platformAdministrationModule($slug)) {
+                continue;
+            }
+            $screens[] = [
+                'slug' => $slug,
+                'label' => $label,
+                'href' => 'his/' . $slug,
+                'permission' => HisModuleCatalog::permissionFor($slug),
+            ];
+        }
+
+        $this->view('his/foundation', [
+            'title' => __('his_nav_foundation'),
+            'screens' => $screens,
+            'platform' => HisAccess::platformAdminShell() && HisAccess::context() === null,
+            'clinicalOpen' => HisAccess::clinicalOpen(),
         ], 'main');
     }
 

@@ -195,8 +195,13 @@ final class OrganizationStructureService
         foreach ($this->tenantUsers($companyId) as $user) {
             $names[(int) $user['id']] = (string) $user['name'];
         }
+        $unitNames = $this->unitNameIndex($companyId);
+        $facilityName = $this->facilityNameIndex($companyId)[$branchId] ?? '';
         foreach ($rows as &$row) {
+            $unitId = (int) $row['org_unit_id'];
             $row['user_name'] = $names[(int) $row['user_id']] ?? null;
+            $row['unit_name'] = $unitNames[$unitId] ?? '';
+            $row['facility_name'] = $facilityName;
         }
         unset($row);
 
@@ -205,13 +210,66 @@ final class OrganizationStructureService
 
     public function assignUserToUnit(int $companyId, int $userId, int $orgUnitId): void
     {
-        $user = $this->erp->prepare(
-            "SELECT 1 FROM rateb_users WHERE id = :uid AND company_id = :cid AND status = 'active' LIMIT 1"
+        $this->assertAssignableUser($companyId, $userId);
+        $unit = $this->activeUnit($companyId, $orgUnitId);
+        $stmt = $this->his->prepare(
+            'INSERT IGNORE INTO his_user_unit_assignments (company_id, branch_id, user_id, org_unit_id)
+             VALUES (:cid, :bid, :uid, :oid)'
         );
-        $user->execute(['uid' => $userId, 'cid' => $companyId]);
-        if (!$user->fetchColumn()) {
-            throw new \RuntimeException('user_tenant_mismatch');
+        $stmt->execute(['cid' => $companyId, 'bid' => (int) $unit['branch_id'], 'uid' => $userId, 'oid' => $orgUnitId]);
+    }
+
+    public function reassignUserUnit(int $companyId, int $userId, int $fromUnitId, int $toUnitId): void
+    {
+        if ($fromUnitId === $toUnitId) {
+            throw new \InvalidArgumentException('assignment_unchanged');
         }
+        $this->assertAssignableUser($companyId, $userId);
+        $from = $this->unit($companyId, $fromUnitId);
+        $to = $this->activeUnit($companyId, $toUnitId);
+        if ($from === null) {
+            throw new \RuntimeException('org_unit_tenant_mismatch');
+        }
+        if ((int) $from['branch_id'] !== (int) $to['branch_id']) {
+            throw new \RuntimeException('assignment_facility_mismatch');
+        }
+        $existing = $this->his->prepare(
+            'SELECT 1 FROM his_user_unit_assignments
+             WHERE company_id = :cid AND user_id = :uid AND org_unit_id = :oid LIMIT 1'
+        );
+        $existing->execute(['cid' => $companyId, 'uid' => $userId, 'oid' => $fromUnitId]);
+        if (!$existing->fetchColumn()) {
+            throw new \RuntimeException('assignment_not_found');
+        }
+        $this->his->beginTransaction();
+        try {
+            $delete = $this->his->prepare(
+                'DELETE FROM his_user_unit_assignments
+                 WHERE company_id = :cid AND user_id = :uid AND org_unit_id = :oid'
+            );
+            $delete->execute(['cid' => $companyId, 'uid' => $userId, 'oid' => $fromUnitId]);
+            $insert = $this->his->prepare(
+                'INSERT INTO his_user_unit_assignments (company_id, branch_id, user_id, org_unit_id)
+                 VALUES (:cid, :bid, :uid, :oid)'
+            );
+            $insert->execute([
+                'cid' => $companyId,
+                'bid' => (int) $to['branch_id'],
+                'uid' => $userId,
+                'oid' => $toUnitId,
+            ]);
+            $this->his->commit();
+        } catch (\Throwable $e) {
+            if ($this->his->inTransaction()) {
+                $this->his->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /** Restores an assignment after an audit write fails. Does not require the unit to stay active. */
+    public function restoreUserUnitAssignment(int $companyId, int $userId, int $orgUnitId): void
+    {
         $unit = $this->unit($companyId, $orgUnitId);
         if ($unit === null) {
             throw new \RuntimeException('org_unit_tenant_mismatch');
@@ -221,6 +279,96 @@ final class OrganizationStructureService
              VALUES (:cid, :bid, :uid, :oid)'
         );
         $stmt->execute(['cid' => $companyId, 'bid' => (int) $unit['branch_id'], 'uid' => $userId, 'oid' => $orgUnitId]);
+    }
+
+    public function revokeUserFromUnit(int $companyId, int $userId, int $orgUnitId): void
+    {
+        $unit = $this->unit($companyId, $orgUnitId);
+        if ($unit === null) {
+            throw new \RuntimeException('org_unit_tenant_mismatch');
+        }
+        $stmt = $this->his->prepare(
+            'DELETE FROM his_user_unit_assignments
+             WHERE company_id = :cid AND user_id = :uid AND org_unit_id = :oid'
+        );
+        $stmt->execute(['cid' => $companyId, 'uid' => $userId, 'oid' => $orgUnitId]);
+        if ($stmt->rowCount() < 1) {
+            throw new \RuntimeException('assignment_not_found');
+        }
+    }
+
+    public function updateLocationNames(int $companyId, int $orgUnitId, string $name, ?string $nameAr): void
+    {
+        $name = trim($name);
+        if ($name === '') {
+            throw new \InvalidArgumentException('name_required');
+        }
+        $unit = $this->unit($companyId, $orgUnitId);
+        if ($unit === null) {
+            throw new \RuntimeException('org_unit_tenant_mismatch');
+        }
+        if ((string) ($unit['unit_type'] ?? '') === 'department') {
+            throw new \RuntimeException('department_name_from_hr');
+        }
+        $arabic = $nameAr !== null ? trim($nameAr) : '';
+        $stmt = $this->his->prepare(
+            "UPDATE his_org_units SET name = :name, name_ar = :name_ar
+             WHERE id = :id AND company_id = :cid AND unit_type <> 'department'"
+        );
+        $stmt->execute([
+            'name' => $name,
+            'name_ar' => $arabic !== '' ? $arabic : null,
+            'id' => $orgUnitId,
+            'cid' => $companyId,
+        ]);
+    }
+
+    /** @return array<int, string> */
+    public function facilityNameIndex(int $companyId): array
+    {
+        $names = [];
+        foreach ($this->facilities($companyId) as $facility) {
+            $names[(int) $facility['id']] = (string) ($facility['name'] ?? '');
+        }
+
+        return $names;
+    }
+
+    /** @return array<int, string> */
+    public function unitNameIndex(int $companyId): array
+    {
+        $stmt = $this->his->prepare(
+            'SELECT id, branch_id, unit_type, hr_department_id, name, name_ar, code
+             FROM his_org_units WHERE company_id = :cid ORDER BY id'
+        );
+        $stmt->execute(['cid' => $companyId]);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        $hrIds = array_values(array_unique(array_filter(array_map(
+            static fn (array $row): int => (int) ($row['hr_department_id'] ?? 0),
+            $rows
+        ))));
+        $hrNames = [];
+        if ($hrIds !== []) {
+            $marks = implode(',', array_fill(0, count($hrIds), '?'));
+            $hr = $this->erp->prepare(
+                "SELECT id, name FROM rateb_hr_departments WHERE company_id = ? AND id IN ({$marks})"
+            );
+            $hr->execute(array_merge([$companyId], $hrIds));
+            foreach ($hr->fetchAll(PDO::FETCH_ASSOC) ?: [] as $dept) {
+                $hrNames[(int) $dept['id']] = (string) $dept['name'];
+            }
+        }
+        $names = [];
+        foreach ($rows as $row) {
+            $hrId = (int) ($row['hr_department_id'] ?? 0);
+            $display = $hrId > 0 ? (string) ($hrNames[$hrId] ?? '') : trim((string) ($row['name'] ?? ''));
+            if ($display === '') {
+                $display = (string) ($row['code'] ?? '');
+            }
+            $names[(int) $row['id']] = $display;
+        }
+
+        return $names;
     }
 
     /** @return array<string, mixed>|null */
@@ -273,6 +421,31 @@ final class OrganizationStructureService
         }
 
         return (int) $this->his->lastInsertId();
+    }
+
+    private function assertAssignableUser(int $companyId, int $userId): void
+    {
+        $user = $this->erp->prepare(
+            "SELECT 1 FROM rateb_users WHERE id = :uid AND company_id = :cid AND status = 'active' LIMIT 1"
+        );
+        $user->execute(['uid' => $userId, 'cid' => $companyId]);
+        if (!$user->fetchColumn()) {
+            throw new \RuntimeException('user_tenant_mismatch');
+        }
+    }
+
+    /** @return array<string, mixed> */
+    private function activeUnit(int $companyId, int $orgUnitId): array
+    {
+        $unit = $this->unit($companyId, $orgUnitId);
+        if ($unit === null) {
+            throw new \RuntimeException('org_unit_tenant_mismatch');
+        }
+        if ((string) ($unit['status'] ?? '') !== 'active') {
+            throw new \RuntimeException('org_unit_inactive');
+        }
+
+        return $unit;
     }
 
     private function assertFacilityOwned(int $companyId, int $branchId): void

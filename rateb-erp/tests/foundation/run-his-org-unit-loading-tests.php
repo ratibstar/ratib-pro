@@ -152,6 +152,26 @@ $deptB = $org->createDepartment(2, 20, 3, 'DEP-B', 11);
 $check('placing an existing HR department creates one facility unit', $deptA > 0 && count($org->unitsForFacility(1, 10)) === 1);
 $check('units stay on the selected facility', (int) $org->unitsForFacility(1, 10)[0]['id'] === $deptA && (int) $org->unitsForFacility(1, 11)[0]['id'] === $deptNorth);
 $check('other company units stay isolated', count($org->unitsForFacility(2, 20)) === 1 && (int) $org->unitsForFacility(2, 20)[0]['id'] === $deptB);
+$clinicA = $org->createLocation(1, 10, $deptA, 'clinic', 'CL-A', 'North clinic', 'عيادة الشمال', 7);
+$org->assignUserToUnit(1, 7, $deptA);
+$assigned = $org->assignmentsForFacility(1, 10);
+$check('assignment list shows the user, facility, and unit names', count($assigned) === 1 && ($assigned[0]['user_name'] ?? '') === 'Facility Admin A' && ($assigned[0]['facility_name'] ?? '') === 'A Main' && ($assigned[0]['unit_name'] ?? '') === 'Internal Medicine');
+$org->reassignUserUnit(1, 7, $deptA, $clinicA);
+$moved = $org->assignmentsForFacility(1, 10);
+$check('assignment edit moves the user to the other unit in the same facility', count($moved) === 1 && (int) $moved[0]['org_unit_id'] === $clinicA && ($moved[0]['unit_name'] ?? '') === 'North clinic');
+$org->revokeUserFromUnit(1, 7, $clinicA);
+$check('assignment revoke removes the unit assignment', $org->assignmentsForFacility(1, 10) === []);
+$org->updateLocationNames(1, $clinicA, 'Updated clinic', 'عيادة محدثة');
+$renamed = array_values(array_filter($org->unitsForFacility(1, 10), static fn (array $unit): bool => (int) $unit['id'] === $clinicA))[0] ?? [];
+$check('location edit updates the readable clinic name', ($renamed['name'] ?? '') === 'Updated clinic' && ($renamed['name_ar'] ?? '') === 'عيادة محدثة');
+$org->setUnitStatus(1, $clinicA, 'inactive');
+$throws(static fn () => $org->assignUserToUnit(1, 7, $clinicA), 'org_unit_inactive');
+$org->setUnitStatus(1, $clinicA, 'active');
+$throws(static fn () => $org->assignUserToUnit(1, 11, $deptA), 'user_tenant_mismatch');
+$throws(static fn () => $org->reassignUserUnit(1, 7, $deptA, $deptB), 'org_unit_tenant_mismatch');
+$throws(static fn () => $org->updateLocationNames(1, $deptA, 'Renamed department', null), 'department_name_from_hr');
+$throws(static fn () => $org->revokeUserFromUnit(2, 11, $deptA), 'org_unit_tenant_mismatch');
+$check('system administrator role stays separate from clinical chart permissions', !in_array('his.chart.view', HisPermissionCatalog::roleHooks()['system_administrator'], true) && !in_array('his.patient.read', HisPermissionCatalog::roleHooks()['system_administrator'], true));
 $throws(static fn () => $org->unitsForFacility(1, 20), 'facility_tenant_mismatch');
 $throws(static fn () => $org->createDepartment(1, 20, 1, 'X', 7), 'facility_tenant_mismatch');
 $throws(static fn () => $org->createDepartment(1, 10, 3, 'Y', 7), 'hr_department_tenant_mismatch');
@@ -419,6 +439,72 @@ $newWrite = $request('POST', '/admin/his/facility/department', [
     'code' => 'NEW',
 ]);
 $check('new company cannot place another company HR department', $newWrite['status'] === 302 && str_contains($newWrite['headers'], 'error=') && (int) $httpHisPdo->query('SELECT COUNT(*) FROM his_org_units WHERE company_id = 3')->fetchColumn() === 0);
+$deptUnit = (int) $httpHisPdo->query("SELECT id FROM his_org_units WHERE company_id = 1 AND branch_id = 10 AND code = 'DEP-A'")->fetchColumn();
+$csrfA = $login(7);
+$assignedHttp = $request('POST', '/admin/his/facility/assign', [
+    '_csrf' => $csrfA,
+    'branch_id' => 10,
+    'unit_id' => $deptUnit,
+    'user_id' => 7,
+]);
+$assignedPage = $request('GET', '/admin/his/facility?branch_id=10');
+$check('tenant assignment page shows readable user, facility, and unit names', $assignedHttp['status'] === 302 && $assignedPage['status'] === 200 && str_contains($assignedPage['body'], 'Facility Admin A') && str_contains($assignedPage['body'], 'A Main') && str_contains($assignedPage['body'], 'Internal Medicine') && !str_contains($assignedPage['body'], '— ' . $deptUnit));
+$clinicHttp = $request('POST', '/admin/his/facility/location', [
+    '_csrf' => $csrfA,
+    'branch_id' => 10,
+    'parent_id' => $deptUnit,
+    'unit_type' => 'clinic',
+    'code' => 'CL-HTTP',
+    'name' => 'HTTP clinic',
+    'name_ar' => 'عيادة الاختبار',
+]);
+$clinicUnit = (int) $httpHisPdo->query("SELECT id FROM his_org_units WHERE company_id = 1 AND code = 'CL-HTTP'")->fetchColumn();
+$renamedHttp = $request('POST', '/admin/his/facility/location/update', [
+    '_csrf' => $csrfA,
+    'branch_id' => 10,
+    'unit_id' => $clinicUnit,
+    'name' => 'Renamed HTTP clinic',
+    'name_ar' => 'عيادة معدلة',
+]);
+$movedHttp = $request('POST', '/admin/his/facility/assign/update', [
+    '_csrf' => $csrfA,
+    'branch_id' => 10,
+    'user_id' => 7,
+    'from_unit_id' => $deptUnit,
+    'unit_id' => $clinicUnit,
+]);
+$movedPage = $request('GET', '/admin/his/facility?branch_id=10');
+$check('tenant can rename a clinic and move the assignment to it', $clinicHttp['status'] === 302 && $renamedHttp['status'] === 302 && $movedHttp['status'] === 302 && $movedPage['status'] === 200 && str_contains($movedPage['body'], 'Renamed HTTP clinic') && (int) $httpHisPdo->query('SELECT org_unit_id FROM his_user_unit_assignments WHERE user_id = 7')->fetchColumn() === $clinicUnit);
+$revokedHttp = $request('POST', '/admin/his/facility/assign/revoke', [
+    '_csrf' => $csrfA,
+    'branch_id' => 10,
+    'user_id' => 7,
+    'unit_id' => $clinicUnit,
+]);
+$check('tenant can revoke the unit assignment', $revokedHttp['status'] === 302 && (int) $httpHisPdo->query('SELECT COUNT(*) FROM his_user_unit_assignments WHERE user_id = 7')->fetchColumn() === 0);
+$foreignAssign = $request('POST', '/admin/his/facility/assign', [
+    '_csrf' => $csrfA,
+    'company_id' => 2,
+    'branch_id' => 20,
+    'unit_id' => (int) $httpHisPdo->query("SELECT id FROM his_org_units WHERE company_id = 2 AND code = 'DEP-B'")->fetchColumn(),
+    'user_id' => 11,
+]);
+$check('company user cannot assign a unit in another company', $foreignAssign['status'] === 404 && (int) $httpHisPdo->query('SELECT COUNT(*) FROM his_user_unit_assignments WHERE company_id = 2')->fetchColumn() === 0);
+$csrf = $login(4);
+$platformAssign = $request('POST', '/admin/his/facility/assign', [
+    '_csrf' => $csrf,
+    'company_id' => 1,
+    'branch_id' => 10,
+    'unit_id' => $deptUnit,
+    'user_id' => 7,
+]);
+$platformPage = $request('GET', '/admin/his/facility?company_id=1&branch_id=10');
+$check('platform Super Admin can assign a user in the selected company and sees names', $platformAssign['status'] === 302 && $platformPage['status'] === 200 && str_contains($platformPage['body'], 'Facility Admin A') && str_contains($platformPage['body'], 'Internal Medicine'));
+$help = (string) file_get_contents(dirname($root) . '/js/help-center/help-center-builtin-content.js');
+$chat = (string) file_get_contents(dirname($root) . '/js/chat-widget.js');
+$agent = (string) file_get_contents($root . '/config/agent.php');
+$seed = (string) file_get_contents(dirname($root) . '/api/help-center/seed-tutorial-content.php');
+$check('Help Center, assistant, and Chat Board document facility assignments', str_contains($help, 'Facilities, units, and user assignments in RATEB ERP') && str_contains($seed, 'healthcare-facility-assignments') && str_contains($chat, "id: 'facilities'") && str_contains($agent, 'assigns a company user to a unit'));
 $check('clinical charts stay closed during facility HTTP checks', HisAccess::clinicalOpen() === false);
 
 $status = proc_get_status($process);

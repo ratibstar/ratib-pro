@@ -30,6 +30,9 @@ foreach ([$app('his'), '/admin/his', '/admin/ops/his'] as $hisBase) {
     $router->post($hisBase . '/facility/location', [HisFacilityController::class, 'storeLocation'], $hisMw);
     $router->post($hisBase . '/facility/status', [HisFacilityController::class, 'updateStatus'], $hisMw);
     $router->post($hisBase . '/facility/assign', [HisFacilityController::class, 'assignUser'], $hisMw);
+    $router->post($hisBase . '/facility/assign/update', [HisFacilityController::class, 'updateAssignment'], $hisMw);
+    $router->post($hisBase . '/facility/assign/revoke', [HisFacilityController::class, 'revokeAssignment'], $hisMw);
+    $router->post($hisBase . '/facility/location/update', [HisFacilityController::class, 'updateLocation'], $hisMw);
     $router->post($hisBase . '/documents/upload', [HisDocumentController::class, 'upload'], $hisMw);
     $router->post($hisBase . '/documents/status', [HisDocumentController::class, 'updateStatus'], $hisMw);
     $router->get($hisBase . '/documents/{id}/file', [HisDocumentController::class, 'file'], $hisMw);

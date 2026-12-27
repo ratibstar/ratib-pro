@@ -49,9 +49,9 @@ final class HisNavigationCatalog
                 self::item('notifications', 'his_nav_notifications', 'bell', self::EXISTING, 'his/notifications'),
                 self::item('approvals', 'his_nav_approvals', 'clipboard-check', self::EXISTING, 'his/approvals'),
                 self::item('master-data', 'his_nav_master_data', 'clipboard-list', self::EXISTING, 'his/master-data'),
-                self::item('foundation', 'his_nav_foundation', 'network', self::PARTIAL, 'his/foundation'),
-                self::item('clinics-units', 'his_nav_clinics_units', 'door-open', self::PLANNED),
-                self::item('wards-rooms', 'his_nav_wards_rooms', 'bed-double', self::PLANNED, null, $inpatient),
+                self::item('foundation', 'his_nav_foundation', 'network', self::EXISTING, 'his/foundation'),
+                self::item('clinics-units', 'his_nav_clinics_units', 'door-open', self::EXISTING, 'his/facility'),
+                self::item('wards-rooms', 'his_nav_wards_rooms', 'bed-double', self::EXISTING, 'his/facility', $inpatient),
                 self::item('service-catalog', 'his_nav_service_catalog', 'clipboard-list', self::PLANNED),
             ]),
             self::group('patients', 'his_nav_group_patients', 'users', $all, [

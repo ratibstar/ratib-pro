@@ -282,6 +282,36 @@ function help_center_healthcare_workforce_tutorials() {
  *
  * @return list<array{slug:string,title:string,overview:string,content:string,minutes:int}>
  */
+if (!function_exists('help_center_healthcare_facility_tutorials')) {
+
+function help_center_healthcare_facility_tutorials() {
+    return [
+        [
+            'slug' => 'healthcare-facility-assignments',
+            'title' => 'Facilities, units, and user assignments in RATEB ERP',
+            'overview' => 'How to place departments, add locations, and assign, update, or revoke a user unit assignment. Patient charts stay closed.',
+            'minutes' => 6,
+            'content' => '<h2>What this screen does</h2>
+            <p>Open the healthcare system, then Facilities and departments. Place an existing HR department in a facility, add a clinic, unit, or ward, and assign an active company user to a unit. The list shows the user name, facility name, and unit name. Update moves the assignment to another unit in the same facility. Revoke removes it. A department name stays in HR.</p>
+            <h2>Who can open it</h2>
+            <p>Company users need HIS foundation administration. The platform administrator chooses the company first. Company users stay in their own company. This permission is separate from clinical chart and patient-record permissions and does not open a patient chart.</p>
+            <h2>Steps</h2>
+            <ol><li>Open Facilities and departments.</li><li>Choose the company if you are the platform administrator.</li><li>Place the department, add a location if needed, and assign a user.</li><li>Update or revoke the assignment.</li></ol>
+            <h2>بالعربية</h2>
+            <p>افتح النظام الصحي ثم المنشآت والأقسام. ضع القسم، وأضف الموقع، وعيّن المستخدم. القائمة تعرض الأسماء. يمكن تحديث التعيين أو إلغاؤه. مسؤول المنصة يختار الشركة أولاً. الشاشة لا تفتح ملفات المرضى.</p>',
+        ],
+        [
+            'slug' => 'healthcare-facility-access',
+            'title' => 'Facility and unit assignment permissions',
+            'overview' => 'Who can set up facilities and assign users, and why that permission does not open a patient chart.',
+            'minutes' => 4,
+            'content' => '<h2>Permissions</h2><ol><li>Company users need HIS foundation administration.</li><li>The platform administrator chooses the company before a save.</li><li>A company user cannot change another company.</li><li>Do not grant a clinical permission to set up units.</li></ol><h2>بالعربية</h2><p>إعداد المنشآت يتطلب صلاحية إدارة أساس النظام الصحي. مسؤول المنصة يختار الشركة أولاً. مستخدم الشركة لا يعدّل شركة أخرى. لا تُمنح صلاحية سريرية لإعداد الوحدات.</p>',
+        ],
+    ];
+}
+
+}
+
 if (!function_exists('help_center_his_migration_credential_tutorials')) {
 
 function help_center_his_migration_credential_tutorials() {
