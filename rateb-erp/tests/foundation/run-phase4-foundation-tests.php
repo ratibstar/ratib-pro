@@ -345,7 +345,7 @@ $hisTables = $his->query('SELECT TABLE_NAME FROM information_schema.TABLES WHERE
 sort($hisTables);
 $expectedHisTables = [
     'his_audit_chain_heads', 'his_foundation_files', 'his_master_data', 'his_org_units',
-    'his_practitioner_facilities', 'his_practitioners', 'his_schema_migrations',
+    'his_practitioner_facilities', 'his_practitioner_units', 'his_practitioners', 'his_schema_migrations',
     'his_sensitive_audit_log', 'his_user_unit_assignments',
 ];
 sort($expectedHisTables);

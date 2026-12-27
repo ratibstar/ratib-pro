@@ -47,4 +47,8 @@ foreach ([$app('his'), '/admin/his', '/admin/ops/his'] as $hisBase) {
     $router->post($hisBase . '/cost-center-mapping/status', [HisCostCenterMappingController::class, 'status'], $hisMw);
     $router->post($hisBase . '/practitioners/save', [HisPractitionerController::class, 'save'], $hisMw);
     $router->post($hisBase . '/practitioners/status', [HisPractitionerController::class, 'status'], $hisMw);
+    $router->post($hisBase . '/practitioners/assign-facility', [HisPractitionerController::class, 'assignFacility'], $hisMw);
+    $router->post($hisBase . '/practitioners/revoke-facility', [HisPractitionerController::class, 'revokeFacility'], $hisMw);
+    $router->post($hisBase . '/practitioners/assign-unit', [HisPractitionerController::class, 'assignUnit'], $hisMw);
+    $router->post($hisBase . '/practitioners/revoke-unit', [HisPractitionerController::class, 'revokeUnit'], $hisMw);
 }

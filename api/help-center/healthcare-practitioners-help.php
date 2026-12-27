@@ -58,11 +58,11 @@ function help_center_upsert_healthcare_practitioner_category_translations(PDO $c
     $rows = [
         'en' => [
             'Healthcare practitioners',
-            'Review the clinical workforce overview, register HIS practitioner profiles, and assign users to facility units. This guide does not open patient charts.',
+            'Review the clinical workforce overview, register HIS practitioner profiles, search those profiles, and assign practitioners to facilities and units. This guide does not open patient charts.',
         ],
         'ar' => [
             'الممارسون في النظام الصحي',
-            'مراجعة نظرة الكادر الطبي وتسجيل ملفات الممارسين وتعيين المستخدمين لوحدات المنشأة. هذا الشرح لا يفتح ملفات المرضى.',
+            'مراجعة نظرة الكادر الطبي وتسجيل ملفات الممارسين والبحث عنها وتعيين الممارسين للمنشآت والوحدات. هذا الشرح لا يفتح ملفات المرضى.',
         ],
     ];
     $stmt = $conn->prepare(

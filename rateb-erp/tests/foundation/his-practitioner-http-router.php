@@ -119,6 +119,22 @@ if ($method === 'POST' && $path === '/admin/his/practitioners/status') {
     $controller->status();
     return true;
 }
+if ($method === 'POST' && $path === '/admin/his/practitioners/assign-facility') {
+    $controller->assignFacility();
+    return true;
+}
+if ($method === 'POST' && $path === '/admin/his/practitioners/revoke-facility') {
+    $controller->revokeFacility();
+    return true;
+}
+if ($method === 'POST' && $path === '/admin/his/practitioners/assign-unit') {
+    $controller->assignUnit();
+    return true;
+}
+if ($method === 'POST' && $path === '/admin/his/practitioners/revoke-unit') {
+    $controller->revokeUnit();
+    return true;
+}
 
 http_response_code(404);
 echo 'Not found';
