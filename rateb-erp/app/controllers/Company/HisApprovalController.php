@@ -79,19 +79,7 @@ final class HisApprovalController extends Controller
                 $org->facilities($ctx['company_id']),
                 fn (array $facility): bool => $this->facilityAllowed($ctx, (int) $facility['id'])
             ));
-            $branchForUnits = (int) ($filters['branch_id'] ?? 0);
-            if ($branchForUnits < 1 && $ctx['branch_id'] !== null) {
-                $branchForUnits = $ctx['branch_id'];
-            }
-            if ($branchForUnits < 1 && count($facilities) === 1) {
-                $branchForUnits = (int) $facilities[0]['id'];
-            }
-            if ($branchForUnits > 0 && $this->facilityAllowed($ctx, $branchForUnits)) {
-                $units = array_values(array_filter(
-                    $org->unitsForFacility($ctx['company_id'], $branchForUnits),
-                    static fn (array $unit): bool => ($unit['unit_type'] ?? '') === 'department'
-                ));
-            }
+            $units = $this->departmentsForFacilities($org, $ctx, $facilities);
             $unitNames = $org->unitNameIndex($ctx['company_id']);
             $detailId = (int) ($_GET['id'] ?? 0);
             if ($detailId > 0) {
@@ -320,9 +308,34 @@ final class HisApprovalController extends Controller
             $trigger,
             'his_org_unit',
             $unitId,
-            'HIS approval updated',
-            'An administrative approval request changed for a facility you can access.'
+            function_exists('__') ? (string) __('his_approvals_notify_title') : 'HIS approval updated',
+            function_exists('__') ? (string) __('his_approvals_notify_body') : 'An administrative approval request changed for a facility you can access.'
         );
+    }
+
+    /**
+     * @param array{user_id:int, company_id:int, branch_id:?int, platform?:bool} $ctx
+     * @param list<array<string, mixed>> $facilities
+     * @return list<array<string, mixed>>
+     */
+    private function departmentsForFacilities(OrganizationStructureService $org, array $ctx, array $facilities): array
+    {
+        $units = [];
+        foreach ($facilities as $facility) {
+            $branchId = (int) ($facility['id'] ?? 0);
+            if ($branchId < 1 || !$this->facilityAllowed($ctx, $branchId)) {
+                continue;
+            }
+            foreach ($org->unitsForFacility($ctx['company_id'], $branchId) as $unit) {
+                if (($unit['unit_type'] ?? '') !== 'department') {
+                    continue;
+                }
+                $unit['facility_name'] = (string) ($facility['name'] ?? '');
+                $units[] = $unit;
+            }
+        }
+
+        return $units;
     }
 
     private function back(?string $error, bool $saved = false): void

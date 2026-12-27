@@ -158,6 +158,7 @@ $check('master data routes expose no delete handler', !str_contains($routes, 'ma
 $check('clinical charts stay closed', HisAccess::clinicalOpen() === false);
 $check('Arabic and English master data strings exist', str_contains((string) file_get_contents($root . '/config/lang/ar.php'), 'his_master_intro') && str_contains((string) file_get_contents($root . '/config/lang/en.php'), 'his_master_intro'));
 $check('master data page uses the shared HIS shell', str_contains($view, 'rateb-his-page') && !str_contains($view, 'dir="ltr"'));
+$check('master data form lists units from every allowed facility', str_contains($controller, 'unitsForFacilities') && str_contains($view, 'facility_name'));
 
 $org = new OrganizationStructureService($erp, $his);
 $check('facility list still comes from ERP branches', count($org->facilities(1)) === 2 && $org->facilities(1)[0]['name'] === 'A Main');

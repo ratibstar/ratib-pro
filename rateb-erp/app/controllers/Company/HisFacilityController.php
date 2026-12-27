@@ -86,6 +86,10 @@ final class HisFacilityController extends Controller
         $users = [];
         $assignments = [];
         $organization = null;
+        $unitTypeFilter = strtolower(trim((string) ($_GET['unit_type'] ?? '')));
+        if ($unitTypeFilter !== '' && !OrganizationStructureService::isUnitType($unitTypeFilter)) {
+            $unitTypeFilter = '';
+        }
         try {
             $org = new OrganizationStructureService($this->erp(), $this->his());
             $organization = $org->organization($ctx['company_id']);
@@ -130,6 +134,9 @@ final class HisFacilityController extends Controller
             'facilities' => $facilities,
             'selected' => $selected,
             'units' => $units,
+            'unitTypeFilter' => $unitTypeFilter,
+            'locationTypes' => OrganizationStructureService::LOCATION_TYPES,
+            'unitTypes' => OrganizationStructureService::UNIT_TYPES,
             'hrDepartments' => $hrDepartments,
             'users' => $users,
             'assignments' => $assignments,

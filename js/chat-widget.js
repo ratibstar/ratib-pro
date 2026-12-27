@@ -440,8 +440,11 @@
         { id: 'practitioners', label: 'Practitioners', hc: { categorySlugs: ['healthcare-practitioners'] } },
         { id: 'workforce', label: 'Clinical workforce', hc: { categorySlugs: ['healthcare-practitioners'], filter: function(t) { return /clinical workforce|workforce overview|الكادر الطبي/i.test(t.title || ''); } } },
         { id: 'his_migration', label: 'HIS migration', hc: { categorySlugs: ['healthcare-practitioners'], filter: function(t) { return /HIS migration|migrator credentials|ترحيل النظام الصحي/i.test(t.title || ''); } } },
-        { id: 'facilities', label: 'Facilities and units', hc: { categorySlugs: ['healthcare-practitioners'], filter: function(t) { return /facility|unit assignment|المنشآت|تعيين المستخدمين/i.test(t.title || ''); } } },
+        { id: 'facilities', label: 'Facilities and units', hc: { categorySlugs: ['healthcare-practitioners'], filter: function(t) { return /facility|unit assignment|المنشآت|تعيين المستخدمين|laboratory|pharmacy|emergency/i.test(t.title || ''); } } },
         { id: 'his_company_scope', label: 'HIS company records', hc: { categorySlugs: ['healthcare-practitioners'], filter: function(t) { return /Documents, approvals, master data, and audit|المستندات والموافقات/i.test(t.title || ''); } } },
+        { id: 'his_shared_foundation', label: 'HIS shared foundation', hc: { categorySlugs: ['healthcare-practitioners'], filter: function(t) { return /shared foundation|الأساس المشترك/i.test(t.title || ''); } } },
+        { id: 'his_notifications', label: 'HIS notifications', hc: { categorySlugs: ['healthcare-practitioners'], filter: function(t) { return /Healthcare system notifications|إشعارات النظام الصحي/i.test(t.title || ''); } } },
+        { id: 'his_healthcare_roles', label: 'HIS healthcare roles', hc: { categorySlugs: ['healthcare-practitioners'], filter: function(t) { return /Healthcare roles and permission|أدوار النظام الصحي/i.test(t.title || ''); } } },
         { id: 'reports', label: 'Reports', hc: { categoryIds: ['8'] } },
         { id: 'visa', label: 'Visa', hc: { categoryIds: ['4', '6'] } },
         {

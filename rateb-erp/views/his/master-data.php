@@ -29,6 +29,12 @@ $join = static function (string $url, array $query) use ($companyQuery): string 
 
     return $query === [] ? $url : $url . (str_contains($url, '?') ? '&' : '?') . http_build_query($query);
 };
+$unitLabel = static function (array $unit) use ($facilityNames): string {
+    $name = trim((string) ($unit['display_name'] ?? $unit['code'] ?? $unit['id'] ?? ''));
+    $facility = trim((string) ($unit['facility_name'] ?? $facilityNames[(int) ($unit['branch_id'] ?? 0)] ?? ''));
+
+    return $facility !== '' ? $facility . ' — ' . $name : $name;
+};
 $label = static function (array $row) use ($isAr): string {
     $ar = trim((string) ($row['name_ar'] ?? ''));
     if ($isAr && $ar !== '') {
@@ -104,7 +110,7 @@ $label = static function (array $row) use ($isAr): string {
                         <select class="form-select" name="org_unit_id">
                             <option value="0"><?php echo $esc(__('his_master_none')); ?></option>
                             <?php foreach ($units as $unit) { ?>
-                                <option value="<?php echo (int) $unit['id']; ?>"><?php echo $esc((string) ($unit['display_name'] ?? $unit['code'] ?? $unit['id'])); ?></option>
+                                <option value="<?php echo (int) $unit['id']; ?>"><?php echo $esc($unitLabel($unit)); ?></option>
                             <?php } ?>
                         </select>
                     </div>

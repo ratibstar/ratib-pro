@@ -9,6 +9,9 @@ $organization = is_array($organization ?? null) ? $organization : null;
 $facilities = is_array($facilities ?? null) ? $facilities : [];
 $selected = is_array($selected ?? null) ? $selected : null;
 $units = is_array($units ?? null) ? $units : [];
+$unitTypeFilter = isset($unitTypeFilter) && is_string($unitTypeFilter) ? $unitTypeFilter : '';
+$locationTypes = is_array($locationTypes ?? null) ? $locationTypes : ['clinic', 'unit', 'ward'];
+$unitTypes = is_array($unitTypes ?? null) ? $unitTypes : ['department', 'clinic', 'unit', 'ward'];
 $hrDepartments = is_array($hrDepartments ?? null) ? $hrDepartments : [];
 $users = is_array($users ?? null) ? $users : [];
 $assignments = is_array($assignments ?? null) ? $assignments : [];
@@ -22,6 +25,9 @@ $isAr = str_starts_with(strtolower($locale), 'ar');
 $esc = static fn (mixed $value): string => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
 $departments = array_values(array_filter($units, static fn (array $unit): bool => ($unit['unit_type'] ?? '') === 'department'));
 $locations = array_values(array_filter($units, static fn (array $unit): bool => ($unit['unit_type'] ?? '') !== 'department'));
+$listedUnits = $unitTypeFilter === ''
+    ? $units
+    : array_values(array_filter($units, static fn (array $unit): bool => ($unit['unit_type'] ?? '') === $unitTypeFilter));
 $unitLabel = static function (array $unit) use ($isAr): string {
     $name = (string) ($unit['display_name'] ?? $unit['name'] ?? '');
     if ($isAr && ($unit['unit_type'] ?? '') !== 'department' && trim((string) ($unit['name_ar'] ?? '')) !== '') {
@@ -122,6 +128,22 @@ $facilityQuery = static function (array $query) use ($facilityBase, $platform, $
                 <div class="rateb-card-body">
                     <h2 class="h6 mb-2"><?php echo $esc(__('his_facility_departments')); ?>: <?php echo $esc($selected['name'] ?? ''); ?></h2>
                     <p class="text-muted"><?php echo $esc(__('his_facility_department_note')); ?></p>
+                    <form method="get" action="<?php echo $esc($facilityBase); ?>" class="row g-2 align-items-end mb-3">
+                        <?php if ($platform) { ?><input type="hidden" name="company_id" value="<?php echo (int) $selectedCompanyId; ?>"><?php } ?>
+                        <input type="hidden" name="branch_id" value="<?php echo (int) $selected['id']; ?>">
+                        <div class="col-md-4">
+                            <label class="form-label" for="his-facility-unit-type"><?php echo $esc(__('his_facility_filter_type')); ?></label>
+                            <select class="form-select" id="his-facility-unit-type" name="unit_type">
+                                <option value=""><?php echo $esc(__('his_facility_filter_all')); ?></option>
+                                <?php foreach ($unitTypes as $type) { ?>
+                                    <option value="<?php echo $esc((string) $type); ?>"<?php echo $unitTypeFilter === (string) $type ? ' selected' : ''; ?>><?php echo $esc(__('his_facility_type_' . (string) $type)); ?></option>
+                                <?php } ?>
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <button class="btn btn-outline-primary" type="submit"><?php echo $esc(__('his_facility_filter')); ?></button>
+                        </div>
+                    </form>
                     <div class="table-responsive mb-3">
                         <table class="table table-sm">
                             <thead>
@@ -134,10 +156,10 @@ $facilityQuery = static function (array $query) use ($facilityBase, $platform, $
                                 </tr>
                             </thead>
                             <tbody>
-                            <?php if ($units === []) { ?>
-                                <tr><td colspan="5" class="text-muted"><?php echo $esc(__('his_facility_no_units')); ?></td></tr>
+                            <?php if ($listedUnits === []) { ?>
+                                <tr><td colspan="5" class="text-muted"><?php echo $esc($units === [] ? __('his_facility_no_units') : __('his_facility_no_units_filtered')); ?></td></tr>
                             <?php } ?>
-                            <?php foreach ($units as $unit) { ?>
+                            <?php foreach ($listedUnits as $unit) { ?>
                                 <tr>
                                     <td><?php echo $esc($unitLabel($unit)); ?></td>
                                     <td><?php echo $esc($unit['code'] ?? ''); ?></td>
@@ -221,9 +243,9 @@ $facilityQuery = static function (array $query) use ($facilityBase, $platform, $
                             <div class="col-md-2">
                                 <label class="form-label"><?php echo $esc(__('his_facility_type')); ?></label>
                                 <select class="form-select" name="unit_type">
-                                    <option value="clinic"><?php echo $esc(__('his_facility_type_clinic')); ?></option>
-                                    <option value="unit"><?php echo $esc(__('his_facility_type_unit')); ?></option>
-                                    <option value="ward"><?php echo $esc(__('his_facility_type_ward')); ?></option>
+                                    <?php foreach ($locationTypes as $type) { ?>
+                                        <option value="<?php echo $esc((string) $type); ?>"><?php echo $esc(__('his_facility_type_' . (string) $type)); ?></option>
+                                    <?php } ?>
                                 </select>
                             </div>
                             <div class="col-md-2">
