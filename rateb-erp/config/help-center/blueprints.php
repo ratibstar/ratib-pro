@@ -704,6 +704,51 @@ return [
                     ],
                 ],
             ],
+            [
+                'slug' => 'his-company-scope',
+                'title_ar' => 'المستندات والموافقات والبيانات الرئيسية والتدقيق لشركة واحدة',
+                'title_en' => 'Documents, approvals, master data, and audit for one company',
+                'difficulty' => 'intermediate',
+                'minutes' => 5,
+                'keywords' => ['مستندات', 'موافقات', 'بيانات رئيسية', 'تدقيق', 'اختيار شركة', 'documents', 'approvals', 'master data', 'audit', 'company selector'],
+                'icon' => 'fa-building',
+                'sections' => [
+                    'what_ar' => 'شاشات المستندات والموافقات والبيانات الرئيسية والتدقيق تعمل على شركة واحدة. مسؤول المنصة يختار الشركة أولاً ثم يرى سجلات تلك الشركة فقط. مستخدم الشركة يبقى في شركته، والخادم يرفض طلب شركة أخرى. سجل التدقيق يعرض اسم المستخدم عندما تكون الهوية متاحة، ولا يعيد كتابة سلسلة التدقيق. الملفات السريرية وملفات المرضى تبقى مغلقة.',
+                    'what_en' => 'Documents, approvals, master data, and audit each work on one company. The platform administrator chooses the company first, then sees only that company’s records. A company user stays in their own company, and the server rejects another company. The audit trail shows the user name when the identity is available, and it does not rewrite the audit chain. Clinical files and patient charts stay closed.',
+                    'when_ar' => 'استخدم هذا الشرح عندما تدير شركة من المنصة، أو عندما يطلب مستخدم شركة فتح سجلات شركة أخرى.',
+                    'when_en' => 'Use this guide when you manage a company from the platform, or when a company user tries to open another company’s records.',
+                    'steps_ar' => [
+                        'افتح النظام الصحي ثم المستندات أو الموافقات أو البيانات الرئيسية أو التدقيق.',
+                        'إن كنت مسؤول المنصة فاختر الشركة وافتحها قبل عرض القائمة أو الحفظ.',
+                        'راجع سجلات الشركة المختارة فقط. سجل التدقيق يعرض اسم المستخدم إن وُجد.',
+                        'لا تمنح صلاحية سريرية من أجل هذه الشاشات.',
+                    ],
+                    'steps_en' => [
+                        'Open the healthcare system, then Documents, Approvals, Master data, or Audit.',
+                        'If you are the platform administrator, choose the company and open it before the list or a save.',
+                        'Review only the selected company’s records. The audit trail shows the user name when it exists.',
+                        'Do not grant a clinical permission for these screens.',
+                    ],
+                    'example_ar' => 'مثال: مسؤول المنصة يختار مستشفى ويضيف صف بيانات رئيسية لتلك الشركة. مستخدم الشركة الأخرى لا يرى الصف، وطلبه لشركة أخرى يُرفض.',
+                    'example_en' => 'Example: the platform administrator chooses a hospital and adds a master data row for that company. A user from another company does not see the row, and a request for another company is rejected.',
+                    'tips_ar' => [
+                        'اختيار الشركة لا يفتح ملف مريض.',
+                        'صلاحية التدقيق منفصلة عن إدارة أساس النظام الصحي.',
+                    ],
+                    'tips_en' => [
+                        'Choosing a company does not open a patient chart.',
+                        'Audit uses a separate permission from HIS foundation administration.',
+                    ],
+                    'mistakes_ar' => [
+                        'توقع عرض كل الشركات دفعة واحدة بعد فتح الشاشة.',
+                        'قراءة رقم المستخدم في سجل التدقيق بدل الاسم.',
+                    ],
+                    'mistakes_en' => [
+                        'Expecting every company to appear together after the screen opens.',
+                        'Reading an internal user number on the audit trail instead of the user name.',
+                    ],
+                ],
+            ],
         ],
     ],
 ];

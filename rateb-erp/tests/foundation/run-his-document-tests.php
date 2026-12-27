@@ -119,7 +119,7 @@ $check('platform shell may open the documents page', HisAccess::canOpenModule('d
 $check('platform shell is not a tenant HIS grant', HisAccess::context() !== null && HisAccess::platformAdminShell() === true);
 HisAccess::configure(null, null, null);
 $check('document writes validate CSRF', str_contains($controller, 'validateCsrf()'));
-$check('platform shell cannot write or download tenant documents', substr_count($controller, 'platformAdminShell()') >= 3);
+$check('platform documents use the company selector and reject cross-company access', str_contains($controller, 'HisPlatformCompanyScope') && str_contains($view, 'platform-company.php') && str_contains($controller, 'needs_company'));
 $check('every document operation checks facility access', str_contains($controller, 'canAccessFacility') && str_contains($controller, 'documentAllowed'));
 $check('download stays on an authorized handler', str_contains($routes, 'documents/{id}/file') && str_contains($controller, 'absolutePath'));
 $check('upload form carries CSRF and facility', str_contains($view, 'name="_csrf"') && str_contains($view, 'name="branch_id"'));

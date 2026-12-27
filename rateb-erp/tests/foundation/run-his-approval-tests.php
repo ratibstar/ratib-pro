@@ -251,7 +251,7 @@ HisAccess::configure(null, static fn (): ?array => null, static fn (): bool => f
 $check('guest cannot open HIS approvals', HisAccess::canOpenModule('approvals') === false);
 HisAccess::configure(null, null, null);
 $check('approval writes validate CSRF', str_contains($controller, 'validateCsrf()'));
-$check('platform shell does not list tenant approvals', str_contains($controller, 'platformAdminShell()') && str_contains($view, 'his_approvals_platform_note'));
+$check('platform approvals ask for a company and stay company-scoped', str_contains($controller, 'HisPlatformCompanyScope') && str_contains($view, 'platform-company.php') && str_contains($view, 'his_approvals_platform_note'));
 $check('approval actions are audited on the existing chain', str_contains($controller, 'his_approval_submitted') && str_contains($controller, 'his_approval_approved') && str_contains($controller, 'his_approval_rejected') && str_contains($controller, 'his_approval_returned'));
 $check('approval routes expose no delete handler', !str_contains($routes, 'approvals/delete'));
 $check('clinical charts stay closed', HisAccess::clinicalOpen() === false);

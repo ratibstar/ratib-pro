@@ -403,7 +403,8 @@ final class FoundationFileService
         $row['category'] = (string) ($meta['category'] ?? 'synthetic');
         $row['org_unit_id'] = isset($meta['org_unit_id']) && (int) $meta['org_unit_id'] > 0 ? (int) $meta['org_unit_id'] : null;
         $row['record_ref'] = (string) ($meta['record_ref'] ?? '');
-        $row['status'] = in_array(($meta['status'] ?? 'active'), self::STATUSES, true) ? (string) $meta['status'] : 'active';
+        $status = (string) ($meta['status'] ?? 'active');
+        $row['status'] = in_array($status, self::STATUSES, true) ? $status : 'active';
 
         return $row;
     }

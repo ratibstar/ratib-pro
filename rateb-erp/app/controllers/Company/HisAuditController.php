@@ -5,39 +5,48 @@ namespace Rateb\App\Controllers\Company;
 
 use Rateb\App\Core\Controller;
 use Rateb\App\Core\Csrf;
-use Rateb\App\Core\Database;
 use Rateb\App\Foundation\HisAuditFailure;
 use Rateb\App\Foundation\HisAuditTrailService;
 use Rateb\App\Foundation\HisAuthorizationService;
+use Rateb\App\Foundation\HisFoundationHttpTestSeam;
+use Rateb\App\Foundation\HisPlatformCompanyScope;
 use Rateb\App\Foundation\OrganizationStructureService;
 use Rateb\App\Foundation\SensitiveAuditService;
-use Rateb\App\His\HisAccess;
-use Rateb\App\His\HisDatabase;
 use Throwable;
 
 /**
- * Read-only HIS audit trail. The existing hash chain stays the source of truth.
- * The platform Super Admin shell does not list tenant audit rows.
+ * Read-only HIS audit trail for one company. The existing hash chain stays the source of truth.
+ * Platform Super Admin selects a company. Tenant users stay in their own company.
+ * User names are resolved for display only. Stored audit rows are not rewritten.
  */
 final class HisAuditController extends Controller
 {
+    use HisFoundationHttpTestSeam;
+
+    private ?HisPlatformCompanyScope $scope = null;
+
     public function show(): void
     {
-        if (!HisAccess::canOpenModule('audit')) {
+        $gate = $this->scope()->gate(false);
+        if ($gate === null) {
             $this->notFound();
             return;
         }
-        if (HisAccess::platformAdminShell()) {
+        $this->scope()->remember($gate);
+        if (!empty($gate['needs_company'])) {
             $this->view('his/audit', [
                 'title' => __('his_nav_audit'),
                 'platform' => true,
+                'needsCompany' => true,
+                'companies' => $this->scope()->companies(),
+                'selectedCompanyId' => 0,
                 'csrf' => Csrf::token(),
-            ], 'main');
+            ], $this->pageLayout());
             return;
         }
 
-        $ctx = HisAccess::context();
-        if ($ctx === null || !$this->canView($ctx)) {
+        $ctx = $this->contextFromGate($gate);
+        if (empty($gate['platform']) && !$this->canView($ctx)) {
             $this->notFound();
             return;
         }
@@ -47,6 +56,10 @@ final class HisAuditController extends Controller
         }
 
         $filters = $this->filters();
+        if ((int) $filters['branch_id'] > 0 && !$this->scope()->branchBelongs($ctx['company_id'], (int) $filters['branch_id'])) {
+            $this->notFound();
+            return;
+        }
         $page = max(1, (int) ($_GET['page'] ?? 1));
         $list = ['rows' => [], 'total' => 0, 'page' => 1, 'pages' => 1, 'page_size' => HisAuditTrailService::PAGE_SIZE];
         $chain = ['ok' => false, 'entries' => 0, 'reason' => 'unavailable'];
@@ -54,6 +67,7 @@ final class HisAuditController extends Controller
         $facilities = [];
         $units = [];
         $unitNames = [];
+        $userNames = [];
         $detail = null;
         $blocked = null;
         try {
@@ -62,7 +76,7 @@ final class HisAuditController extends Controller
             $list = $service->list($ctx['company_id'], $filters, $allowed, $page);
             $chain = $service->verify($ctx['company_id']);
             $actions = $service->actions($ctx['company_id'], $allowed);
-            $org = new OrganizationStructureService(Database::connection(), HisDatabase::connection());
+            $org = new OrganizationStructureService($this->erp(), $this->his());
             $facilities = array_values(array_filter(
                 $org->facilities($ctx['company_id']),
                 fn (array $facility): bool => $this->facilityAllowed($ctx, (int) $facility['id'])
@@ -86,13 +100,26 @@ final class HisAuditController extends Controller
                     return;
                 }
             }
+            $userIds = [];
+            foreach ($list['rows'] as $row) {
+                if (!empty($row['user_id'])) {
+                    $userIds[] = (int) $row['user_id'];
+                }
+            }
+            if (is_array($detail) && !empty($detail['user_id'])) {
+                $userIds[] = (int) $detail['user_id'];
+            }
+            $userNames = $this->scope()->userNames($userIds);
         } catch (Throwable) {
             $blocked = 'unavailable';
         }
 
         $this->view('his/audit', [
             'title' => __('his_nav_audit'),
-            'platform' => false,
+            'platform' => !empty($gate['platform']),
+            'needsCompany' => false,
+            'companies' => !empty($gate['platform']) ? $this->scope()->companies() : [],
+            'selectedCompanyId' => $ctx['company_id'],
             'filters' => $filters,
             'list' => $list,
             'chain' => $chain,
@@ -100,26 +127,29 @@ final class HisAuditController extends Controller
             'facilities' => $facilities,
             'units' => $units,
             'unitNames' => $unitNames,
+            'userNames' => $userNames,
             'detail' => $detail,
             'blocked' => $blocked,
             'verified' => isset($_GET['verified']) && (string) $_GET['verified'] === '1',
             'error' => isset($_GET['error']) && (string) $_GET['error'] === 'csrf_invalid' ? 'csrf_invalid' : null,
             'csrf' => Csrf::token(),
-        ], 'main');
+        ], $this->pageLayout());
     }
 
     public function verify(): void
     {
-        if (!HisAccess::canOpenModule('audit') || HisAccess::platformAdminShell()) {
+        $gate = $this->scope()->gate(true);
+        if ($gate === null || !empty($gate['needs_company'])) {
             $this->notFound();
             return;
         }
+        $this->scope()->remember($gate);
         if (!$this->validateCsrf()) {
             $this->back('csrf_invalid');
             return;
         }
-        $ctx = HisAccess::context();
-        if ($ctx === null || !$this->canView($ctx)) {
+        $ctx = $this->contextFromGate($gate);
+        if (empty($gate['platform']) && !$this->canView($ctx)) {
             $this->notFound();
             return;
         }
@@ -141,9 +171,28 @@ final class HisAuditController extends Controller
 
     private function service(): HisAuditTrailService
     {
-        $his = HisDatabase::connection();
+        $his = $this->his();
 
         return new HisAuditTrailService($his, new SensitiveAuditService($his));
+    }
+
+    private function scope(): HisPlatformCompanyScope
+    {
+        return $this->scope ??= new HisPlatformCompanyScope($this->erp(), 'audit');
+    }
+
+    /**
+     * @param array{user_id:int, company_id:int, branch_id:?int, platform:bool} $gate
+     * @return array{user_id:int, company_id:int, branch_id:?int, platform:bool}
+     */
+    private function contextFromGate(array $gate): array
+    {
+        return [
+            'user_id' => (int) $gate['user_id'],
+            'company_id' => (int) $gate['company_id'],
+            'branch_id' => $gate['branch_id'],
+            'platform' => !empty($gate['platform']),
+        ];
     }
 
     /** @return array<string, string|int> */
@@ -160,7 +209,7 @@ final class HisAuditController extends Controller
         ];
     }
 
-    /** @param array{user_id:int, company_id:int, branch_id:?int} $ctx */
+    /** @param array{user_id:int, company_id:int, branch_id:?int, platform?:bool} $ctx */
     private function canView(array $ctx): bool
     {
         try {
@@ -176,7 +225,7 @@ final class HisAuditController extends Controller
     }
 
     /**
-     * @param array{user_id:int, company_id:int, branch_id:?int} $ctx
+     * @param array{user_id:int, company_id:int, branch_id:?int, platform?:bool} $ctx
      * @return list<int>|null
      */
     private function allowedBranches(array $ctx): ?array
@@ -185,7 +234,7 @@ final class HisAuditController extends Controller
             return $this->facilityAllowed($ctx, $ctx['branch_id']) ? [$ctx['branch_id']] : [];
         }
         try {
-            $org = new OrganizationStructureService(Database::connection(), HisDatabase::connection());
+            $org = new OrganizationStructureService($this->erp(), $this->his());
             $ids = [];
             foreach ($org->facilities($ctx['company_id']) as $facility) {
                 $id = (int) ($facility['id'] ?? 0);
@@ -200,11 +249,14 @@ final class HisAuditController extends Controller
         }
     }
 
-    /** @param array{user_id:int, company_id:int, branch_id:?int} $ctx */
+    /** @param array{user_id:int, company_id:int, branch_id:?int, platform?:bool} $ctx */
     private function facilityAllowed(array $ctx, int $branchId): bool
     {
         if ($branchId < 1) {
             return false;
+        }
+        if (!empty($ctx['platform'])) {
+            return $this->scope()->facilityAllowed($ctx, $branchId, static fn (): bool => false);
         }
         if ($ctx['branch_id'] !== null && $ctx['branch_id'] !== $branchId) {
             return false;
@@ -223,7 +275,7 @@ final class HisAuditController extends Controller
     private function auditView(array $ctx, string $action, string $resourceType, string $resourceId, ?int $branchId, ?array $payload = null): bool
     {
         try {
-            SensitiveAuditService::forHis()->append(
+            (new SensitiveAuditService($this->his()))->append(
                 $ctx['company_id'],
                 $ctx['user_id'],
                 $action,
@@ -244,7 +296,7 @@ final class HisAuditController extends Controller
 
     private function back(?string $error, bool $verified = false): void
     {
-        $query = [];
+        $query = $this->scope()->query([]);
         if ($verified) {
             $query['verified'] = '1';
         }

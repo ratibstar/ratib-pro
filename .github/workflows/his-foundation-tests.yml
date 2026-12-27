@@ -228,6 +228,10 @@ jobs:
         working-directory: rateb-erp
         run: php tests/foundation/run-his-org-unit-loading-tests.php
 
+      - name: HIS platform company scope (isolated test databases)
+        working-directory: rateb-erp
+        run: php tests/foundation/run-his-platform-scope-http-tests.php
+
       - name: HIS rollout (ERP role assignment + first-user bootstrap)
         working-directory: rateb-erp
         run: php tests/foundation/run-his-rollout-tests.php
@@ -353,3 +357,7 @@ jobs:
       - name: HIS organizational unit loading on MariaDB 10.11.18
         working-directory: rateb-erp
         run: php tests/foundation/run-his-org-unit-loading-tests.php
+
+      - name: HIS platform company scope on MariaDB 10.11.18
+        working-directory: rateb-erp
+        run: php tests/foundation/run-his-platform-scope-http-tests.php

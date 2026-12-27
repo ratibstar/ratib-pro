@@ -2,6 +2,8 @@
 declare(strict_types=1);
 
 $platform = !empty($platform);
+$needsCompany = !empty($needsCompany);
+$selectedCompanyId = (int) ($selectedCompanyId ?? 0);
 $filters = is_array($filters ?? null) ? $filters : [];
 $rows = is_array($rows ?? null) ? $rows : [];
 $detail = is_array($detail ?? null) ? $detail : null;
@@ -21,6 +23,12 @@ $esc = static fn (mixed $value): string => htmlspecialchars((string) $value, ENT
 $locale = function_exists('rateb_locale') ? (string) rateb_locale() : 'ar';
 $isAr = str_starts_with(strtolower($locale), 'ar');
 $base = rateb_app_url('his/master-data');
+$companyQuery = ($platform && $selectedCompanyId > 0) ? ['company_id' => $selectedCompanyId] : [];
+$join = static function (string $url, array $query) use ($companyQuery): string {
+    $query = $companyQuery + $query;
+
+    return $query === [] ? $url : $url . (str_contains($url, '?') ? '&' : '?') . http_build_query($query);
+};
 $label = static function (array $row) use ($isAr): string {
     $ar = trim((string) ($row['name_ar'] ?? ''));
     if ($isAr && $ar !== '') {
@@ -49,22 +57,19 @@ $label = static function (array $row) use ($isAr): string {
         <div class="alert alert-warning"><?php echo $esc(__('his_master_unavailable')); ?></div>
     <?php } ?>
 
-    <?php if ($platform) { ?>
-        <div class="rateb-card mb-3">
-            <div class="rateb-card-body">
-                <h2 class="h6 mb-2"><?php echo $esc(__('his_master_platform_title')); ?></h2>
-                <p class="text-muted"><?php echo $esc(__('his_master_platform_note')); ?></p>
-                <p class="mb-0">
-                    <a class="btn btn-outline-primary btn-sm" href="<?php echo $esc(rateb_app_url('his/facility')); ?>"><?php echo $esc(__('his_nav_facility')); ?></a>
-                </p>
-            </div>
-        </div>
-    <?php } else { ?>
+    <?php
+    $platformAction = $base;
+    $platformTitle = __('his_master_platform_title');
+    $platformNote = __('his_master_platform_note');
+    require __DIR__ . '/platform-company.php';
+    ?>
+    <?php if (!$needsCompany) { ?>
         <div class="rateb-card mb-3">
             <div class="rateb-card-body">
                 <h2 class="h6 mb-2"><?php echo $esc(__('his_master_add')); ?></h2>
                 <form method="post" action="<?php echo $esc(rateb_app_url('his/master-data/save')); ?>" class="row g-2 align-items-end">
                     <input type="hidden" name="_csrf" value="<?php echo $esc($csrf); ?>">
+                    <?php if ($platform) { ?><input type="hidden" name="company_id" value="<?php echo $selectedCompanyId; ?>"><?php } ?>
                     <div class="col-md-2">
                         <label class="form-label"><?php echo $esc(__('his_master_category')); ?></label>
                         <select class="form-select" name="category" required>
@@ -114,6 +119,7 @@ $label = static function (array $row) use ($isAr): string {
         <div class="rateb-card mb-3">
             <div class="rateb-card-body">
                 <form method="get" action="<?php echo $esc($base); ?>" class="row g-2 align-items-end">
+                    <?php if ($platform) { ?><input type="hidden" name="company_id" value="<?php echo $selectedCompanyId; ?>"><?php } ?>
                     <div class="col-md-3">
                         <label class="form-label"><?php echo $esc(__('his_master_category')); ?></label>
                         <select class="form-select" name="category">
@@ -180,7 +186,7 @@ $label = static function (array $row) use ($isAr): string {
                                     }
                                 ?></td>
                                 <td><?php echo $esc(__('his_master_status_' . (string) ($row['status'] ?? 'active'))); ?></td>
-                                <td><a href="<?php echo $esc($base . (str_contains($base, '?') ? '&' : '?') . http_build_query(['id' => (int) $row['id']])); ?>"><?php echo $esc(__('his_master_edit')); ?></a></td>
+                                <td><a href="<?php echo $esc($join($base, ['id' => (int) $row['id']])); ?>"><?php echo $esc(__('his_master_edit')); ?></a></td>
                             </tr>
                         <?php } ?>
                         </tbody>
@@ -196,6 +202,7 @@ $label = static function (array $row) use ($isAr): string {
                     <p class="mb-2"><?php echo $esc(__('his_master_code')); ?>: <?php echo $esc((string) ($detail['code'] ?? '')); ?></p>
                     <form method="post" action="<?php echo $esc(rateb_app_url('his/master-data/save')); ?>" class="row g-2 align-items-end">
                         <input type="hidden" name="_csrf" value="<?php echo $esc($csrf); ?>">
+                        <?php if ($platform) { ?><input type="hidden" name="company_id" value="<?php echo $selectedCompanyId; ?>"><?php } ?>
                         <input type="hidden" name="id" value="<?php echo (int) $detail['id']; ?>">
                         <div class="col-md-3">
                             <label class="form-label"><?php echo $esc(__('his_master_name')); ?></label>
@@ -220,6 +227,7 @@ $label = static function (array $row) use ($isAr): string {
                     </form>
                     <form method="post" action="<?php echo $esc(rateb_app_url('his/master-data/status')); ?>" class="mt-3">
                         <input type="hidden" name="_csrf" value="<?php echo $esc($csrf); ?>">
+                        <?php if ($platform) { ?><input type="hidden" name="company_id" value="<?php echo $selectedCompanyId; ?>"><?php } ?>
                         <input type="hidden" name="id" value="<?php echo (int) $detail['id']; ?>">
                         <input type="hidden" name="status" value="<?php echo ($detail['status'] ?? '') === 'active' ? 'inactive' : 'active'; ?>">
                         <button class="btn btn-outline-primary btn-sm" type="submit"><?php echo $esc(($detail['status'] ?? '') === 'active' ? __('his_master_deactivate') : __('his_master_activate')); ?></button>

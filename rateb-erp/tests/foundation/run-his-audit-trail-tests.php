@@ -161,7 +161,8 @@ $check('trail reuses the existing chain verifier', str_contains($serviceSrc, 've
 $check('trail service has no update or delete method', !preg_match('/function\s+(update|delete|remove)/', $serviceSrc));
 $check('audit routes expose no update or delete handler', !str_contains($routes, 'audit/delete') && !str_contains($routes, 'audit/update'));
 $check('verification validates CSRF', str_contains($controller, 'validateCsrf()'));
-$check('platform shell does not list tenant audit rows', str_contains($controller, 'platformAdminShell()') && str_contains($view, 'his_audit_platform_note'));
+$check('platform audit asks for a company and stays company-scoped', str_contains($controller, 'HisPlatformCompanyScope') && str_contains($view, 'platform-company.php') && str_contains($view, 'his_audit_platform_note'));
+$check('audit display resolves user names without rewriting stored user ids', str_contains($controller, 'userNames') && str_contains($view, 'his_audit_user_unavailable') && str_contains($view, '$userLabel'));
 $check('view and verification are audited before display', str_contains($controller, 'his_audit_listed') && str_contains($controller, 'his_audit_chain_verified') && str_contains($controller, 'his_audit_event_viewed'));
 $check('export stays unavailable without an authorized mechanism', str_contains($view, 'his_audit_export_unavailable') && !str_contains($routes, 'audit/export'));
 $check('the audit page has no edit or delete form', !preg_match('/audit\/(update|delete|edit)/', $view) && !str_contains($view, 'name="delete"'));

@@ -2,6 +2,9 @@
 declare(strict_types=1);
 
 $platform = !empty($platform);
+$needsCompany = !empty($needsCompany);
+$selectedCompanyId = (int) ($selectedCompanyId ?? 0);
+$userNames = is_array($userNames ?? null) ? $userNames : [];
 $filters = is_array($filters ?? null) ? $filters : [];
 $list = is_array($list ?? null) ? $list : ['rows' => [], 'total' => 0, 'page' => 1, 'pages' => 1];
 $rows = is_array($list['rows'] ?? null) ? $list['rows'] : [];
@@ -21,8 +24,19 @@ $verified = !empty($verified);
 $csrf = (string) ($csrf ?? '');
 $esc = static fn (mixed $value): string => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
 $base = rateb_app_url('his/audit');
-$join = static function (string $url, array $query): string {
-    return $url . (str_contains($url, '?') ? '&' : '?') . http_build_query($query);
+$companyQuery = ($platform && $selectedCompanyId > 0) ? ['company_id' => $selectedCompanyId] : [];
+$join = static function (string $url, array $query) use ($companyQuery): string {
+    $query = $companyQuery + $query;
+
+    return $query === [] ? $url : $url . (str_contains($url, '?') ? '&' : '?') . http_build_query($query);
+};
+$userLabel = static function (?int $userId) use ($userNames): string {
+    if ($userId === null || $userId < 1) {
+        return '—';
+    }
+    $name = trim((string) ($userNames[$userId] ?? ''));
+
+    return $name !== '' ? $name : __('his_audit_user_unavailable');
 };
 $queryBase = array_filter([
     'date_from' => (string) ($filters['date_from'] ?? ''),
@@ -54,17 +68,13 @@ $results = ['', 'recorded', 'sensitive', 'denied'];
         <div class="alert alert-warning"><?php echo $esc(__('his_audit_unavailable')); ?></div>
     <?php } ?>
 
-    <?php if ($platform) { ?>
-        <div class="rateb-card mb-3">
-            <div class="rateb-card-body">
-                <h2 class="h6 mb-2"><?php echo $esc(__('his_audit_platform_title')); ?></h2>
-                <p class="text-muted"><?php echo $esc(__('his_audit_platform_note')); ?></p>
-                <p class="mb-0">
-                    <a class="btn btn-outline-primary btn-sm" href="<?php echo $esc(rateb_app_url('his/facility')); ?>"><?php echo $esc(__('his_nav_facility')); ?></a>
-                </p>
-            </div>
-        </div>
-    <?php } else { ?>
+    <?php
+    $platformAction = $base;
+    $platformTitle = __('his_audit_platform_title');
+    $platformNote = __('his_audit_platform_note');
+    require __DIR__ . '/platform-company.php';
+    ?>
+    <?php if (!$needsCompany) { ?>
         <div class="rateb-card mb-3">
             <div class="rateb-card-body">
                 <h2 class="h6 mb-2"><?php echo $esc(__('his_audit_chain_title')); ?></h2>
@@ -79,6 +89,7 @@ $results = ['', 'recorded', 'sensitive', 'denied'];
                 <?php } ?>
                 <form method="post" action="<?php echo $esc(rateb_app_url('his/audit/verify')); ?>">
                     <input type="hidden" name="_csrf" value="<?php echo $esc($csrf); ?>">
+                    <?php if ($platform) { ?><input type="hidden" name="company_id" value="<?php echo $selectedCompanyId; ?>"><?php } ?>
                     <button class="btn btn-outline-primary btn-sm" type="submit"><?php echo $esc(__('his_audit_verify')); ?></button>
                 </form>
                 <p class="text-muted small mt-2 mb-0"><?php echo $esc(__('his_audit_export_unavailable')); ?></p>
@@ -88,6 +99,7 @@ $results = ['', 'recorded', 'sensitive', 'denied'];
         <div class="rateb-card mb-3">
             <div class="rateb-card-body">
                 <form method="get" action="<?php echo $esc($base); ?>" class="row g-2 align-items-end">
+                    <?php if ($platform) { ?><input type="hidden" name="company_id" value="<?php echo $selectedCompanyId; ?>"><?php } ?>
                     <div class="col-md-2">
                         <label class="form-label"><?php echo $esc(__('his_audit_date_from')); ?></label>
                         <input class="form-control" type="date" name="date_from" value="<?php echo $esc((string) ($filters['date_from'] ?? '')); ?>">
@@ -172,7 +184,7 @@ $results = ['', 'recorded', 'sensitive', 'denied'];
                             <tr class="<?php echo $result === 'denied' ? 'table-warning' : ($result === 'sensitive' ? 'table-info' : ''); ?>">
                                 <td><?php echo (int) ($row['chain_seq'] ?? 0); ?></td>
                                 <td><?php echo $esc((string) ($row['created_at'] ?? '')); ?></td>
-                                <td><?php echo $row['user_id'] !== null ? (int) $row['user_id'] : '—'; ?></td>
+                                <td><?php echo $esc($userLabel($row['user_id'] !== null ? (int) $row['user_id'] : null)); ?></td>
                                 <td><?php echo $esc((string) ($row['action'] ?? '')); ?></td>
                                 <td><?php
                                     if ($row['branch_id'] === null) {
@@ -206,6 +218,7 @@ $results = ['', 'recorded', 'sensitive', 'denied'];
             <div class="rateb-card mb-3">
                 <div class="rateb-card-body">
                     <h2 class="h6 mb-2"><?php echo $esc(__('his_audit_detail')); ?></h2>
+                    <p class="mb-1"><?php echo $esc(__('his_audit_user')); ?>: <?php echo $esc($userLabel($detail['user_id'] !== null ? (int) $detail['user_id'] : null)); ?></p>
                     <p class="mb-1"><?php echo $esc(__('his_audit_action')); ?>: <?php echo $esc((string) ($detail['action'] ?? '')); ?></p>
                     <p class="mb-1"><?php echo $esc(__('his_audit_resource')); ?>: <?php echo $esc((string) ($detail['resource_type'] ?? '')); ?> <?php echo $esc((string) ($detail['resource_id'] ?? '')); ?></p>
                     <p class="mb-1"><?php echo $esc(__('his_audit_sensitivity')); ?>: <?php echo $esc((string) ($detail['sensitivity'] ?? '')); ?></p>

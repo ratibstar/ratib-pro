@@ -5,39 +5,48 @@ namespace Rateb\App\Controllers\Company;
 
 use Rateb\App\Core\Controller;
 use Rateb\App\Core\Csrf;
-use Rateb\App\Core\Database;
 use Rateb\App\Foundation\HisApprovalService;
 use Rateb\App\Foundation\HisAuditFailure;
 use Rateb\App\Foundation\HisAuthorizationService;
+use Rateb\App\Foundation\HisFoundationHttpTestSeam;
 use Rateb\App\Foundation\HisNotificationService;
+use Rateb\App\Foundation\HisPlatformCompanyScope;
 use Rateb\App\Foundation\OrganizationStructureService;
 use Rateb\App\Foundation\SensitiveAuditService;
-use Rateb\App\His\HisAccess;
-use Rateb\App\His\HisDatabase;
 use Throwable;
 
 /**
- * HIS approval inbox on the existing ERP approval platform.
- * The platform Super Admin shell does not list tenant approval requests.
+ * HIS approval inbox for one company.
+ * Platform Super Admin selects a company. Tenant users stay in their own company.
  */
 final class HisApprovalController extends Controller
 {
+    use HisFoundationHttpTestSeam;
+
+    private ?HisPlatformCompanyScope $scope = null;
+
     public function show(): void
     {
-        if (!HisAccess::canOpenModule('approvals')) {
+        $gate = $this->scope()->gate(false);
+        if ($gate === null) {
             $this->notFound();
             return;
         }
-        if (HisAccess::platformAdminShell()) {
+        $this->scope()->remember($gate);
+        if (!empty($gate['needs_company'])) {
             $this->view('his/approvals', [
                 'title' => __('his_nav_approvals'),
                 'platform' => true,
+                'needsCompany' => true,
+                'companies' => $this->scope()->companies(),
+                'selectedCompanyId' => 0,
                 'csrf' => Csrf::token(),
-            ], 'main');
+            ], $this->pageLayout());
             return;
         }
-        $ctx = HisAccess::context();
-        if ($ctx === null || !$this->canManage($ctx)) {
+
+        $ctx = $this->contextFromGate($gate);
+        if (empty($gate['platform']) && !$this->canManage($ctx)) {
             $this->notFound();
             return;
         }
@@ -51,6 +60,10 @@ final class HisApprovalController extends Controller
             'branch_id' => (int) ($_GET['branch_id'] ?? 0),
             'org_unit_id' => (int) ($_GET['org_unit_id'] ?? 0),
         ];
+        if ($filters['branch_id'] > 0 && !$this->scope()->branchBelongs($ctx['company_id'], $filters['branch_id'])) {
+            $this->notFound();
+            return;
+        }
         $list = ['rows' => [], 'total' => 0, 'page' => 1, 'pages' => 1];
         $detail = null;
         $facilities = [];
@@ -61,7 +74,7 @@ final class HisApprovalController extends Controller
             $allowed = $this->allowedBranches($ctx);
             $service = $this->service();
             $list = $service->list($ctx['company_id'], $filters, $allowed, max(1, (int) ($_GET['page'] ?? 1)));
-            $org = new OrganizationStructureService(Database::connection(), HisDatabase::connection());
+            $org = new OrganizationStructureService($this->erp(), $this->his());
             $facilities = array_values(array_filter(
                 $org->facilities($ctx['company_id']),
                 fn (array $facility): bool => $this->facilityAllowed($ctx, (int) $facility['id'])
@@ -90,7 +103,10 @@ final class HisApprovalController extends Controller
 
         $this->view('his/approvals', [
             'title' => __('his_nav_approvals'),
-            'platform' => false,
+            'platform' => !empty($gate['platform']),
+            'needsCompany' => false,
+            'companies' => !empty($gate['platform']) ? $this->scope()->companies() : [],
+            'selectedCompanyId' => $ctx['company_id'],
             'filters' => $filters,
             'list' => $list,
             'detail' => $detail,
@@ -102,21 +118,23 @@ final class HisApprovalController extends Controller
             'error' => self::noticeCode($_GET['error'] ?? null),
             'csrf' => Csrf::token(),
             'userId' => $ctx['user_id'],
-        ], 'main');
+        ], $this->pageLayout());
     }
 
     public function act(): void
     {
-        if (!HisAccess::canOpenModule('approvals') || HisAccess::platformAdminShell()) {
+        $gate = $this->scope()->gate(true);
+        if ($gate === null || !empty($gate['needs_company'])) {
             $this->notFound();
             return;
         }
+        $this->scope()->remember($gate);
         if (!$this->validateCsrf()) {
             $this->back('csrf_invalid');
             return;
         }
-        $ctx = HisAccess::context();
-        if ($ctx === null || !$this->canManage($ctx)) {
+        $ctx = $this->contextFromGate($gate);
+        if (empty($gate['platform']) && !$this->canManage($ctx)) {
             $this->notFound();
             return;
         }
@@ -182,10 +200,29 @@ final class HisApprovalController extends Controller
 
     private function service(): HisApprovalService
     {
-        return new HisApprovalService(Database::connection(), HisDatabase::connection());
+        return new HisApprovalService($this->erp(), $this->his());
     }
 
-    /** @param array{user_id:int, company_id:int, branch_id:?int} $ctx */
+    private function scope(): HisPlatformCompanyScope
+    {
+        return $this->scope ??= new HisPlatformCompanyScope($this->erp(), 'approvals');
+    }
+
+    /**
+     * @param array{user_id:int, company_id:int, branch_id:?int, platform:bool} $gate
+     * @return array{user_id:int, company_id:int, branch_id:?int, platform:bool}
+     */
+    private function contextFromGate(array $gate): array
+    {
+        return [
+            'user_id' => (int) $gate['user_id'],
+            'company_id' => (int) $gate['company_id'],
+            'branch_id' => $gate['branch_id'],
+            'platform' => !empty($gate['platform']),
+        ];
+    }
+
+    /** @param array{user_id:int, company_id:int, branch_id:?int, platform?:bool} $ctx */
     private function canManage(array $ctx): bool
     {
         try {
@@ -201,7 +238,7 @@ final class HisApprovalController extends Controller
     }
 
     /**
-     * @param array{user_id:int, company_id:int, branch_id:?int} $ctx
+     * @param array{user_id:int, company_id:int, branch_id:?int, platform?:bool} $ctx
      * @return list<int>
      */
     private function allowedBranches(array $ctx): array
@@ -210,7 +247,7 @@ final class HisApprovalController extends Controller
             return $this->facilityAllowed($ctx, $ctx['branch_id']) ? [$ctx['branch_id']] : [];
         }
         try {
-            $org = new OrganizationStructureService(Database::connection(), HisDatabase::connection());
+            $org = new OrganizationStructureService($this->erp(), $this->his());
             $ids = [];
             foreach ($org->facilities($ctx['company_id']) as $facility) {
                 $id = (int) ($facility['id'] ?? 0);
@@ -225,11 +262,14 @@ final class HisApprovalController extends Controller
         }
     }
 
-    /** @param array{user_id:int, company_id:int, branch_id:?int} $ctx */
+    /** @param array{user_id:int, company_id:int, branch_id:?int, platform?:bool} $ctx */
     private function facilityAllowed(array $ctx, int $branchId): bool
     {
         if ($branchId < 1) {
             return false;
+        }
+        if (!empty($ctx['platform'])) {
+            return $this->scope()->facilityAllowed($ctx, $branchId, static fn (): bool => false);
         }
         if ($ctx['branch_id'] !== null && $ctx['branch_id'] !== $branchId) {
             return false;
@@ -248,7 +288,7 @@ final class HisApprovalController extends Controller
     private function audit(array $ctx, string $action, string $resourceId, ?int $branchId, ?array $payload = null): bool
     {
         try {
-            SensitiveAuditService::forHis()->append(
+            (new SensitiveAuditService($this->his()))->append(
                 $ctx['company_id'],
                 $ctx['user_id'],
                 $action,
@@ -287,7 +327,7 @@ final class HisApprovalController extends Controller
 
     private function back(?string $error, bool $saved = false): void
     {
-        $query = [];
+        $query = $this->scope()->query([]);
         if ($saved) {
             $query['saved'] = '1';
         }

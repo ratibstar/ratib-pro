@@ -2319,6 +2319,23 @@ window.HELP_CENTER_BUILTIN_BY_SLUG = {
             difficulty_level: 'beginner',
             views_count: 0,
             updated_at: '2026-12-27'
+        },
+        {
+            id: 'builtin-healthcare-practitioners-4',
+            category_slug: 'healthcare-practitioners',
+            title: 'Documents, approvals, master data, and audit for one company',
+            overview: 'How the platform administrator chooses a company for documents, approvals, master data, and audit. Company users stay in their own company. Audit shows user names. Patient charts stay closed.',
+            content:
+            '<h2>What these screens do</h2>' +
+            '<p>In RATEB ERP, open the healthcare system, then <strong>Documents</strong>, <strong>Approvals</strong>, <strong>Master data</strong>, or <strong>Audit</strong>. The platform administrator chooses a company first and then sees only that company’s records. A company user stays in their own company. The server rejects another company. The audit trail shows the user name when the ERP identity is available, and it does not rewrite the audit chain. Clinical files and patient charts stay closed.</p>' +
+            '<h2>Steps</h2>' +
+            '<ol><li>Open the screen.</li><li>Choose the company if you are the platform administrator, then open it.</li><li>Review or manage only that company’s records.</li><li>On Audit, read the user name when it is available.</li></ol>' +
+            '<h2>بالعربية</h2>' +
+            '<p>افتح النظام الصحي ثم المستندات أو الموافقات أو البيانات الرئيسية أو التدقيق. مسؤول المنصة يختار الشركة أولاً. مستخدم الشركة يبقى في شركته. سجل التدقيق يعرض اسم المستخدم عند توفر الهوية. هذه الشاشات لا تفتح ملف مريض.</p>',
+            estimated_time: 5,
+            difficulty_level: 'intermediate',
+            views_count: 0,
+            updated_at: '2026-12-27'
         }
     ]
 };

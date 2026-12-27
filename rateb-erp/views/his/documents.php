@@ -2,6 +2,8 @@
 declare(strict_types=1);
 
 $platform = !empty($platform);
+$needsCompany = !empty($needsCompany);
+$selectedCompanyId = (int) ($selectedCompanyId ?? 0);
 $facilities = is_array($facilities ?? null) ? $facilities : [];
 $selected = is_array($selected ?? null) ? $selected : null;
 $units = is_array($units ?? null) ? $units : [];
@@ -18,8 +20,11 @@ $locale = function_exists('rateb_locale') ? (string) rateb_locale() : 'ar';
 $isAr = str_starts_with(strtolower($locale), 'ar');
 $esc = static fn (mixed $value): string => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
 $base = rateb_app_url('his/documents');
-$join = static function (string $url, array $query): string {
-    return $url . (str_contains($url, '?') ? '&' : '?') . http_build_query($query);
+$companyQuery = ($platform && $selectedCompanyId > 0) ? ['company_id' => $selectedCompanyId] : [];
+$join = static function (string $url, array $query) use ($companyQuery): string {
+    $query = $companyQuery + $query;
+
+    return $query === [] ? $url : $url . (str_contains($url, '?') ? '&' : '?') . http_build_query($query);
 };
 $departments = array_values(array_filter($units, static fn (array $unit): bool => ($unit['unit_type'] ?? '') === 'department'));
 $unitLabel = static function (array $unit) use ($isAr): string {
@@ -51,17 +56,13 @@ $categories = ['administrative', 'policy', 'facility', 'synthetic'];
         <div class="alert alert-warning"><?php echo $esc(__('his_documents_unavailable')); ?></div>
     <?php } ?>
 
-    <?php if ($platform) { ?>
-        <div class="rateb-card mb-3">
-            <div class="rateb-card-body">
-                <h2 class="h6 mb-2"><?php echo $esc(__('his_documents_platform_title')); ?></h2>
-                <p class="text-muted"><?php echo $esc(__('his_documents_platform_note')); ?></p>
-                <p class="mb-0">
-                    <a class="btn btn-outline-primary btn-sm" href="<?php echo $esc(rateb_app_url('his/facility')); ?>"><?php echo $esc(__('his_nav_facility')); ?></a>
-                </p>
-            </div>
-        </div>
-    <?php } else { ?>
+    <?php
+    $platformAction = $base;
+    $platformTitle = __('his_documents_platform_title');
+    $platformNote = __('his_documents_platform_note');
+    require __DIR__ . '/platform-company.php';
+    ?>
+    <?php if (!$needsCompany) { ?>
         <div class="rateb-card mb-3">
             <div class="rateb-card-body">
                 <h2 class="h6 mb-2"><?php echo $esc(__('his_documents_facilities')); ?></h2>
@@ -98,6 +99,7 @@ $categories = ['administrative', 'policy', 'facility', 'synthetic'];
                 <div class="rateb-card-body">
                     <h2 class="h6 mb-3"><?php echo $esc(__('his_documents_list')); ?>: <?php echo $esc($selected['name'] ?? ''); ?></h2>
                     <form method="get" action="<?php echo $esc($base); ?>" class="row g-2 mb-3">
+                        <?php if ($platform) { ?><input type="hidden" name="company_id" value="<?php echo $selectedCompanyId; ?>"><?php } ?>
                         <input type="hidden" name="branch_id" value="<?php echo (int) $selected['id']; ?>">
                         <div class="col-md-3">
                             <label class="form-label"><?php echo $esc(__('his_documents_category')); ?></label>
@@ -159,7 +161,7 @@ $categories = ['administrative', 'policy', 'facility', 'synthetic'];
                                     }
                                 }
                                 $viewHref = $join($base, ['branch_id' => (int) $selected['id'], 'id' => (int) $document['id']]);
-                                $fileHref = rateb_app_url('his/documents/' . (int) $document['id'] . '/file');
+                                $fileHref = $join(rateb_app_url('his/documents/' . (int) $document['id'] . '/file'), []);
                                 ?>
                                 <tr>
                                     <td><?php echo $esc($document['original_name'] ?? ''); ?></td>
@@ -197,7 +199,7 @@ $categories = ['administrative', 'policy', 'facility', 'synthetic'];
                             <dd class="col-sm-9"><code><?php echo $esc($detail['sha256'] ?? ''); ?></code></dd>
                         </dl>
                         <?php
-                        $detailFile = rateb_app_url('his/documents/' . (int) $detail['id'] . '/file');
+                        $detailFile = $join(rateb_app_url('his/documents/' . (int) $detail['id'] . '/file'), []);
                         ?>
                         <p class="mb-3">
                             <a class="btn btn-outline-primary btn-sm" href="<?php echo $esc($detailFile . (str_contains($detailFile, '?') ? '&' : '?') . 'mode=view'); ?>"><?php echo $esc(__('his_documents_view')); ?></a>
@@ -206,6 +208,7 @@ $categories = ['administrative', 'policy', 'facility', 'synthetic'];
                         <?php if ($canWrite) { ?>
                             <form method="post" action="<?php echo $esc(rateb_app_url('his/documents/status')); ?>">
                                 <input type="hidden" name="_csrf" value="<?php echo $esc($csrf); ?>">
+                                <?php if ($platform) { ?><input type="hidden" name="company_id" value="<?php echo $selectedCompanyId; ?>"><?php } ?>
                                 <input type="hidden" name="branch_id" value="<?php echo (int) $selected['id']; ?>">
                                 <input type="hidden" name="id" value="<?php echo (int) $detail['id']; ?>">
                                 <input type="hidden" name="status" value="<?php echo (($detail['status'] ?? '') === 'archived') ? 'active' : 'archived'; ?>">
@@ -223,6 +226,7 @@ $categories = ['administrative', 'policy', 'facility', 'synthetic'];
                         <p class="text-muted"><?php echo $esc(__('his_documents_upload_note')); ?></p>
                         <form method="post" action="<?php echo $esc(rateb_app_url('his/documents/upload')); ?>" enctype="multipart/form-data" class="row g-2">
                             <input type="hidden" name="_csrf" value="<?php echo $esc($csrf); ?>">
+                            <?php if ($platform) { ?><input type="hidden" name="company_id" value="<?php echo $selectedCompanyId; ?>"><?php } ?>
                             <input type="hidden" name="branch_id" value="<?php echo (int) $selected['id']; ?>">
                             <div class="col-md-4">
                                 <label class="form-label"><?php echo $esc(__('his_documents_file')); ?></label>
