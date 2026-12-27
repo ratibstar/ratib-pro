@@ -85,13 +85,63 @@ final class HisMigrationRunner
         return $pending;
     }
 
+    public static function normalizeMigrationName(string $selected): string
+    {
+        $selected = trim($selected);
+        if (preg_match('/^\d{4}$/', $selected) === 1) {
+            $matches = [];
+            foreach (glob(rtrim(self::defaultDirectory(), '/') . '/' . $selected . '_*.php') ?: [] as $file) {
+                $base = basename($file);
+                if (preg_match('/^\d{4}_[a-z0-9_]+\.php$/', $base) === 1) {
+                    $matches[] = $base;
+                }
+            }
+            if (count($matches) !== 1) {
+                throw new RuntimeException('his_migration_selection_invalid');
+            }
+
+            return $matches[0];
+        }
+        if (preg_match('/^\d{4}_[a-z0-9_]+\.php$/', $selected) !== 1) {
+            throw new RuntimeException('his_migration_selection_invalid');
+        }
+
+        return $selected;
+    }
+
+    /**
+     * The selected file must be the next pending migration. Earlier files stay applied.
+     * Later pending files are left untouched.
+     */
+    public function assertSelectedPending(string $selected): string
+    {
+        $selected = self::normalizeMigrationName($selected);
+        if (!in_array($selected, $this->available(), true)) {
+            throw new RuntimeException('his_migration_selection_unknown');
+        }
+        $pending = $this->pending();
+        if ($pending === []) {
+            throw new RuntimeException('his_migration_selection_not_pending');
+        }
+        if ($pending[0] !== $selected) {
+            throw new RuntimeException('his_migration_selection_not_next');
+        }
+
+        return $selected;
+    }
+
     /** @return list<string> Log lines. */
-    public function run(bool $dryRun = false): array
+    public function run(bool $dryRun = false, ?string $only = null): array
     {
         $database = $this->assertTarget();
         $log = ['HIS migration target: ' . $database];
         $this->assertNoUnmanagedTables();
         $pending = $this->pending();
+        if ($only !== null && trim($only) !== '') {
+            $selected = $this->assertSelectedPending($only);
+            $log[] = 'Selected: ' . $selected;
+            $pending = [$selected];
+        }
         if ($pending === []) {
             $log[] = 'Nothing to apply.';
             return $log;
@@ -114,6 +164,43 @@ final class HisMigrationRunner
             );
             $record->execute(['v' => $name, 'c' => $this->checksum($name), 'd' => $migration['description']]);
             $log[] = 'Applied: ' . $name;
+        }
+
+        return $log;
+    }
+
+    /** @return list<string> */
+    public function verifyApplied(string $selected): array
+    {
+        $database = $this->assertTarget();
+        $selected = self::normalizeMigrationName($selected);
+        $applied = $this->appliedChecksums();
+        if (!isset($applied[$selected])) {
+            throw new RuntimeException('his_migration_ledger_missing: ' . $selected);
+        }
+        if (!hash_equals($applied[$selected], $this->checksum($selected))) {
+            throw new RuntimeException('his_migration_checksum_mismatch: ' . $selected);
+        }
+        $count = $this->pdo->prepare('SELECT COUNT(*) FROM ' . self::LEDGER_TABLE . ' WHERE version = :v');
+        $count->execute(['v' => $selected]);
+        if ((int) $count->fetchColumn() !== 1) {
+            throw new RuntimeException('his_migration_ledger_duplicate: ' . $selected);
+        }
+
+        $log = [
+            'HIS migration target: ' . $database,
+            'Ledger: ' . $selected,
+            'Checksum: match',
+        ];
+        if ($selected === '0005_his_specialized_unit_types.php') {
+            $column = $this->pdo->query("SHOW COLUMNS FROM his_org_units LIKE 'unit_type'")->fetch(PDO::FETCH_ASSOC) ?: [];
+            $type = strtolower((string) ($column['Type'] ?? ''));
+            foreach (['clinic', 'unit', 'ward', 'laboratory', 'radiology', 'pharmacy', 'theatre', 'emergency'] as $needed) {
+                if (!str_contains($type, "'" . $needed . "'")) {
+                    throw new RuntimeException('his_migration_schema_mismatch: ' . $needed);
+                }
+            }
+            $log[] = 'Schema: specialized unit types present';
         }
 
         return $log;
