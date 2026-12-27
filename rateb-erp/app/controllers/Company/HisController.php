@@ -223,21 +223,22 @@ final class HisController extends Controller
     }
 
     /**
-     * Platform Super Admin may open facility setup and cost-center mapping for a selected company.
+     * Platform Super Admin may open company-scoped administration screens.
      * This is not a tenant HIS grant and does not open clinical charts.
      */
     private function platformAdministrationModule(string $slug): bool
     {
-        if (!in_array($slug, ['facility', 'cost-center-mapping'], true) || HisAccess::disabledByOperator()) {
+        $modules = ['facility', 'cost-center-mapping', 'documents', 'approvals', 'master-data', 'audit'];
+        if (!in_array($slug, $modules, true) || HisAccess::disabledByOperator()) {
             return false;
         }
         try {
             $erp = Database::connection();
-            if ($slug === 'facility') {
-                return (new HisOrganizationAccess($erp))->isPlatformSuperAdmin();
+            if ($slug === 'cost-center-mapping') {
+                return (new HisCostCenterMappingAccess($erp))->isPlatformSuperAdmin();
             }
 
-            return (new HisCostCenterMappingAccess($erp))->isPlatformSuperAdmin();
+            return (new HisOrganizationAccess($erp))->isPlatformSuperAdmin();
         } catch (\Throwable) {
             return false;
         }

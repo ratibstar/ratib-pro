@@ -307,6 +307,18 @@ function help_center_healthcare_facility_tutorials() {
             'minutes' => 4,
             'content' => '<h2>Permissions</h2><ol><li>Company users need HIS foundation administration.</li><li>The platform administrator chooses the company before a save.</li><li>A company user cannot change another company.</li><li>Do not grant a clinical permission to set up units.</li></ol><h2>بالعربية</h2><p>إعداد المنشآت يتطلب صلاحية إدارة أساس النظام الصحي. مسؤول المنصة يختار الشركة أولاً. مستخدم الشركة لا يعدّل شركة أخرى. لا تُمنح صلاحية سريرية لإعداد الوحدات.</p>',
         ],
+        [
+            'slug' => 'healthcare-his-company-scope',
+            'title' => 'Documents, approvals, master data, and audit for one company',
+            'overview' => 'How the platform administrator chooses a company, and how company users stay in their own company. Audit shows user names. Patient charts stay closed.',
+            'minutes' => 5,
+            'content' => '<h2>What these screens do</h2>
+            <p>Open the healthcare system, then Documents, Approvals, Master data, or Audit. The platform administrator chooses a company and then manages only that company’s records. A company user stays in their own company. The server rejects another company. The audit trail shows the user name when the ERP identity is available. Clinical files and patient charts stay closed.</p>
+            <h2>Steps</h2>
+            <ol><li>Open the screen.</li><li>Choose the company if you are the platform administrator.</li><li>Review or manage only that company’s records.</li><li>On Audit, read the user name. Do not expect the stored chain to change.</li></ol>
+            <h2>بالعربية</h2>
+            <p>افتح النظام الصحي ثم المستندات أو الموافقات أو البيانات الرئيسية أو التدقيق. مسؤول المنصة يختار الشركة أولاً ثم يدير سجلات تلك الشركة فقط. مستخدم الشركة يبقى في شركته. سجل التدقيق يعرض اسم المستخدم عند توفر الهوية. الملفات السريرية تبقى مغلقة.</p>',
+        ],
     ];
 }
 

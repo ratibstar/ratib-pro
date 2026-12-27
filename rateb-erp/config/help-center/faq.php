@@ -88,4 +88,13 @@ return [
         'a_en' => 'Open the healthcare system, then Facilities and departments, or Shared foundation and then Facilities. Choose the company if you are the platform administrator, then choose the facility. Assign an active user of that company to an active unit. The list shows the user name, facility name, and unit name. The assignment can be moved to another unit in the same facility or revoked. A department name stays in HR. The required permission is HIS foundation administration, and it does not open a patient chart.',
         'keywords' => ['تعيين وحدة', 'منشأة', 'عيادة', 'unit assignment', 'facility', 'clinic'],
     ],
+    [
+        'id' => 'faq-his-company-scope',
+        'module' => 'his',
+        'q_ar' => 'كيف يدير مسؤول المنصة مستندات شركة أو موافقاتها أو بياناتها أو تدقيقها؟',
+        'q_en' => 'How does the platform administrator manage one company’s documents, approvals, master data, or audit?',
+        'a_ar' => 'افتح النظام الصحي ثم المستندات أو الموافقات أو البيانات الرئيسية أو التدقيق. اختر الشركة أولاً. الشاشة تعرض سجلات تلك الشركة فقط. مستخدم الشركة يبقى في شركته، والخادم يرفض شركة أخرى. سجل التدقيق يعرض اسم المستخدم عندما تكون الهوية متاحة. هذه الشاشات لا تفتح ملف مريض.',
+        'a_en' => 'Open the healthcare system, then Documents, Approvals, Master data, or Audit. Choose the company first. The screen shows only that company’s records. A company user stays in their own company, and the server rejects another company. The audit trail shows the user name when the identity is available. These screens do not open a patient chart.',
+        'keywords' => ['اختيار شركة', 'مستندات', 'موافقات', 'تدقيق', 'company selector', 'audit user name'],
+    ],
 ];

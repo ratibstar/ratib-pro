@@ -152,7 +152,7 @@ HisAccess::configure(null, static fn (): ?array => null, static fn (): bool => f
 $check('guest cannot open HIS master data', HisAccess::canOpenModule('master-data') === false);
 HisAccess::configure(null, null, null);
 $check('master data writes validate CSRF', str_contains($controller, 'validateCsrf()'));
-$check('platform shell does not list tenant master data', str_contains($controller, 'platformAdminShell()') && str_contains($view, 'his_master_platform_note'));
+$check('platform master data asks for a company and stays company-scoped', str_contains($controller, 'HisPlatformCompanyScope') && str_contains($view, 'platform-company.php') && str_contains($view, 'his_master_platform_note'));
 $check('master data changes are audited on the existing chain', str_contains($controller, 'his_master_data_created') && str_contains($controller, 'his_master_data_updated') && str_contains($controller, 'his_master_data_deactivated'));
 $check('master data routes expose no delete handler', !str_contains($routes, 'master-data/delete'));
 $check('clinical charts stay closed', HisAccess::clinicalOpen() === false);
