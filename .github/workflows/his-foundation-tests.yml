@@ -50,6 +50,10 @@ on:
       - 'rateb-erp/config/permission-labels-*.php'
       - 'rateb-erp/bin/his-*.php'
       - 'rateb-erp/bin/ProductionResetRunner.php'
+      - '.github/workflows/his-production-migrations.yml'
+      - 'scripts/his-production-migrate-ssh.sh'
+      - 'scripts/his-production-migrate-remote.sh'
+      - 'docs/his/**'
       - 'rateb-erp/app/controllers/Admin/AdminControllers.php'
       - 'rateb-erp/app/controllers/Admin/AccountingControllers.php'
       - 'rateb-erp/app/controllers/CrudController.php'
@@ -100,6 +104,10 @@ on:
       - 'rateb-erp/config/permission-labels-*.php'
       - 'rateb-erp/bin/his-*.php'
       - 'rateb-erp/bin/ProductionResetRunner.php'
+      - '.github/workflows/his-production-migrations.yml'
+      - 'scripts/his-production-migrate-ssh.sh'
+      - 'scripts/his-production-migrate-remote.sh'
+      - 'docs/his/**'
       - 'rateb-erp/app/controllers/Admin/AdminControllers.php'
       - 'rateb-erp/app/controllers/Admin/AccountingControllers.php'
       - 'rateb-erp/app/controllers/CrudController.php'
@@ -177,6 +185,7 @@ jobs:
           php tests/his/run-theme-workspace-tests.php
           php tests/his/run-his-credential-isolation-tests.php
           php tests/his/run-his-migrator-docs-tests.php
+          php tests/his/run-his-production-migrate-workflow-tests.php
           php tests/his/run-his-probe-table-count-tests.php
 
       - name: Phase 4 foundation (isolated test databases)
@@ -210,6 +219,10 @@ jobs:
       - name: Cost-center ownership across companies and branches (isolated test database)
         working-directory: rateb-erp
         run: php tests/foundation/run-cost-center-ownership-tests.php
+
+      - name: HIS selected migration apply (isolated test databases)
+        working-directory: rateb-erp
+        run: php tests/foundation/run-his-selected-migration-tests.php
 
       - name: HIS practitioners (isolated test databases)
         working-directory: rateb-erp
@@ -317,6 +330,7 @@ jobs:
         run: |
           php tests/his/run-his-credential-isolation-tests.php
           php tests/his/run-his-migrator-docs-tests.php
+          php tests/his/run-his-production-migrate-workflow-tests.php
 
       - name: HIS probe operational table count on MariaDB 10.11.18
         working-directory: rateb-erp
@@ -349,6 +363,10 @@ jobs:
       - name: Cost-center ownership on MariaDB 10.11.18
         working-directory: rateb-erp
         run: php tests/foundation/run-cost-center-ownership-tests.php
+
+      - name: HIS selected migration apply on MariaDB 10.11.18
+        working-directory: rateb-erp
+        run: php tests/foundation/run-his-selected-migration-tests.php
 
       - name: HIS practitioners on MariaDB 10.11.18
         working-directory: rateb-erp

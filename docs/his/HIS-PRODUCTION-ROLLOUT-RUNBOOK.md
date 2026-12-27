@@ -6,7 +6,7 @@
 | Databases | ERP `admin_rateb-erp` (unchanged schema, data-only seed 299) · HIS `admin_his` (HIS-owned schema) |
 | Production engine | MariaDB 10.11.18. Every step below is verified on that exact version by `tests/foundation/run-his-mariadb-compat-tests.php` and the `his-mariadb-10-11-18` CI job |
 | Clinical functionality | Stays closed. Nothing in this runbook opens charts, patients, encounters or orders. |
-| Rule | Every step is run by a named person against a change ticket. No step is automated by deploy or CI. |
+| Rule | Every database step is approved by a named person against a change ticket. Application deploy never applies HIS migrations. The manual **HIS Production Migrations** workflow may run the existing runner after dry-run and environment approval. |
 
 Placeholders such as `<HIS_APP_USER>` are filled in at run time. Passwords are typed interactively
 (`read -s`) or come from the secrets store. They are never written into this file, a ticket, shell
@@ -146,8 +146,54 @@ unset RATEB_HIS_MIGRATOR_USER RATEB_HIS_MIGRATOR_PASS RATEB_HIS_MIGRATE_ALLOW_PR
 - Do not set `RATEB_HIS_MIGRATOR_USER` to the application account (`RATEB_HIS_DB_USER`).
   The runner refuses that with `his_migrator_matches_application_user`.
 - Do not grant schema or migration privileges to the application account.
-- Practitioner migration `0003_his_practitioners.php` stays unapplied until a separate approval.
-- Practitioner unit migration `0004_his_practitioner_units.php` stays unapplied until a separate approval. Do not run `0003` or `0004` on production from this task.
+- Apply one pending migration at a time with `--only=<file>`. The selected file must be the next pending migration.
+- `--identity` and `--verify` are read-only. Production dry-run is read-only and does not need `RATEB_HIS_MIGRATE_ALLOW_PRODUCTION`. Production apply still requires that flag.
+- The dedicated production migrator account is `admin_rateb_his_mig`. Do not use `root`, a DBA account, or `admin_rateb_his_app`.
+
+### 5a. GitHub Actions workflow (manual, approved)
+
+Workflow file: `.github/workflows/his-production-migrations.yml`. Cursor or an operator may prepare and trigger it. It does not deploy application code and it does not create a second migration mechanism. It SSHs to the documented production host and runs `rateb-erp/bin/his-migrate.php`.
+
+**Repository secrets** (Settings → Secrets and variables → Actions). Never commit these values:
+
+| Secret | Purpose |
+|---|---|
+| `HIS_MIGRATE_SSH_PRIVATE_KEY` | Dedicated production SSH private key |
+| `HIS_MIGRATE_SSH_HOST` | Documented production host `167.233.71.107` or `rateb.sa` |
+| `HIS_MIGRATE_SSH_USER` | Documented production SSH user `admin` |
+| `RATEB_HIS_MIGRATOR_USER` | Must be `admin_rateb_his_mig` |
+| `RATEB_HIS_MIGRATOR_PASS` | Migrator password |
+
+Optional: `HIS_MIGRATE_SSH_PORT` (default `22`), `HIS_MIGRATE_REMOTE_BASE` (default `/home/admin/domains/rateb.sa/public_html`).
+
+**Environment protection**
+
+1. Create GitHub Environment `his-production-migrations`.
+2. Enable **Required reviewers**.
+3. Restrict deployment branches to `main`. The workflow jobs also refuse any ref other than `main`.
+4. Do not put migrator passwords in the repository, workflow file, tickets, or chat.
+
+**Usage**
+
+1. Deploy the runner changes first. The workflow uses the copy of `bin/his-migrate.php` already on the server.
+2. Unlock `admin_rateb_his_mig` for the approved window.
+3. Actions → **HIS Production Migrations** → Run workflow.
+4. Set `target=admin_his`, `migration=0005_his_specialized_unit_types.php` (or another next pending file), and `mode=dry-run` or `mode=apply`.
+5. Dry-run checks identity, privileges, target, checksums, and that only the selected next migration is pending.
+6. Apply runs only after a successful dry-run and a required reviewer approval on `his-production-migrations`. The apply step is the only place that sets `RATEB_HIS_MIGRATE_ALLOW_PRODUCTION=1`.
+7. The workflow summary records target, selected migration, dry-run, apply, and verification. It never prints credentials.
+8. Lock the migrator again after the run.
+
+**Rollback**
+
+HIS migrations have no down command. `0005` only expands `his_org_units.unit_type`. Leave the expanded ENUM in place and roll application code forward or back as needed. Do not drop `admin_his` or rewrite the ledger to undo a migration.
+
+**Emergency stop**
+
+1. Cancel the in-progress **HIS Production Migrations** run.
+2. Disable the workflow if further runs must be blocked.
+3. Lock `admin_rateb_his_mig` (`ACCOUNT LOCK`). Do not drop the account; HIS audit triggers depend on that definer.
+4. If a run failed mid-apply, stop and inspect `admin_his.his_schema_migrations` and the selected table definition before any retry. Do not apply a second migration until the ledger and schema match.
 
 - **Binary logging.** If `@@log_bin = 1` and `@@log_bin_trust_function_creators = 0`, `CREATE TRIGGER`
   fails for a non-SUPER account (error 1419). The runner checks this **before any DDL** and stops with
