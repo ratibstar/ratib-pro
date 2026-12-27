@@ -70,6 +70,8 @@ $his = new PDO('mysql:host=' . $host . ';port=' . $port . ';dbname=' . $hisDb . 
 $erp->exec(<<<'SQL'
 CREATE TABLE rateb_companies (id INT UNSIGNED PRIMARY KEY, name VARCHAR(190) NOT NULL, status VARCHAR(20) NOT NULL DEFAULT 'active') ENGINE=InnoDB;
 CREATE TABLE rateb_branches (id INT UNSIGNED PRIMARY KEY, company_id INT UNSIGNED NOT NULL, name VARCHAR(190) NOT NULL, code VARCHAR(40) NULL, status VARCHAR(20) NOT NULL DEFAULT 'active') ENGINE=InnoDB;
+CREATE TABLE rateb_hr_departments (id INT UNSIGNED PRIMARY KEY, company_id INT UNSIGNED NOT NULL, name VARCHAR(190) NOT NULL, code VARCHAR(40) NULL, status VARCHAR(20) NOT NULL DEFAULT 'active') ENGINE=InnoDB;
+INSERT INTO rateb_hr_departments VALUES (1,1,'Internal Medicine','IM','active'),(2,1,'Nursing','NUR','active'),(3,2,'General Practice','GP','active');
 CREATE TABLE rateb_users (id INT UNSIGNED PRIMARY KEY, company_id INT UNSIGNED NULL, name VARCHAR(190) NOT NULL, email VARCHAR(190) NOT NULL UNIQUE, is_super_admin TINYINT(1) NOT NULL DEFAULT 0, status VARCHAR(20) NOT NULL DEFAULT 'active') ENGINE=InnoDB;
 CREATE TABLE rateb_employees (
   id INT UNSIGNED PRIMARY KEY, company_id INT UNSIGNED NOT NULL, employee_code VARCHAR(40) NOT NULL, name VARCHAR(150) NOT NULL,
@@ -97,6 +99,15 @@ INSERT INTO rateb_employees VALUES
  (200,2,'E-200','Doctor B',8,'active'),
  (300,3,'E-300','Doctor C',9,'active');
 SQL);
+
+$his->exec("INSERT INTO his_org_units (id, company_id, branch_id, parent_id, unit_type, hr_department_id, code, name, status) VALUES
+ (1,1,10,NULL,'department',1,'IM',NULL,'active'),
+ (2,1,10,1,'clinic',NULL,'CL-A','Clinic A','active'),
+ (3,1,11,NULL,'department',2,'NUR',NULL,'active'),
+ (4,1,11,3,'ward',NULL,'W-N','North ward','active'),
+ (5,2,20,NULL,'department',3,'GP',NULL,'active'),
+ (6,2,20,5,'clinic',NULL,'CL-B','Clinic B','active'),
+ (7,1,10,1,'unit',NULL,'OFF','Closed unit','inactive')");
 
 $service = new HisPractitionerService($erp, $his);
 $check('new company starts with no practitioners', $service->list(3, null) === []);
@@ -152,6 +163,37 @@ $check('newly created company can register a practitioner on its second facility
 $check('existing company records are preserved', count($service->list(1, null)) === 1 && count($service->list(2, null)) === 1 && ($service->list(1, null)[0]['license_no'] ?? '') === 'LIC-101');
 $check('no practitioner was fabricated for a company that was not registered', (int) $his->query('SELECT COUNT(*) FROM his_practitioners')->fetchColumn() === 3);
 
+$searched = $service->create(1, 1, [
+    'employee_id' => 104,
+    'license_no' => 'LIC-104',
+    'specialty' => 'Nursing',
+    'branch_ids' => [10],
+    'org_unit_ids' => [2],
+], null);
+$check('create stores a unit that belongs to an assigned facility of the same company', $searched['org_unit_ids'] === [2] && $searched['branch_ids'] === [10]);
+$check('search by license returns only the matching practitioner', array_column($service->list(1, null, ['q' => 'LIC-104']), 'id') === [$searched['id']]);
+$check('search by employee name returns the matching practitioner', array_column($service->list(1, null, ['q' => 'Doctor A2']), 'employee_id') === [104]);
+$check('status filter returns inactive profiles only', array_column($service->list(1, null, ['status' => 'inactive']), 'id') === [$created['id']]);
+$check('facility filter returns practitioners assigned to that facility', array_column($service->list(1, null, ['branch_id' => 10]), 'id') === [$searched['id']]);
+$check('unit filter returns practitioners assigned to that unit', array_column($service->list(1, null, ['org_unit_id' => 2]), 'id') === [$searched['id']]);
+$check('specialty filter matches the stored specialty', array_column($service->list(1, null, ['specialty' => 'nurs']), 'id') === [$searched['id']]);
+$check('unit of another company cannot be assigned', $denied(static fn () => $service->assignUnit(1, $searched['id'], 6, null)) === 'unit_denied');
+$check('unit of a facility that is not assigned is rejected', $denied(static fn () => $service->assignUnit(1, $searched['id'], 4, null)) === 'unit_facility_mismatch');
+$check('inactive unit cannot be assigned', $denied(static fn () => $service->assignUnit(1, $searched['id'], 7, null)) === 'unit_denied');
+$withNorth = $service->assignFacility(1, $searched['id'], 11, null);
+$check('facility assignment adds a second facility of the same company', $withNorth['branch_ids'] === [10, 11]);
+$withWard = $service->assignUnit(1, $searched['id'], 4, null);
+$check('unit assignment is stored after the facility is assigned', $withWard['org_unit_ids'] === [2, 4]);
+$check('another company cannot assign a unit on this practitioner', $denied(static fn () => $service->assignUnit(2, $searched['id'], 6, null)) === 'practitioner_denied');
+$check('facility-limited user cannot assign a unit outside that facility', $denied(static fn () => $service->assignUnit(1, $searched['id'], 4, [10])) === 'unit_denied');
+$revokedUnit = $service->revokeUnit(1, $searched['id'], 4, null);
+$check('unit assignment can be removed', $revokedUnit['org_unit_ids'] === [2]);
+$revokedFacility = $service->revokeFacility(1, $searched['id'], 11, null);
+$check('removing a facility keeps the remaining facility assignment', $revokedFacility['branch_ids'] === [10] && $revokedFacility['org_unit_ids'] === [2]);
+$check('the last facility assignment cannot be removed', $denied(static fn () => $service->revokeFacility(1, $searched['id'], 10, null)) === 'facility_required');
+$trimmed = $service->update(1, 1, $searched['id'], ['license_no' => 'LIC-104', 'specialty' => 'Nursing', 'branch_ids' => [11]], null);
+$check('changing facilities drops units that belonged to the removed facility', $trimmed['branch_ids'] === [11] && $trimmed['org_unit_ids'] === []);
+
 $check('practitioners module is phase 5 and non-clinical', (HisModuleCatalog::module('practitioners')['phase'] ?? 0) === 5 && (HisModuleCatalog::module('practitioners')['clinical'] ?? true) === false);
 $check('practitioners require foundation admin, not a chart permission', HisModuleCatalog::permissionFor('practitioners') === 'his.foundation.admin');
 $navHref = null;
@@ -172,7 +214,7 @@ foreach (HelpContentBuilder::articles() as $row) {
     }
 }
 $check('help center article describes the implemented practitioner screen', is_array($article) && str_contains((string) ($article['sections']['what']['en'] ?? ''), 'Practitioners screen'));
-$check('help center steps match the implemented form fields', is_array($article) && str_contains(implode(' ', $article['sections']['steps']['en'] ?? []), 'license number'));
+$check('help center steps match the implemented form fields', is_array($article) && str_contains(implode(' ', $article['sections']['steps']['en'] ?? []), 'license number') && str_contains(implode(' ', $article['sections']['steps']['en'] ?? []), 'Search the list'));
 $check('help center does not describe visiting-clinician registration as available', is_array($article) && str_contains(implode(' ', $article['sections']['mistakes']['en'] ?? []), 'visiting clinician'));
 
 $_SESSION = [];
@@ -187,10 +229,10 @@ $chat = (string) file_get_contents($repo . '/js/help-center/help-center-builtin-
 $widget = (string) file_get_contents($repo . '/js/chat-widget.js');
 $seed = (string) file_get_contents($repo . '/api/help-center/seed-tutorial-content.php');
 $agent = (string) file_get_contents($root . '/config/agent.php');
-$check('chat board builtin guide describes practitioner registration', str_contains($chat, 'builtin-healthcare-practitioners-0') && str_contains($chat, 'healthcare-practitioners') && str_contains($chat, 'Practitioners') && str_contains($chat, 'الممارسين'));
+$check('chat board builtin guide describes practitioner registration', str_contains($chat, 'builtin-healthcare-practitioners-0') && str_contains($chat, 'healthcare-practitioners') && str_contains($chat, 'Practitioners') && str_contains($chat, 'الممارسين') && str_contains($chat, 'Search by name'));
 $check('chat board quick topic opens the practitioner guide', str_contains($widget, "id: 'practitioners'") && str_contains($widget, "categorySlugs: ['healthcare-practitioners']"));
 $check('help center seed includes the practitioner guide', str_contains($seed, 'Healthcare practitioners'));
-$check('RATEB AI instructions describe practitioner setup without opening charts', str_contains($agent, 'healthcare practitioner setup') && str_contains($agent, 'Do not open or describe patient charts'));
+$check('RATEB AI instructions describe practitioner setup without opening charts', str_contains($agent, 'healthcare practitioner setup') && str_contains($agent, 'filtered by status, facility, or unit') && str_contains($agent, 'Do not open or describe patient charts'));
 $check('practitioner migration stores no national id or salary', !str_contains((string) file_get_contents($root . '/migrations-his/0003_his_practitioners.php'), 'national_id') && !str_contains((string) file_get_contents($root . '/migrations-his/0003_his_practitioners.php'), 'salary'));
 
 if (getenv('HIS_TEST_KEEP_DB') !== '1') {

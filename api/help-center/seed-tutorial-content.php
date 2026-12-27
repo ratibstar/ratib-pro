@@ -213,14 +213,14 @@ function help_center_healthcare_practitioners_tutorials() {
         [
             'slug' => 'healthcare-practitioners-guide',
             'title' => 'Healthcare practitioners – Register a practitioner in RATEB ERP',
-            'overview' => 'How to open Practitioners and register an eligible ERP employee. Patient charts stay closed.',
+            'overview' => 'How to open Practitioners, search the list, register an eligible ERP employee, and assign facilities and units. Patient charts stay closed.',
             'minutes' => 6,
             'content' => '<h2>What this screen does</h2>
-            <p>In RATEB ERP, open the healthcare system, then Medical workforce, then Practitioners. Register an active HR employee who is linked to an active user of the same company. Enter the license number and specialty, and select at least one facility of that company.</p>
+            <p>In RATEB ERP, open the healthcare system, then Medical workforce, then Practitioners. Register an active HR employee who is linked to an active user of the same company. Enter the license number and specialty, and select at least one facility of that company. A unit can be assigned only after the practitioner is assigned to that unit’s facility.</p>
             <h2>Who can open it</h2>
             <p>Company users need HIS foundation administration. The platform administrator chooses the company first. Company users stay in their own company. This screen does not open patient charts.</p>
             <h2>Steps</h2>
-            <ol><li>Open Practitioners.</li><li>Choose the company if you are the platform administrator.</li><li>Choose an eligible employee, enter the license and specialty, select facilities, and save.</li><li>Use Update to change license, specialty, or facilities. A facility-limited update keeps facilities outside that access. Deactivate keeps the profile, and it is refused when the practitioner is also assigned outside the user’s facilities.</li></ol>
+            <ol><li>Open Practitioners.</li><li>Choose the company if you are the platform administrator.</li><li>Choose an eligible employee, enter the license and specialty, select facilities, and save.</li><li>Search by name, code, license, or specialty, and filter by status, facility, or unit.</li><li>Use Update to change license, specialty, or facilities. Use the assignment forms to add or remove a facility or unit. The last facility cannot be removed. A unit from another company, or a unit whose facility is not assigned, is rejected. A facility-limited update keeps facilities outside that access. Deactivate keeps the profile, and it is refused when the practitioner is also assigned outside the user’s facilities.</li></ol>
             <h2>Limits</h2>
             <p>A visiting clinician without an HR employee cannot be registered. Profiles are not created automatically.</p>
             <h2>بالعربية</h2>
@@ -231,7 +231,7 @@ function help_center_healthcare_practitioners_tutorials() {
             'title' => 'Practitioner setup checklist',
             'overview' => 'Short checklist for registering a practitioner.',
             'minutes' => 5,
-            'content' => '<h2>Checklist</h2><ol><li>Confirm the employee is active and linked to a user.</li><li>Open Healthcare, then Practitioners.</li><li>Enter license and specialty and select facilities of the same company.</li><li>Do not expect a patient chart to open.</li></ol>',
+            'content' => '<h2>Checklist</h2><ol><li>Confirm the employee is active and linked to a user.</li><li>Open Healthcare, then Practitioners.</li><li>Enter license and specialty and select facilities of the same company.</li><li>Assign a unit only after that facility is assigned.</li><li>Search or filter the list when you need one practitioner.</li><li>Do not expect a patient chart to open.</li></ol>',
         ],
     ];
 }

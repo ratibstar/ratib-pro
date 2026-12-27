@@ -214,6 +214,7 @@ jobs:
       - name: HIS practitioners (isolated test databases)
         working-directory: rateb-erp
         run: |
+          php tests/foundation/run-his-practitioner-migration-tests.php
           php tests/foundation/run-his-practitioner-tests.php
           php tests/foundation/run-his-practitioner-http-tests.php
           php tests/foundation/run-help-center-practitioner-category-tests.php
@@ -344,6 +345,7 @@ jobs:
       - name: HIS practitioners on MariaDB 10.11.18
         working-directory: rateb-erp
         run: |
+          php tests/foundation/run-his-practitioner-migration-tests.php
           php tests/foundation/run-his-practitioner-tests.php
           php tests/foundation/run-his-practitioner-http-tests.php
           php tests/foundation/run-help-center-practitioner-category-tests.php

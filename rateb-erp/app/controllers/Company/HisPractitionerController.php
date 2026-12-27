@@ -63,6 +63,8 @@ final class HisPractitionerController extends Controller
                 'practitioners' => [],
                 'employees' => [],
                 'facilities' => [],
+                'units' => [],
+                'filters' => $this->emptyFilters(),
                 'blocked' => null,
                 'csrf' => Csrf::token(),
                 'saved' => false,
@@ -75,6 +77,8 @@ final class HisPractitionerController extends Controller
         $practitioners = [];
         $employees = [];
         $facilities = [];
+        $units = [];
+        $filters = $this->filtersFromRequest();
         $blocked = null;
         try {
             $allowed = !empty($gate['platform']) ? null : $this->allowedBranches($ctx);
@@ -88,9 +92,12 @@ final class HisPractitionerController extends Controller
                     continue;
                 }
                 $facilities[] = $facility;
+                foreach ($org->unitsForFacility($ctx['company_id'], $id) as $unit) {
+                    $units[] = $unit;
+                }
             }
             $service = $this->service();
-            $practitioners = $service->list($ctx['company_id'], $allowed);
+            $practitioners = $service->list($ctx['company_id'], $allowed, $filters);
             $employees = $service->eligibleEmployees($ctx['company_id']);
         } catch (Throwable) {
             $blocked = 'unavailable';
@@ -105,6 +112,8 @@ final class HisPractitionerController extends Controller
             'practitioners' => $practitioners,
             'employees' => $employees,
             'facilities' => $facilities,
+            'units' => $units,
+            'filters' => $filters,
             'blocked' => $blocked,
             'csrf' => Csrf::token(),
             'saved' => $saved,
@@ -123,6 +132,9 @@ final class HisPractitionerController extends Controller
                 'specialty_ar' => (string) $this->input('specialty_ar', ''),
                 'branch_ids' => $this->input('branch_ids', []),
             ];
+            if (array_key_exists('org_unit_ids', $_POST)) {
+                $payload['org_unit_ids'] = $this->input('org_unit_ids', []);
+            }
             if ($id > 0) {
                 return ['his_practitioner_updated', $service->update($ctx['company_id'], $ctx['user_id'], $id, $payload, $allowed)];
             }
@@ -145,6 +157,54 @@ final class HisPractitionerController extends Controller
             $action = $status === 'inactive' ? 'his_practitioner_deactivated' : 'his_practitioner_activated';
 
             return [$action, $row];
+        });
+    }
+
+    public function assignFacility(): void
+    {
+        $this->write(function (array $ctx, ?array $allowed, HisPractitionerService $service): array {
+            return ['his_practitioner_facility_assigned', $service->assignFacility(
+                $ctx['company_id'],
+                (int) $this->input('id', 0),
+                (int) $this->input('branch_id', 0),
+                $allowed
+            )];
+        });
+    }
+
+    public function revokeFacility(): void
+    {
+        $this->write(function (array $ctx, ?array $allowed, HisPractitionerService $service): array {
+            return ['his_practitioner_facility_revoked', $service->revokeFacility(
+                $ctx['company_id'],
+                (int) $this->input('id', 0),
+                (int) $this->input('branch_id', 0),
+                $allowed
+            )];
+        });
+    }
+
+    public function assignUnit(): void
+    {
+        $this->write(function (array $ctx, ?array $allowed, HisPractitionerService $service): array {
+            return ['his_practitioner_unit_assigned', $service->assignUnit(
+                $ctx['company_id'],
+                (int) $this->input('id', 0),
+                (int) $this->input('org_unit_id', 0),
+                $allowed
+            )];
+        });
+    }
+
+    public function revokeUnit(): void
+    {
+        $this->write(function (array $ctx, ?array $allowed, HisPractitionerService $service): array {
+            return ['his_practitioner_unit_revoked', $service->revokeUnit(
+                $ctx['company_id'],
+                (int) $this->input('id', 0),
+                (int) $this->input('org_unit_id', 0),
+                $allowed
+            )];
         });
     }
 
@@ -179,7 +239,8 @@ final class HisPractitionerController extends Controller
             $allowedCodes = [
                 'employee_required', 'employee_denied', 'employee_inactive', 'employee_user_required',
                 'duplicate_employee', 'duplicate_license', 'invalid_license', 'invalid_specialty',
-                'facility_required', 'facility_denied', 'invalid_status', 'practitioner_denied',
+                'facility_required', 'facility_denied', 'facility_already_assigned', 'invalid_status',
+                'practitioner_denied', 'unit_denied', 'unit_facility_mismatch', 'unit_already_assigned',
             ];
             $this->back(in_array($code, $allowedCodes, true) ? $code : 'unavailable');
             return;
@@ -358,6 +419,26 @@ final class HisPractitionerController extends Controller
             exit;
         }
         parent::notFound();
+    }
+
+    /** @return array{q:string, status:string, branch_id:int, org_unit_id:int, specialty:string} */
+    private function emptyFilters(): array
+    {
+        return ['q' => '', 'status' => '', 'branch_id' => 0, 'org_unit_id' => 0, 'specialty' => ''];
+    }
+
+    /** @return array{q:string, status:string, branch_id:int, org_unit_id:int, specialty:string} */
+    private function filtersFromRequest(): array
+    {
+        $status = strtolower(trim((string) ($_GET['status'] ?? '')));
+
+        return [
+            'q' => trim((string) ($_GET['q'] ?? '')),
+            'status' => in_array($status, ['active', 'inactive'], true) ? $status : '',
+            'branch_id' => max(0, (int) ($_GET['branch_id'] ?? 0)),
+            'org_unit_id' => max(0, (int) ($_GET['org_unit_id'] ?? 0)),
+            'specialty' => trim((string) ($_GET['specialty'] ?? '')),
+        ];
     }
 
     private static function noticeCode(mixed $raw): ?string

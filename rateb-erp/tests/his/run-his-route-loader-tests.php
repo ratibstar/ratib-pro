@@ -51,6 +51,7 @@ $hisPaths = [
     '/admin/his/cost-center-mapping/save',
     '/admin/his/practitioners',
     '/admin/his/practitioners/save',
+    '/admin/his/practitioners/assign-unit',
     '/admin/his/workforce',
 ];
 
@@ -90,6 +91,10 @@ foreach ($hisPaths as $path) {
     $assert($router->hasMatch('GET', '/admin/his/workforce'), "GET {$path} registers /admin/his/workforce");
     $assert($router->hasMatch('POST', '/admin/his/practitioners/save'), "GET {$path} registers practitioner save");
     $assert($router->hasMatch('POST', '/admin/his/practitioners/status'), "GET {$path} registers practitioner status");
+    $assert($router->hasMatch('POST', '/admin/his/practitioners/assign-facility'), "GET {$path} registers practitioner facility assignment");
+    $assert($router->hasMatch('POST', '/admin/his/practitioners/revoke-facility'), "GET {$path} registers practitioner facility revoke");
+    $assert($router->hasMatch('POST', '/admin/his/practitioners/assign-unit'), "GET {$path} registers practitioner unit assignment");
+    $assert($router->hasMatch('POST', '/admin/his/practitioners/revoke-unit'), "GET {$path} registers practitioner unit revoke");
     $assert($router->hasMatch('GET', '/admin/ops/his/audit'), "GET {$path} registers /admin/ops/his/{slug}");
     $assert(!$router->hasMatch('GET', '/admin/ops/inventory'), "GET {$path} does not register ops inventory");
 }
