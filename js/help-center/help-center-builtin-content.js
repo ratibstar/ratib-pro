@@ -2305,10 +2305,10 @@ window.HELP_CENTER_BUILTIN_BY_SLUG = {
             id: 'builtin-healthcare-practitioners-3',
             category_slug: 'healthcare-practitioners',
             title: 'Facilities, units, and user assignments in RATEB ERP',
-            overview: 'How to place departments, add clinics and wards, and assign, update, or revoke a user unit assignment. Names are shown. Patient charts stay closed.',
+            overview: 'How to place departments, add clinics, wards, and specialized locations, and assign, update, or revoke a user unit assignment. Names are shown. Patient charts stay closed.',
             content:
             '<h2>What this screen does</h2>' +
-            '<p>In RATEB ERP, open the healthcare system, then <strong>Facilities and departments</strong>. Shared foundation opens the same setup. Place an existing HR department in a facility, add a clinic, unit, or ward, and assign an active company user to a unit. The assignment list shows the user name, facility name, and unit name. Update moves the user to another unit in the same facility. Revoke removes that assignment. A department name stays in HR. A location name can be edited.</p>' +
+            '<p>In RATEB ERP, open the healthcare system, then <strong>Facilities and departments</strong>. Shared foundation opens the same setup. A medical complex is one company, and each branch is an independently scoped facility. Place an existing HR department in a facility, add a clinic, unit, ward, laboratory, radiology, pharmacy, operating theatre, or emergency department, and assign an active company user to a unit. The list can be filtered by type. The assignment list shows the user name, facility name, and unit name. Update moves the user to another unit in the same facility. Revoke removes that assignment. A department name stays in HR. A location name can be edited. Existing clinic, unit, and ward records stay valid.</p>' +
             '<h2>Who can open it</h2>' +
             '<p>A company user needs HIS foundation administration. The platform administrator chooses the company first. A company user cannot change another company. A facility-limited user stays in that facility. This permission is separate from clinical chart and patient-record permissions and does not open a patient chart.</p>' +
             '<h2>Steps</h2>' +
@@ -2333,6 +2333,53 @@ window.HELP_CENTER_BUILTIN_BY_SLUG = {
             '<h2>بالعربية</h2>' +
             '<p>افتح النظام الصحي ثم المستندات أو الموافقات أو البيانات الرئيسية أو التدقيق. مسؤول المنصة يختار الشركة أولاً. مستخدم الشركة يبقى في شركته. سجل التدقيق يعرض اسم المستخدم عند توفر الهوية. هذه الشاشات لا تفتح ملف مريض.</p>',
             estimated_time: 5,
+            difficulty_level: 'intermediate',
+            views_count: 0,
+            updated_at: '2026-12-27'
+        },
+        {
+            id: 'builtin-healthcare-practitioners-5',
+            category_slug: 'healthcare-practitioners',
+            title: 'Healthcare shared foundation in RATEB ERP',
+            overview: 'How Shared foundation lists administrative healthcare screens. Companies and branches stay in the ERP. Patient charts stay closed.',
+            content:
+            '<h2>What this screen does</h2>' +
+            '<p>In RATEB ERP, open the healthcare system, then <strong>Shared foundation</strong>. The page lists the administrative screens the account can open and the permission for each screen. A medical complex is one company, and each branch is an independently scoped facility. Departments, clinics, units, wards, and specialized locations are managed from Facilities. Documents, notifications, approvals, master data, and audit are administrative. Clinical charts stay closed.</p>' +
+            '<h2>Steps</h2>' +
+            '<ol><li>Open Shared foundation.</li><li>Review the allowed screens and the permission for each screen.</li><li>Open Facilities to place departments and assign users.</li><li>Do not use these screens to open a patient chart.</li></ol>' +
+            '<h2>بالعربية</h2>' +
+            '<p>افتح النظام الصحي ثم الأساس المشترك. الشاشة تعرض الشاشات الإدارية المسموحة وصلاحية كل شاشة. الشركة هي المستأجر والفرع هو المنشأة. الملفات السريرية تبقى مغلقة.</p>',
+            estimated_time: 5,
+            difficulty_level: 'beginner',
+            views_count: 0,
+            updated_at: '2026-12-27'
+        },
+        {
+            id: 'builtin-healthcare-practitioners-6',
+            category_slug: 'healthcare-practitioners',
+            title: 'Healthcare system notifications in RATEB ERP',
+            overview: 'How to open the personal healthcare notification inbox, filter notices, and mark them read. Patient charts stay closed.',
+            content:
+            '<h2>What this screen does</h2>' +
+            '<p>In RATEB ERP, open the healthcare system, then <strong>Notifications</strong>. The inbox is personal and shows administrative notices for facilities the user can access. Filter by category or read state, open a related record when a link is shown, and mark one notice or all notices as read. The platform administrator does not see a company inbox. A notification does not open a patient chart.</p>' +
+            '<h2>بالعربية</h2>' +
+            '<p>افتح النظام الصحي ثم الإشعارات. الصندوق شخصي ويعرض التنبيهات الإدارية للمنشآت المسموحة. يمكن التصفية وتعليم الإشعار كمقروء. مسؤول المنصة لا يرى صندوق شركة. الإشعار لا يفتح ملف مريض.</p>',
+            estimated_time: 4,
+            difficulty_level: 'beginner',
+            views_count: 0,
+            updated_at: '2026-12-27'
+        },
+        {
+            id: 'builtin-healthcare-practitioners-7',
+            category_slug: 'healthcare-practitioners',
+            title: 'Healthcare roles and permission boundaries',
+            overview: 'The ten tenant healthcare roles, foundation administration, and audit view. Clinical chart permissions do not open a chart in this phase.',
+            content:
+            '<h2>Roles and permissions</h2>' +
+            '<p>Healthcare roles are tenant roles. The templates are physician, nurse, pharmacist, laboratory, radiologist, receptionist, insurance, accountant, department manager, and system administrator. Foundation administration opens administrative setup screens. Audit view opens the audit trail. Clinical chart permissions are registered and do not open a chart in this phase. The super-admin flag does not grant silent access to company records. A global role cannot carry healthcare permissions.</p>' +
+            '<h2>بالعربية</h2>' +
+            '<p>أدوار النظام الصحي أدوار مستأجر. إدارة الأساس تفتح شاشات الإعداد الإداري. عرض التدقيق يفتح سجل التدقيق. صلاحيات الملف السريري لا تفتح ملفاً في هذه المرحلة. علم المشرف العام لا يمنح وصولاً صامتاً. الدور العام لا يحمل صلاحيات النظام الصحي.</p>',
+            estimated_time: 6,
             difficulty_level: 'intermediate',
             views_count: 0,
             updated_at: '2026-12-27'

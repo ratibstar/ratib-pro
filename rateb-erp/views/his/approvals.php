@@ -29,6 +29,22 @@ $join = static function (string $url, array $query) use ($companyQuery): string 
     return $query === [] ? $url : $url . (str_contains($url, '?') ? '&' : '?') . http_build_query($query);
 };
 $statuses = ['', 'draft', 'submitted', 'pending', 'approved', 'rejected', 'cancelled', 'archived'];
+$unitLabel = static function (array $unit) use ($facilityNames): string {
+    $name = trim((string) ($unit['display_name'] ?? $unit['code'] ?? $unit['id'] ?? ''));
+    $facility = trim((string) ($unit['facility_name'] ?? $facilityNames[(int) ($unit['branch_id'] ?? 0)] ?? ''));
+
+    return $facility !== '' ? $facility . ' — ' . $name : $name;
+};
+$queryBase = [];
+if ((string) ($filters['status'] ?? '') !== '') {
+    $queryBase['status'] = (string) $filters['status'];
+}
+if ((int) ($filters['branch_id'] ?? 0) > 0) {
+    $queryBase['branch_id'] = (int) $filters['branch_id'];
+}
+if ((int) ($filters['org_unit_id'] ?? 0) > 0) {
+    $queryBase['org_unit_id'] = (int) $filters['org_unit_id'];
+}
 ?>
 <div class="rateb-his-page">
     <div class="rateb-card mb-3">
@@ -77,7 +93,7 @@ $statuses = ['', 'draft', 'submitted', 'pending', 'approved', 'rejected', 'cance
                         <select class="form-select" name="org_unit_id" required>
                             <option value=""><?php echo $esc(__('his_approvals_choose')); ?></option>
                             <?php foreach ($units as $unit) { ?>
-                                <option value="<?php echo (int) $unit['id']; ?>"><?php echo $esc((string) ($unit['display_name'] ?? $unit['code'] ?? $unit['id'])); ?></option>
+                                <option value="<?php echo (int) $unit['id']; ?>"><?php echo $esc($unitLabel($unit)); ?></option>
                             <?php } ?>
                         </select>
                     </div>
@@ -115,6 +131,15 @@ $statuses = ['', 'draft', 'submitted', 'pending', 'approved', 'rejected', 'cance
                             <option value="0"><?php echo $esc(__('his_approvals_all')); ?></option>
                             <?php foreach ($facilities as $facility) { ?>
                                 <option value="<?php echo (int) $facility['id']; ?>"<?php echo (int) ($filters['branch_id'] ?? 0) === (int) $facility['id'] ? ' selected' : ''; ?>><?php echo $esc((string) ($facility['name'] ?? $facility['id'])); ?></option>
+                            <?php } ?>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label"><?php echo $esc(__('his_approvals_department')); ?></label>
+                        <select class="form-select" name="org_unit_id">
+                            <option value="0"><?php echo $esc(__('his_approvals_all')); ?></option>
+                            <?php foreach ($units as $unit) { ?>
+                                <option value="<?php echo (int) $unit['id']; ?>"<?php echo (int) ($filters['org_unit_id'] ?? 0) === (int) $unit['id'] ? ' selected' : ''; ?>><?php echo $esc($unitLabel($unit)); ?></option>
                             <?php } ?>
                         </select>
                     </div>
@@ -172,6 +197,16 @@ $statuses = ['', 'draft', 'submitted', 'pending', 'approved', 'rejected', 'cance
                         </tbody>
                     </table>
                 </div>
+                <?php if ((int) ($list['pages'] ?? 1) > 1) { ?>
+                    <nav class="mt-3" aria-label="<?php echo $esc(__('his_approvals_pages')); ?>">
+                        <?php for ($page = 1; $page <= (int) $list['pages']; $page++) {
+                            $pageQuery = $queryBase;
+                            $pageQuery['page'] = $page;
+                            ?>
+                            <a class="btn btn-sm <?php echo $page === (int) $list['page'] ? 'btn-primary' : 'btn-outline-secondary'; ?>" href="<?php echo $esc($join($base, $pageQuery)); ?>"><?php echo $page; ?></a>
+                        <?php } ?>
+                    </nav>
+                <?php } ?>
             </div>
         </div>
 

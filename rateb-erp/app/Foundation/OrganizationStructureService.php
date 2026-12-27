@@ -10,17 +10,40 @@ use PDOException;
  * Shared organization model:
  * company = healthcare organization / tenant (ERP, admin_rateb-erp)
  * branch = facility (ERP, admin_rateb-erp)
- * HIS unit = department / clinic / unit / ward placed under a facility (HIS, admin_his)
+ * HIS unit = department / clinic / unit / ward / laboratory / radiology / pharmacy /
+ * theatre / emergency placed under a facility (HIS, admin_his)
  *
  * A HIS department is a placement of an existing ERP HR department (rateb_hr_departments)
  * in one facility. Its name stays in ERP; admin_his stores only the scalar reference.
- * Clinics, units, and wards are HIS-only locations under a department.
+ * Clinics, units, wards, and specialized locations are HIS-only rows under a department.
  *
- * OA-05 is unresolved: both multi-branch and multi-department complexes are supported.
+ * OA-05: a medical complex is one company. Each ERP branch is an independently scoped
+ * healthcare facility. Departments and locations belong to that facility.
  */
 final class OrganizationStructureService
 {
-    public const LOCATION_TYPES = ['clinic', 'unit', 'ward'];
+    public const LOCATION_TYPES = [
+        'clinic',
+        'unit',
+        'ward',
+        'laboratory',
+        'radiology',
+        'pharmacy',
+        'theatre',
+        'emergency',
+    ];
+
+    public const UNIT_TYPES = [
+        'department',
+        'clinic',
+        'unit',
+        'ward',
+        'laboratory',
+        'radiology',
+        'pharmacy',
+        'theatre',
+        'emergency',
+    ];
 
     public function __construct(private PDO $erp, private PDO $his)
     {
@@ -130,8 +153,18 @@ final class OrganizationStructureService
         return $this->insertUnit($companyId, $branchId, $parentUnitId, $unitType, null, $code, $name, $nameAr, $actorUserId);
     }
 
+    public static function isUnitType(string $unitType): bool
+    {
+        return in_array(strtolower(trim($unitType)), self::UNIT_TYPES, true);
+    }
+
+    public static function isLocationType(string $unitType): bool
+    {
+        return in_array(strtolower(trim($unitType)), self::LOCATION_TYPES, true);
+    }
+
     /** @return list<array<string, mixed>> Units with display names resolved from ERP for departments. */
-    public function unitsForFacility(int $companyId, int $branchId): array
+    public function unitsForFacility(int $companyId, int $branchId, ?string $unitType = null): array
     {
         $this->assertFacilityOwned($companyId, $branchId);
         $stmt = $this->his->prepare(
@@ -139,6 +172,13 @@ final class OrganizationStructureService
         );
         $stmt->execute(['cid' => $companyId, 'bid' => $branchId]);
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        $filter = $unitType !== null ? strtolower(trim($unitType)) : '';
+        if ($filter !== '' && self::isUnitType($filter)) {
+            $rows = array_values(array_filter(
+                $rows,
+                static fn (array $row): bool => (string) ($row['unit_type'] ?? '') === $filter
+            ));
+        }
 
         $hrIds = array_values(array_unique(array_filter(array_map(
             static fn (array $row): int => (int) ($row['hr_department_id'] ?? 0),

@@ -229,9 +229,17 @@ jobs:
         working-directory: rateb-erp
         run: php tests/foundation/run-his-org-unit-loading-tests.php
 
+      - name: HIS specialized unit types and multi-branch isolation (isolated test databases)
+        working-directory: rateb-erp
+        run: php tests/foundation/run-his-unit-type-tests.php
+
       - name: HIS platform company scope (isolated test databases)
         working-directory: rateb-erp
         run: php tests/foundation/run-his-platform-scope-http-tests.php
+
+      - name: HIS Phase 4 Help Center, assistant, and Chat Board
+        working-directory: rateb-erp
+        run: php tests/foundation/run-his-phase4-help-tests.php
 
       - name: HIS rollout (ERP role assignment + first-user bootstrap)
         working-directory: rateb-erp
@@ -360,6 +368,14 @@ jobs:
         working-directory: rateb-erp
         run: php tests/foundation/run-his-org-unit-loading-tests.php
 
+      - name: HIS specialized unit types and multi-branch isolation on MariaDB 10.11.18
+        working-directory: rateb-erp
+        run: php tests/foundation/run-his-unit-type-tests.php
+
       - name: HIS platform company scope on MariaDB 10.11.18
         working-directory: rateb-erp
         run: php tests/foundation/run-his-platform-scope-http-tests.php
+
+      - name: HIS Phase 4 Help Center, assistant, and Chat Board on MariaDB 10.11.18
+        working-directory: rateb-erp
+        run: php tests/foundation/run-his-phase4-help-tests.php

@@ -1,0 +1,93 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Phase 4 Help Center, assistant, and Chat Board coverage.
+ * File-backed checks only. No production host, no production database, no migration.
+ */
+
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
+
+$root = dirname(__DIR__, 2);
+$repo = dirname($root);
+
+foreach (['RATEB_ENV', 'APP_ENV'] as $envKey) {
+    if (strtolower((string) getenv($envKey)) === 'production') {
+        fwrite(STDERR, "Refusing to run: {$envKey}=production\n");
+        exit(2);
+    }
+}
+
+require_once $root . '/app/Core/Bootstrap.php';
+\Rateb\App\Core\Bootstrap::init($root);
+
+use Rateb\App\His\HisAccess;
+use Rateb\App\Services\Help\HelpAssistantService;
+use Rateb\App\Services\Help\HelpContentBuilder;
+use Rateb\App\Services\Help\HelpContextService;
+
+$failed = 0;
+$passed = 0;
+$check = static function (string $label, bool $ok) use (&$failed, &$passed): void {
+    if ($ok) {
+        $passed++;
+        echo "PASS  {$label}\n";
+        return;
+    }
+    $failed++;
+    echo "FAIL  {$label}\n";
+};
+
+$articles = [];
+foreach (HelpContentBuilder::articles() as $row) {
+    $articles[(string) ($row['slug'] ?? '')] = $row;
+}
+
+$foundation = $articles['his-shared-foundation'] ?? null;
+$notifications = $articles['his-notifications'] ?? null;
+$roles = $articles['his-healthcare-roles'] ?? null;
+$check('help center publishes the shared foundation guide', is_array($foundation) && str_contains((string) ($foundation['sections']['what']['en'] ?? ''), 'Shared foundation'));
+$check('shared foundation guide keeps clinical charts closed', is_array($foundation) && str_contains((string) ($foundation['sections']['what']['en'] ?? ''), 'Clinical charts stay closed'));
+$check('help center publishes the healthcare notification guide', is_array($notifications) && str_contains((string) ($notifications['sections']['what']['en'] ?? ''), 'personal inbox'));
+$check('notification guide does not open a patient chart', is_array($notifications) && str_contains((string) ($notifications['sections']['what']['en'] ?? ''), 'does not open a patient chart'));
+$check('help center publishes healthcare role boundaries', is_array($roles) && str_contains((string) ($roles['sections']['what']['en'] ?? ''), 'ten templates'));
+$check('role guide keeps chart permissions closed in this phase', is_array($roles) && str_contains((string) ($roles['sections']['what']['en'] ?? ''), 'do not open a chart in this phase'));
+
+$faqIds = [];
+foreach (HelpContentBuilder::faqs() as $faq) {
+    $faqIds[] = (string) ($faq['id'] ?? '');
+}
+$check('help center FAQ covers notifications and healthcare roles', in_array('faq-his-notifications', $faqIds, true) && in_array('faq-his-healthcare-roles', $faqIds, true));
+$check('help center FAQ covers specialized unit types', in_array('faq-his-unit-types', $faqIds, true));
+$context = new HelpContextService();
+$check('HIS notification and approval routes stay on the healthcare help module', $context->resolveModuleSlug('admin/his/notifications') === 'his' && $context->resolveModuleSlug('admin/his/approvals') === 'his');
+$check('ERP notification routes stay on the ERP notification help module', $context->resolveModuleSlug('admin/notifications') === 'notifications');
+
+$_SESSION = [];
+$assistant = new HelpAssistantService();
+$foundationAnswer = $assistant->ask('How do I open healthcare shared foundation?', ['locale' => 'en', 'route' => 'admin/his/foundation']);
+$check('intelligent assistant answers shared foundation from the help center', ($foundationAnswer['has_answer'] ?? false) === true && (string) (($foundationAnswer['article']['slug'] ?? '')) === 'his-shared-foundation');
+$notificationAnswer = $assistant->ask('Where do I see healthcare system notifications?', ['locale' => 'en', 'route' => 'admin/his/notifications']);
+$check('intelligent assistant answers healthcare notifications from the help center', ($notificationAnswer['has_answer'] ?? false) === true && (string) (($notificationAnswer['article']['slug'] ?? '')) === 'his-notifications');
+$roleAnswer = $assistant->ask('What is the difference between HIS foundation administration and audit view?', ['locale' => 'en', 'route' => 'admin/his']);
+$check('intelligent assistant answers healthcare role boundaries from the help center', ($roleAnswer['has_answer'] ?? false) === true && (string) (($roleAnswer['article']['slug'] ?? '')) === 'his-healthcare-roles');
+$boot = $assistant->bootstrap(['locale' => 'en', 'route' => 'admin/his']);
+$quick = is_array($boot['quick'] ?? null) ? $boot['quick'] : [];
+$check('intelligent assistant welcome mentions shared foundation and closed charts', str_contains((string) ($boot['welcome'] ?? ''), 'shared foundation') && str_contains((string) ($boot['welcome'] ?? ''), 'do not open patient charts'));
+$check('intelligent assistant quick chips include foundation and notifications', in_array('How do I open healthcare shared foundation?', $quick, true) && in_array('Where do I see healthcare system notifications?', $quick, true));
+
+$chat = (string) file_get_contents($repo . '/js/help-center/help-center-builtin-content.js');
+$widget = (string) file_get_contents($repo . '/js/chat-widget.js');
+$seed = (string) file_get_contents($repo . '/api/help-center/seed-tutorial-content.php');
+$agent = (string) file_get_contents($root . '/config/agent.php');
+$check('chat board builtin guides cover shared foundation, notifications, and roles', str_contains($chat, 'builtin-healthcare-practitioners-5') && str_contains($chat, 'Healthcare shared foundation in RATEB ERP') && str_contains($chat, 'builtin-healthcare-practitioners-6') && str_contains($chat, 'Healthcare system notifications in RATEB ERP') && str_contains($chat, 'builtin-healthcare-practitioners-7') && str_contains($chat, 'Healthcare roles and permission boundaries'));
+$check('chat board topics open the new Phase 4 guides', str_contains($widget, "id: 'his_shared_foundation'") && str_contains($widget, "id: 'his_notifications'") && str_contains($widget, "id: 'his_healthcare_roles'"));
+$check('help center seed includes the new Phase 4 guides', str_contains($seed, 'healthcare-his-shared-foundation') && str_contains($seed, 'healthcare-his-notifications') && str_contains($seed, 'healthcare-his-roles'));
+$check('RATEB AI instructions describe shared foundation, notifications, and roles without opening charts', str_contains($agent, 'Shared foundation lists the administrative healthcare screens') && str_contains($agent, 'Healthcare notifications are a personal inbox') && str_contains($agent, 'Clinical chart permissions do not open a chart in this phase') && str_contains($agent, 'Do not open or describe patient charts'));
+$check('clinical charts stay closed', HisAccess::clinicalOpen() === false);
+
+echo $failed === 0 ? "ALL PASSED ({$passed})\n" : "FAILED {$failed} / " . ($passed + $failed) . "\n";
+exit($failed === 0 ? 0 : 1);

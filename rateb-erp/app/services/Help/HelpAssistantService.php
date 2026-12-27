@@ -179,8 +179,8 @@ final class HelpAssistantService
             'ok' => true,
             'locale' => $locale,
             'welcome' => $locale === 'en'
-                ? "Hello 👋 I'm RATIB Assistant. Ask me about RATEB ERP, including the clinical workforce overview and healthcare practitioner setup, search, and facility or unit assignment. I answer from the Help Center and I do not open patient charts."
-                : 'مرحباً 👋 أنا مساعد رتب. اسألني عن نظام رتب ERP، بما فيه نظرة الكادر الطبي وإعداد الممارسين والبحث عنهم وتعيينهم للمنشآت والوحدات. أجيب من مركز المساعدة ولا أفتح ملفات المرضى.',
+                ? "Hello 👋 I'm RATIB Assistant. Ask me about RATEB ERP, including the clinical workforce overview, healthcare practitioner setup, search, and facility or unit assignment, shared foundation, notifications, and healthcare roles. I answer from the Help Center and I do not open patient charts."
+                : 'مرحباً 👋 أنا مساعد رتب. اسألني عن نظام رتب ERP، بما فيه نظرة الكادر الطبي وإعداد الممارسين والبحث عنهم وتعيينهم للمنشآت والوحدات، والأساس المشترك والإشعارات وأدوار النظام الصحي. أجيب من مركز المساعدة ولا أفتح ملفات المرضى.',
             'title' => $locale === 'en' ? 'RATIB AI Assistant' : 'مساعد رتب الذكي',
             'subtitle' => $locale === 'en' ? 'How can I help you?' : 'كيف يمكنني مساعدتك؟',
             'quick' => $quick,
@@ -330,6 +330,9 @@ final class HelpAssistantService
             'كيف أستخدم الحسابات؟',
             'كيف أسجل ممارساً في النظام الصحي؟',
             'كيف أراجع نظرة الكادر الطبي؟',
+            'كيف أفتح الأساس المشترك للنظام الصحي؟',
+            'أين أرى إشعارات النظام الصحي؟',
+            'ما أنواع الوحدات التي يمكن إضافتها داخل المنشأة؟',
         ];
     }
 
@@ -347,6 +350,9 @@ final class HelpAssistantService
             'How do I use accounting?',
             'How do I register a practitioner?',
             'How do I review the clinical workforce overview?',
+            'How do I open healthcare shared foundation?',
+            'Where do I see healthcare system notifications?',
+            'Which unit types can be added inside a facility?',
         ];
     }
 }

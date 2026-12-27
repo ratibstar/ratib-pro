@@ -257,6 +257,9 @@ $check('approval routes expose no delete handler', !str_contains($routes, 'appro
 $check('clinical charts stay closed', HisAccess::clinicalOpen() === false);
 $check('Arabic and English approval strings exist', str_contains((string) file_get_contents($root . '/config/lang/ar.php'), 'his_approvals_intro') && str_contains((string) file_get_contents($root . '/config/lang/en.php'), 'his_approvals_intro'));
 $check('approval page uses the shared HIS shell', str_contains($view, 'rateb-his-page') && !str_contains($view, 'dir="ltr"'));
+$check('approval page lists departments from every allowed facility', str_contains($controller, 'departmentsForFacilities') && str_contains($view, 'org_unit_id') && str_contains($view, 'facility_name'));
+$check('approval page paginates the company list', str_contains($view, 'his_approvals_pages') && str_contains($view, "\$list['pages']"));
+$check('approval notifications use localized administrative text', str_contains($controller, 'his_approvals_notify_title') && str_contains($controller, 'his_approvals_notify_body'));
 
 $created = $service->submit(1, 7, 10, $unitA, 'Facility supply request', 'Administrative restock for the department');
 $audit->append(1, 7, 'his_approval_submitted', 'his_approval', (string) $created['id'], 10, 'sensitive', ['request_no' => $created['request_no']]);
