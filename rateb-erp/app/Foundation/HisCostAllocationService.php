@@ -39,6 +39,18 @@ final class HisCostAllocationService
         return $this->hasColumn('rateb_his_cost_alloc_runs', 'id');
     }
 
+    /** True only after migration 301 has created the allocation tables. */
+    public static function installed(PDO $erp): bool
+    {
+        try {
+            $stmt = $erp->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'rateb_his_cost_alloc_runs' AND COLUMN_NAME = 'id'");
+
+            return $stmt !== false && (int) $stmt->fetchColumn() > 0;
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
     /** @return array<int, array<string, mixed>> */
     public function facilities(int $companyId, ?array $allowed): array
     {

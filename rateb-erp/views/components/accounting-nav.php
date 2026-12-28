@@ -16,7 +16,17 @@ $tabs = [
     ['path' => rateb_app_route('cash-vouchers'), 'label' => __('cash_vouchers'), 'match' => [rateb_app_route('cash-vouchers')]],
     ['path' => rateb_app_route('fiscal-periods'), 'label' => __('fiscal_periods'), 'match' => [rateb_app_route('fiscal-periods')]],
     ['path' => rateb_app_route('cost-centers'), 'label' => __('cost_centers'), 'match' => [rateb_app_route('cost-centers')]],
-    ['path' => rateb_app_route('accounting/his-cost-allocation'), 'label' => __('his_cca_title'), 'match' => [rateb_app_route('accounting/his-cost-allocation')]],
+];
+$allocationReady = false;
+try {
+    $allocationReady = \Rateb\App\Foundation\HisCostAllocationService::installed(\Rateb\App\Core\Database::connection());
+} catch (\Throwable $e) {
+    $allocationReady = false;
+}
+if ($allocationReady) {
+    $tabs[] = ['path' => rateb_app_route('accounting/his-cost-allocation'), 'label' => __('his_cca_title'), 'match' => [rateb_app_route('accounting/his-cost-allocation')]];
+}
+$tabs = array_merge($tabs, [
     ['path' => rateb_app_route('accounting/cost-center-mapping'), 'label' => __('his_nav_cost_center_mapping'), 'match' => [rateb_app_route('accounting/cost-center-mapping'), rateb_app_route('his/cost-center-mapping')]],
     ['path' => rateb_app_route('accounting/zatca-settings'), 'label' => __('zatca_settings'), 'match' => [rateb_app_route('accounting/zatca-settings')]],
     ['path' => rateb_app_route('accounting/zatca-onboarding'), 'label' => __('zatca_onboarding_nav'), 'match' => [rateb_app_route('accounting/zatca-onboarding')]],
@@ -25,7 +35,7 @@ $tabs = [
     ['path' => rateb_app_route('reports/cost-analysis'), 'label' => __('cost_analysis'), 'match' => [rateb_app_route('reports/cost-analysis')]],
     ['path' => rateb_app_route('reports/inventory-valuation'), 'label' => __('inventory_valuation_report'), 'match' => [rateb_app_route('reports/inventory-valuation')]],
     ['path' => rateb_app_route('asset-depreciation'), 'label' => __('asset_depreciation'), 'match' => [rateb_app_route('asset-depreciation')]],
-];
+]);
 if (($accountingActive === 'admin' || rateb_is_super_admin()) && function_exists('rateb_is_platform_oversight_host') && rateb_is_platform_oversight_host()) {
     $tabs[] = ['path' => 'admin/invoices', 'label' => __('invoices'), 'match' => ['admin/invoices']];
     $tabs[] = ['path' => 'admin/payments', 'label' => __('payments'), 'match' => ['admin/payments']];

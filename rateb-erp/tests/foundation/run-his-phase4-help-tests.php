@@ -122,7 +122,7 @@ $check('chat board and seed cover the cost center report', str_contains($chat, '
 $check('RATEB AI instructions describe the cost center report', str_contains($agent, 'The healthcare cost center report shows revenue'));
 $cca = $articles['his-cost-allocation'] ?? null;
 $ccaWhat = (string) ($cca['sections']['what']['en'] ?? '');
-$check('help center publishes the cost allocation guide', is_array($cca) && str_contains($ccaWhat, 'Proportional allocation') && str_contains($ccaWhat, 'draft journal entry') && str_contains($ccaWhat, 'accounting manage permission'));
+$check('help center publishes the cost allocation guide', is_array($cca) && str_contains($ccaWhat, 'Proportional allocation') && str_contains($ccaWhat, 'draft journal entry') && str_contains($ccaWhat, 'accounting manage permission') && str_contains(implode(' ', $cca['sections']['tips']['en'] ?? []), 'one facility') && str_contains(implode(' ', $cca['sections']['tips']['en'] ?? []), 'Unbranched company-wide costs'));
 $check('help center FAQ covers cost allocation', in_array('faq-his-cost-allocation', $faqIds, true));
 foreach (['admin/ops/accounting/his-cost-allocation', 'admin/accounting/his-cost-allocation', 'accounting/his-cost-allocation'] as $ccaRoute) {
     $ccaContext = $context->forRoute($ccaRoute);

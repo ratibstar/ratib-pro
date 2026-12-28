@@ -229,9 +229,16 @@ $hq = $save(['name' => 'HQ', 'source_cost_center_id' => 104, 'method' => 'direct
 $check('unbranched company-wide costs are only available with full facility access', $svc->preview(1, $hq, 2, null)['total'] === 5000 && $err(static fn () => $svc->preview(1, $hq, 2, [10])) === 'no_source_cost');
 
 $check('execution requires the current preview', $err(static fn () => $svc->execute(1, 7, $rule, 2, 'stale', null)) === 'preview_changed');
+$postedBalances = static function () use ($erp): array {
+    return $erp->query("SELECT l.account_id, COALESCE(SUM(l.debit), 0) AS debit, COALESCE(SUM(l.credit), 0) AS credit
+        FROM rateb_journal_lines l INNER JOIN rateb_journal_entries e ON e.id = l.journal_entry_id
+        WHERE e.company_id = 1 AND e.status = 'posted' GROUP BY l.account_id ORDER BY l.account_id")->fetchAll();
+};
+$balancesBefore = $postedBalances();
 $runId = $svc->execute(1, 7, $rule, 2, $plan['fingerprint'], null);
 $run = $svc->run(1, $runId, null);
 $check('execution creates a matching draft journal in the facility', $run['journal']['status'] === 'draft' && (int) $run['journal']['branch_id'] === 10 && $run['journal']['entry_date'] === '2026-02-28' && $run['matches'] && count($run['journal_lines']) === 6);
+$check('a draft allocation leaves posted account balances unchanged', $postedBalances() === $balancesBefore);
 $check('run records basis, shares, and source lines', count($run['lines']) === 2 && count($run['sources']) === 2 && (float) $run['lines'][0]['share_percent'] === 60.0 && (int) $run['created_by_user_id'] === 7);
 $check('the same rule cannot run twice for a period', $err(static fn () => $svc->execute(1, 7, $rule, 2, $plan['fingerprint'], null)) === 'duplicate_run');
 $check('another rule cannot reallocate the same source lines', $err(static fn () => $svc->preview(1, $direct, 2, null)) === 'no_source_cost');
@@ -252,6 +259,7 @@ $erp->exec("UPDATE rateb_journal_entries SET status = 'draft', submitted_for_app
 $svc->cancel(1, 7, $runId, null);
 $cancelled = $svc->run(1, $runId, null);
 $check('cancelling removes the draft and keeps the run history', $cancelled['status'] === 'cancelled' && $cancelled['journal'] === null && count($cancelled['lines']) === 2 && (int) $cancelled['cancelled_by_user_id'] === 7);
+$check('cancelling a draft leaves posted account balances unchanged', $postedBalances() === $balancesBefore);
 $check('cancelling releases the source lines', $svc->preview(1, $direct, 2, null)['total'] === 110001);
 
 $erp->exec("UPDATE rateb_his_cost_center_maps SET cost_center_id = 103 WHERE org_unit_id = {$lab}");
@@ -418,6 +426,33 @@ $again = $svc->preview(1, $direct, 2, null);
 $rerun = $svc->run(1, $svc->execute(1, 7, $direct, 2, $again['fingerprint'], null), null);
 $check('a new run gets a free journal number after a cancellation', $rerun['journal'] !== null && $rerun['matches']);
 $svc->cancel(1, 7, (int) $rerun['id'], null);
+$dupes = $erp->query('SELECT entry_no FROM rateb_journal_entries GROUP BY company_id, entry_no HAVING COUNT(*) > 1')->fetchAll();
+$check('allocation create and cancel leave journal numbers unique', $dupes === []);
+$login(4);
+$hqPage = $request('GET', $path . '?company_id=1&rule_id=' . $hq . '&period_id=2');
+$check('platform admin can preview unbranched company-wide costs', str_contains($hqPage['body'], 'his-cca-preview-lines') && str_contains($hqPage['body'], '50.00'));
+$login(7);
+$companyHq = $request('GET', $path . '?rule_id=' . $hq . '&period_id=2');
+$check('a company user with every facility can preview unbranched costs', str_contains($companyHq['body'], 'his-cca-preview-lines') && str_contains($companyHq['body'], '50.00'));
+$login(9);
+$northHq = $request('GET', $path . '?rule_id=' . $hq . '&period_id=2');
+$check('a facility-restricted user cannot allocate unbranched costs', !str_contains($northHq['body'], 'his-cca-preview-lines'));
+$login(7);
+$report = $request('GET', '/admin/accounting/his-cost-center-report');
+$check('the cost center report links to allocation after migration 301', str_contains($report['body'], 'his-ccr-allocation'));
+$erp->exec('SET FOREIGN_KEY_CHECKS = 0');
+foreach (['rateb_his_cost_alloc_sources', 'rateb_his_cost_alloc_run_lines', 'rateb_his_cost_alloc_runs', 'rateb_his_cost_alloc_targets', 'rateb_his_cost_alloc_rules'] as $table) {
+    $erp->exec('DROP TABLE IF EXISTS `' . $table . '`');
+}
+$erp->exec('SET FOREIGN_KEY_CHECKS = 1');
+$beforeMigration = $request('GET', $path . '?facility_id=10');
+$reportBefore = $request('GET', '/admin/accounting/his-cost-center-report');
+$check('allocation stays unavailable before migration 301', str_contains($beforeMigration['body'], __('his_cca_error_unavailable')));
+$nav = (string) file_get_contents($root . '/views/components/accounting-nav.php');
+$check('accounting navigation shows allocation only after migration 301', str_contains($nav, 'HisCostAllocationService::installed') && str_contains($nav, 'if ($allocationReady)'));
+$check('the unavailable page does not offer allocation actions', !str_contains($beforeMigration['body'], 'his-cca-rule-form') && !str_contains($beforeMigration['body'], 'his-cca-preview'));
+$check('the cost center report hides allocation before migration 301', !str_contains($reportBefore['body'], 'his-ccr-allocation'));
+$check('allocation tables are absent before migration 301', HisCostAllocationService::installed($erp) === false);
 $check('clinical charts stay closed', HisAccess::clinicalOpen() === false);
 
 $status = proc_get_status($process);

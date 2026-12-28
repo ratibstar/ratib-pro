@@ -974,11 +974,15 @@ return [
                         'لا يُوزع بند القيد المصدر أكثر من مرة، ولكل قاعدة تنفيذ نشط واحد في الفترة المالية.',
                         'إلغاء التنفيذ يحذف قيده المسودة ويتيح إعادة التوزيع.',
                         'يظهر أثر التوزيع في تقرير مراكز التكلفة الصحية بعد ترحيل القيد.',
+                        'كل قاعدة تخص منشأة واحدة. قيد التوزيع يبقى مسودة حتى يُعتمد ويُرحّل من المحاسبة، ولا يُعاد توزيعه.',
+                        'التكاليف العامة غير المرتبطة بمنشأة يوزعها مسؤول المنصة أو مستخدم الشركة الذي يصل إلى كل المنشآت. المستخدم المقيّد بمنشأة لا يوزعها.',
                     ],
                     'tips_en' => [
                         'A source journal line is allocated only once, and each rule has one active run per fiscal period.',
                         'Cancelling a run deletes its draft journal entry and allows the allocation to run again.',
                         'The healthcare cost center report reflects the allocation after the journal entry is posted.',
+                        'Each rule stays in one facility. The allocation journal stays a draft until accounting approves and posts it, and it is not allocated again.',
+                        'Unbranched company-wide costs can be allocated by the platform administrator or a company user who can access every facility. A facility-restricted user cannot allocate them.',
                     ],
                     'mistakes_ar' => [
                         'إدخال نسب ثابتة لا يساوي مجموعها 100.',
