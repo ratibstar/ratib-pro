@@ -430,6 +430,74 @@ $login(7);
 $tenantAfterNew = $request('GET', '/admin/his/cost-center-mapping');
 $tenantNewUnits = $request('GET', '/admin/his/cost-center-mapping/units?branch_id=51');
 $check('tenant cannot see or load the new company cost centers or facilities', !str_contains($tenantAfterNew['body'], 'CC-NEW') && !str_contains($tenantAfterNew['body'], 'New East') && $tenantNewUnits['status'] === 404);
+$org = new \Rateb\App\Foundation\OrganizationStructureService($erp, $his);
+$labA = $org->createLocation(1, 10, $deptA, 'laboratory', 'LAB-A', 'Main laboratory', 'المختبر الرئيسي', 7);
+$radA = $org->createLocation(1, 10, $deptA, 'radiology', 'RAD-A', 'Main radiology', 'الأشعة الرئيسية', 7);
+$specialized = [$labA => 'المختبر الرئيسي', $radA => 'الأشعة الرئيسية'];
+$csrfA = $login(7);
+$specialUnits = json_decode($request('GET', '/admin/his/cost-center-mapping/units?branch_id=10')['body'], true);
+$specialLabels = array_column(is_array($specialUnits['units'] ?? null) ? $specialUnits['units'] : [], 'label', 'id');
+$specialMaps = [];
+foreach ($specialized as $unitId => $arabicName) {
+    $check("{$arabicName} is offered with its Arabic name", ($specialLabels[$unitId] ?? '') === $arabicName);
+    $saved = $request('POST', '/admin/his/cost-center-mapping/save', [
+        '_csrf' => $csrfA, 'company_id' => 1, 'branch_id' => 10, 'org_unit_id' => $unitId, 'cost_center_id' => 100,
+    ]);
+    $mapId = (int) $erp->query('SELECT id FROM rateb_his_cost_center_maps WHERE company_id = 1 AND org_unit_id = ' . $unitId)->fetchColumn();
+    $specialMaps[$unitId] = $mapId;
+    $list = $request('GET', '/admin/his/cost-center-mapping?branch_id=10');
+    $check("{$arabicName} mapping is saved and listed", $saved['status'] === 302 && str_contains($saved['headers'], 'saved=1') && $mapId > 0 && str_contains($list['body'], '<td>' . $arabicName . '</td>'));
+    $edited = $request('POST', '/admin/accounting/cost-center-mapping/save', [
+        '_csrf' => $csrfA, 'company_id' => 1, 'id' => $mapId, 'branch_id' => 10, 'facility_id' => 10, 'org_unit_id' => $unitId, 'cost_center_id' => 101,
+    ]);
+    $check("{$arabicName} mapping is edited", str_contains($edited['headers'], 'saved=1') && (int) $erp->query('SELECT cost_center_id FROM rateb_his_cost_center_maps WHERE id = ' . $mapId)->fetchColumn() === 101);
+    $request('POST', '/admin/his/cost-center-mapping/status', ['_csrf' => $csrfA, 'company_id' => 1, 'id' => $mapId, 'status' => 'inactive']);
+    $off = (string) $erp->query('SELECT status FROM rateb_his_cost_center_maps WHERE id = ' . $mapId)->fetchColumn();
+    $on = $request('POST', '/admin/his/cost-center-mapping/status', ['_csrf' => $csrfA, 'company_id' => 1, 'id' => $mapId, 'status' => 'active']);
+    $check("{$arabicName} mapping is deactivated and reactivated", $off === 'inactive' && str_contains($on['headers'], 'saved=1') && (string) $erp->query('SELECT status FROM rateb_his_cost_center_maps WHERE id = ' . $mapId)->fetchColumn() === 'active');
+}
+$labMap = $specialMaps[$labA];
+$wrongFacility = $request('POST', '/admin/his/cost-center-mapping/save', [
+    '_csrf' => $csrfA, 'company_id' => 1, 'branch_id' => 11, 'org_unit_id' => $labA, 'cost_center_id' => 102,
+]);
+$check('laboratory cannot be mapped under another facility', str_contains($wrongFacility['headers'], 'error=unit_denied'));
+$org->setUnitStatus(1, $radA, 'inactive');
+$staleEdit = $request('GET', '/admin/his/cost-center-mapping?id=' . $specialMaps[$radA]);
+preg_match('/id="his-cc-map-edit-unit"[^>]*>(.*?)<\/select>/s', $staleEdit['body'], $staleSelect);
+$check('edit form does not silently pick another unit when the mapped unit is inactive', isset($staleSelect[1]) && str_contains($staleSelect[1], '<option value="">') && !str_contains($staleSelect[1], ' selected'));
+$org->setUnitStatus(1, $radA, 'active');
+
+$csrfView = $login(8);
+$viewerStatus = $request('POST', '/admin/his/cost-center-mapping/status', ['_csrf' => $csrfView, 'company_id' => 1, 'id' => $labMap, 'status' => 'inactive']);
+$csrfB = $login(11);
+$foreignLab = $request('POST', '/admin/his/cost-center-mapping/save', ['_csrf' => $csrfB, 'company_id' => 2, 'branch_id' => 20, 'org_unit_id' => $labA, 'cost_center_id' => 200]);
+$foreignLabEdit = $request('POST', '/admin/his/cost-center-mapping/save', ['_csrf' => $csrfB, 'company_id' => 2, 'id' => $labMap, 'branch_id' => 20, 'org_unit_id' => $deptC, 'cost_center_id' => 200]);
+$check('viewer and other company cannot change the laboratory mapping', $viewerStatus['status'] === 404 && str_contains($foreignLab['headers'], 'error=unit_denied') && str_contains($foreignLabEdit['headers'], 'error=mapping_denied') && (int) $erp->query('SELECT cost_center_id FROM rateb_his_cost_center_maps WHERE id = ' . $labMap)->fetchColumn() === 101);
+
+$erp->exec('INSERT INTO rateb_user_branches VALUES (7, 11)');
+$csrfA = $login(7);
+$restricted = $request('GET', '/admin/his/cost-center-mapping');
+$restrictedUnits = $request('GET', '/admin/his/cost-center-mapping/units?branch_id=10');
+$restrictedStatus = $request('POST', '/admin/his/cost-center-mapping/status', ['_csrf' => $csrfA, 'company_id' => 1, 'id' => $labMap, 'status' => 'inactive']);
+$check('facility-restricted accountant cannot see or change another facility laboratory mapping', $restricted['status'] === 200 && !str_contains($restricted['body'], 'المختبر الرئيسي') && $restrictedUnits['status'] === 404 && str_contains($restrictedStatus['headers'], 'error=mapping_denied'));
+$erp->exec('DELETE FROM rateb_user_branches WHERE user_id = 7');
+
+$login(4);
+$platformList = $request('GET', '/admin/his/cost-center-mapping?company_id=1');
+preg_match_all('/<a href="([^"]*cost-center-mapping[^"]*)"/', $platformList['body'], $editLinks);
+$editHref = '';
+foreach ($editLinks[1] as $href) {
+    $href = html_entity_decode($href, ENT_QUOTES, 'UTF-8');
+    parse_str((string) parse_url($href, PHP_URL_QUERY), $params);
+    if ((int) ($params['id'] ?? 0) === $labMap && (string) ($params['company_id'] ?? '') === '1' && substr_count($href, '?') === 1) {
+        $editHref = $href;
+    }
+}
+$platformEdit = $editHref !== '' ? $request('GET', '/admin/his/cost-center-mapping?' . parse_url($editHref, PHP_URL_QUERY)) : ['status' => 0, 'body' => ''];
+$check('platform Super Admin edit link opens the laboratory mapping and its status action', $platformEdit['status'] === 200 && str_contains($platformEdit['body'], '<option value="' . $labA . '" selected>المختبر الرئيسي</option>') && str_contains($platformEdit['body'], 'cost-center-mapping/status'));
+preg_match('/^Location: (.*)$/mi', $created['headers'], $createdLocation);
+$check('platform Super Admin save redirect carries company_id once', substr_count((string) ($createdLocation[1] ?? ''), 'company_id=') === 1);
+$check('tenant viewer is not offered mapping edit links', !str_contains($viewer['body'], 'id=' . $mapA . '"'));
 $check('clinical charts stay closed during mapping HTTP checks', HisAccess::clinicalOpen() === false);
 
 $status = proc_get_status($process);

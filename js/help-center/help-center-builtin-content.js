@@ -2383,6 +2383,27 @@ window.HELP_CENTER_BUILTIN_BY_SLUG = {
             difficulty_level: 'intermediate',
             views_count: 0,
             updated_at: '2026-12-27'
+        },
+        {
+            id: 'builtin-healthcare-practitioners-8',
+            category_slug: 'healthcare-practitioners',
+            title: 'Healthcare cost center mapping in RATEB ERP',
+            overview: 'How to map healthcare organizational units to ERP cost centers, edit a mapping, and deactivate or reactivate it. Patient charts stay closed.',
+            content:
+            '<h2>What this screen does</h2>' +
+            '<p>Cost center mapping links an existing ERP cost center to an organizational unit in one healthcare facility. All nine unit types can be mapped: department, clinic, unit, ward, laboratory, radiology, pharmacy, operating theatre, and emergency department. Each unit can have one active mapping. The mapping is stored in the ERP and does not create cost centers, post journal entries, or open a patient chart.</p>' +
+            '<h2>Who can open it</h2>' +
+            '<p>Open Accounting, then Cost center mapping. Viewing needs accounting view permission. Adding, editing, deactivating, and reactivating need accounting manage permission. The healthcare system menu also lists the screen under Insurance and revenue cycle for users with the HIS Billing Finalize permission. Company users stay in their own company and their allowed facilities. The platform administrator chooses the company first.</p>' +
+            '<h2>Steps</h2>' +
+            '<ol><li>Choose the facility, then choose one of its active organizational units.</li><li>Choose a company-wide cost center or a cost center of that facility, then select Add mapping.</li><li>To change a mapping, select Edit, choose the unit or cost center, and save.</li><li>From Edit, select Deactivate to stop the mapping or Activate to restore it.</li></ol>' +
+            '<h2>بالعربية</h2>' +
+            '<p>ربط مراكز التكلفة يربط مركز تكلفة موجوداً في نظام رتب بوحدة تنظيمية داخل منشأة صحية واحدة. يمكن ربط الأنواع التسعة: القسم والعيادة والوحدة والجناح والمختبر والأشعة والصيدلية وغرفة العمليات وقسم الطوارئ. لكل وحدة ربط نشط واحد. يُحفظ الربط في نظام رتب ولا ينشئ مراكز تكلفة ولا يرحّل قيوداً محاسبية ولا يفتح ملف مريض.</p>' +
+            '<p>افتح المحاسبة ثم ربط مراكز التكلفة. العرض يحتاج صلاحية عرض المحاسبة. الإضافة والتعديل والإيقاف وإعادة التفعيل تحتاج صلاحية إدارة المحاسبة. تظهر الشاشة أيضاً في قائمة النظام الصحي ضمن التأمين ودورة الإيرادات لمن لديه صلاحية اعتماد فوترة النظام الصحي. مستخدم الشركة يبقى في شركته ومنشآته المسموحة. مسؤول المنصة يختار الشركة أولاً.</p>' +
+            '<ol><li>اختر المنشأة ثم إحدى وحداتها التنظيمية النشطة.</li><li>اختر مركز تكلفة عاماً للشركة أو تابعاً لتلك المنشأة ثم اضغط إضافة ربط.</li><li>لتغيير الربط اضغط تعديل واختر الوحدة أو مركز التكلفة ثم احفظ.</li><li>من شاشة التعديل اضغط إيقاف لإيقاف الربط أو تفعيل لإعادة تفعيله.</li></ol>',
+            estimated_time: 5,
+            difficulty_level: 'beginner',
+            views_count: 0,
+            updated_at: '2026-12-28'
         }
     ]
 };

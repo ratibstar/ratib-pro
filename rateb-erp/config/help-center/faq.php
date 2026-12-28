@@ -124,4 +124,13 @@ return [
         'a_en' => 'Foundation administration opens administrative setup screens such as Facilities, Documents, Approvals, and Master data. Audit view opens the audit trail. Neither permission opens a patient chart. Healthcare roles are assigned only inside the company.',
         'keywords' => ['إدارة الأساس', 'عرض التدقيق', 'أدوار صحية', 'foundation admin', 'audit view', 'healthcare roles'],
     ],
+    [
+        'id' => 'faq-his-cost-center-mapping',
+        'module' => 'his',
+        'q_ar' => 'كيف أربط وحدة صحية بمركز تكلفة؟',
+        'q_en' => 'How do I map a healthcare unit to a cost center?',
+        'a_ar' => 'افتح المحاسبة ثم ربط مراكز التكلفة. اختر المنشأة والوحدة التنظيمية ومركز التكلفة ثم اضغط إضافة ربط. يمكن ربط جميع أنواع الوحدات التسعة، ومنها المختبر والأشعة والصيدلية وغرفة العمليات وقسم الطوارئ. من تعديل يمكن تغيير الربط أو إيقافه أو إعادة تفعيله. الحفظ يحتاج صلاحية إدارة المحاسبة.',
+        'a_en' => 'Open Accounting, then Cost center mapping. Choose the facility, the organizational unit, and the cost center, then select Add mapping. All nine unit types can be mapped, including laboratory, radiology, pharmacy, operating theatre, and emergency department. Use Edit to change, deactivate, or reactivate a mapping. Saving needs accounting manage permission.',
+        'keywords' => ['ربط مراكز التكلفة', 'مركز تكلفة', 'cost center mapping', 'cost center'],
+    ],
 ];

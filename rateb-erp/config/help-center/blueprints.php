@@ -846,6 +846,53 @@ return [
                 ],
             ],
             [
+                'slug' => 'his-cost-center-mapping',
+                'title_ar' => 'ربط الوحدات الصحية بمراكز التكلفة',
+                'title_en' => 'Map healthcare units to cost centers',
+                'difficulty' => 'beginner',
+                'minutes' => 5,
+                'keywords' => ['ربط مراكز التكلفة', 'مركز تكلفة', 'مراكز التكلفة', 'وحدة صحية', 'أربط وحدة صحية', 'cost center mapping', 'cost center', 'cost centers', 'healthcare unit', 'map a healthcare unit'],
+                'icon' => 'fa-diagram-project',
+                'sections' => [
+                    'what_ar' => 'ربط مراكز التكلفة يربط مركز تكلفة موجوداً في نظام رتب بوحدة تنظيمية داخل منشأة صحية واحدة. يمكن ربط الأنواع التسعة: القسم والعيادة والوحدة والجناح والمختبر والأشعة والصيدلية وغرفة العمليات وقسم الطوارئ. لكل وحدة ربط نشط واحد. يُحفظ الربط في نظام رتب ولا ينشئ مراكز تكلفة ولا يرحّل قيوداً محاسبية ولا يفتح ملف مريض. افتح المحاسبة ثم ربط مراكز التكلفة. العرض يحتاج صلاحية عرض المحاسبة. الإضافة والتعديل والإيقاف وإعادة التفعيل تحتاج صلاحية إدارة المحاسبة. تظهر الشاشة أيضاً في قائمة النظام الصحي ضمن التأمين ودورة الإيرادات لمن لديه صلاحية اعتماد فوترة النظام الصحي. مستخدم الشركة يبقى في شركته ومنشآته المسموحة. مسؤول المنصة يختار الشركة أولاً.',
+                    'what_en' => 'Cost center mapping links an existing ERP cost center to an organizational unit in one healthcare facility. All nine unit types can be mapped: department, clinic, unit, ward, laboratory, radiology, pharmacy, operating theatre, and emergency department. Each unit can have one active mapping. The mapping is stored in the ERP and does not create cost centers, post journal entries, or open a patient chart. Open Accounting, then Cost center mapping. Viewing needs accounting view permission. Adding, editing, deactivating, and reactivating need accounting manage permission. The healthcare system menu also lists the screen under Insurance and revenue cycle for users with the HIS Billing Finalize permission. Company users stay in their own company and their allowed facilities. The platform administrator chooses the company first.',
+                    'when_ar' => 'استخدم هذه الشاشة بعد إعداد المنشآت والوحدات التنظيمية وإنشاء مراكز التكلفة في المحاسبة.',
+                    'when_en' => 'Use this screen after facilities and organizational units are set up and cost centers exist in Accounting.',
+                    'steps_ar' => [
+                        'اختر المنشأة ثم إحدى وحداتها التنظيمية النشطة.',
+                        'اختر مركز تكلفة عاماً للشركة أو تابعاً لتلك المنشأة ثم اضغط إضافة ربط.',
+                        'لتغيير الربط اضغط تعديل واختر الوحدة أو مركز التكلفة ثم احفظ.',
+                        'من شاشة التعديل اضغط إيقاف لإيقاف الربط أو تفعيل لإعادة تفعيله.',
+                    ],
+                    'steps_en' => [
+                        'Choose the facility, then choose one of its active organizational units.',
+                        'Choose a company-wide cost center or a cost center of that facility, then select Add mapping.',
+                        'To change a mapping, select Edit, choose the unit or cost center, and save.',
+                        'From Edit, select Deactivate to stop the mapping or Activate to restore it.',
+                    ],
+                    'example_ar' => 'مثال: يختار المحاسب المنشأة الرئيسية، ثم المختبر، ثم مركز تكلفة المختبر، ويحفظ الربط. ويكرر ذلك لوحدة الأشعة.',
+                    'example_en' => 'Example: the accountant chooses the main facility, then the laboratory, then the laboratory cost center, and saves the mapping. The same steps map the radiology unit.',
+                    'tips_ar' => [
+                        'يمكن تصفية قائمة الربط حسب المنشأة والحالة.',
+                        'لا يُحذف الربط، بل يُوقف ويمكن إعادة تفعيله.',
+                        'إذا كانت قائمة الوحدات فارغة فأضف الوحدات من إعداد المنشأة.',
+                    ],
+                    'tips_en' => [
+                        'The mapping list can be filtered by facility and status.',
+                        'A mapping is deactivated instead of deleted and can be reactivated.',
+                        'If the unit list is empty, add units from facility setup.',
+                    ],
+                    'mistakes_ar' => [
+                        'إضافة ربط نشط ثانٍ للوحدة نفسها.',
+                        'اختيار مركز تكلفة يتبع منشأة أخرى.',
+                    ],
+                    'mistakes_en' => [
+                        'Adding a second active mapping for the same unit.',
+                        'Choosing a cost center that belongs to another facility.',
+                    ],
+                ],
+            ],
+            [
                 'slug' => 'his-healthcare-roles',
                 'title_ar' => 'أدوار النظام الصحي وحدود الصلاحيات',
                 'title_en' => 'Healthcare roles and permission boundaries',

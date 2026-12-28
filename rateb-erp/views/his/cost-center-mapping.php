@@ -25,13 +25,13 @@ $isAr = str_starts_with(strtolower($locale), 'ar');
 $base = rateb_app_url($basePath);
 $unitsUrl = rateb_app_url($basePath . '/units');
 $setupQuery = [];
-if ($platform && $selectedCompanyId > 0) {
+$setupUrl = rateb_app_url($setupPath);
+if ($platform && $selectedCompanyId > 0 && !str_contains($setupUrl, 'company_id=')) {
     $setupQuery['company_id'] = $selectedCompanyId;
 }
 if ($selectedBranchId > 0) {
     $setupQuery['branch_id'] = $selectedBranchId;
 }
-$setupUrl = rateb_app_url($setupPath);
 if ($setupQuery !== []) {
     $setupUrl .= (str_contains($setupUrl, '?') ? '&' : '?') . http_build_query($setupQuery);
 }
@@ -56,13 +56,16 @@ $unitLabel = static function (array $unit): string {
 
     return $label !== '' ? $label : (string) (int) ($unit['id'] ?? 0);
 };
-$companyQuery = $platform && $selectedCompanyId > 0 ? 'company_id=' . $selectedCompanyId : '';
-$withCompany = static function (string $url) use ($companyQuery): string {
-    if ($companyQuery === '') {
-        return $url;
+$editUrl = static function (int $id) use ($base, $platform, $selectedCompanyId): string {
+    $path = (string) strtok($base, '?');
+    $query = [];
+    parse_str((string) parse_url($base, PHP_URL_QUERY), $query);
+    $query['id'] = $id;
+    if ($platform && $selectedCompanyId > 0) {
+        $query['company_id'] = $selectedCompanyId;
     }
 
-    return $url . (str_contains($url, '?') ? '&' : '?') . $companyQuery;
+    return $path . '?' . http_build_query($query);
 };
 $label = static function (array $row, string $en, string $ar) use ($isAr): string {
     $arabic = trim((string) ($row[$ar] ?? ''));
@@ -225,7 +228,7 @@ $label = static function (array $row, string $en, string $ar) use ($isAr): strin
                             <td><?php echo $esc($label($row, 'unit_name', 'unit_name_ar') !== '' ? $label($row, 'unit_name', 'unit_name_ar') : (string) ($row['unit_code'] ?? $row['org_unit_id'])); ?></td>
                             <td><?php echo $esc($label($row, 'cost_center_name', 'cost_center_name_ar') . ' (' . (string) ($row['cost_center_code'] ?? '') . ')'); ?></td>
                             <td><?php echo $esc(__('his_cc_map_status_' . (string) ($row['status'] ?? 'inactive'))); ?></td>
-                            <td><a href="<?php echo $esc($withCompany($base . '?id=' . (int) $row['id'])); ?>"><?php echo $esc(__('his_cc_map_edit')); ?></a></td>
+                            <td><?php if ($canManage) { ?><a href="<?php echo $esc($editUrl((int) $row['id'])); ?>"><?php echo $esc(__('his_cc_map_edit')); ?></a><?php } ?></td>
                         </tr>
                     <?php } } ?>
                     </tbody>
@@ -246,7 +249,8 @@ $label = static function (array $row, string $en, string $ar) use ($isAr): strin
                     <input type="hidden" name="facility_id" value="<?php echo (int) $detail['facility_id']; ?>">
                     <div class="col-md-4">
                         <label class="form-label"><?php echo $esc(__('his_cc_map_unit')); ?></label>
-                        <select class="form-select" name="org_unit_id" required>
+                        <select class="form-select" id="his-cc-map-edit-unit" name="org_unit_id" required>
+                            <option value=""><?php echo $esc(__('his_cc_map_choose')); ?></option>
                             <?php foreach ($units as $unit) { ?>
                                 <option value="<?php echo (int) $unit['id']; ?>"<?php echo (int) $unit['id'] === (int) $detail['org_unit_id'] ? ' selected' : ''; ?>><?php echo $esc($unitLabel($unit)); ?></option>
                             <?php } ?>
@@ -254,7 +258,8 @@ $label = static function (array $row, string $en, string $ar) use ($isAr): strin
                     </div>
                     <div class="col-md-4">
                         <label class="form-label"><?php echo $esc(__('cost_center')); ?></label>
-                        <select class="form-select" name="cost_center_id" required>
+                        <select class="form-select" id="his-cc-map-edit-cost-center" name="cost_center_id" required>
+                            <option value=""><?php echo $esc(__('his_cc_map_choose')); ?></option>
                             <?php foreach ($fittingCenters((int) $detail['branch_id']) as $center) { ?>
                                 <option value="<?php echo (int) $center['id']; ?>"<?php echo (int) $center['id'] === (int) $detail['cost_center_id'] ? ' selected' : ''; ?>><?php echo $esc($label($center, 'name', 'name_ar') . ' (' . (string) ($center['code'] ?? '') . ')'); ?></option>
                             <?php } ?>
@@ -328,7 +333,7 @@ $label = static function (array $row, string $en, string $ar) use ($isAr): strin
             var setupUrl = setup.getAttribute('data-setup-base') || setup.getAttribute('href');
             var params = [];
             var companyId = facility.getAttribute('data-company-id');
-            if (companyId && companyId !== '0') {
+            if (companyId && companyId !== '0' && setupUrl.indexOf('company_id=') < 0) {
                 params.push('company_id=' + encodeURIComponent(companyId));
             }
             params.push('branch_id=' + encodeURIComponent(facility.value));
@@ -353,13 +358,16 @@ $label = static function (array $row, string $en, string $ar) use ($isAr): strin
         });
         setEmpty(facility.value !== '' && (!units || units.length === 0));
     }
+    var requestId = 0;
     facility.addEventListener('change', function () {
         var branchId = facility.value;
+        var current = ++requestId;
         filterCenters(branchId);
+        fill([]);
         if (!branchId) {
-            fill([]);
             return;
         }
+        setEmpty(false);
         var url = facility.getAttribute('data-units-url') || '';
         var companyId = facility.getAttribute('data-company-id');
         url += (url.indexOf('?') >= 0 ? '&' : '?') + 'branch_id=' + encodeURIComponent(branchId);
@@ -374,6 +382,9 @@ $label = static function (array $row, string $en, string $ar) use ($isAr): strin
                 return response.json();
             })
             .then(function (payload) {
+                if (current !== requestId) {
+                    return;
+                }
                 if (!payload || payload.ok !== true || String(payload.branch_id) !== String(branchId)) {
                     throw new Error('units');
                 }
@@ -383,6 +394,9 @@ $label = static function (array $row, string $en, string $ar) use ($isAr): strin
                 fill(payload.units || []);
             })
             .catch(function () {
+                if (current !== requestId) {
+                    return;
+                }
                 fill([]);
             });
     });
