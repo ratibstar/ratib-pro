@@ -52,7 +52,8 @@ if (!empty($showNav)) {
 <div class="rateb-his-page" id="his-ccr-page">
     <div class="rateb-card mb-3">
         <div class="rateb-card-body">
-            <p class="mb-2"><a href="<?php echo $esc($mappingUrl); ?>"><?php echo $esc(__('his_nav_cost_center_mapping')); ?></a></p>
+            <p class="mb-2"><a href="<?php echo $esc($mappingUrl); ?>"><?php echo $esc(__('his_nav_cost_center_mapping')); ?></a>
+                <a class="ms-3" id="his-ccr-allocation" href="<?php echo $esc((string) strtok(rateb_app_url('accounting/his-cost-allocation'), '?') . ($platform && $selectedCompanyId > 0 ? '?company_id=' . $selectedCompanyId : '')); ?>"><?php echo $esc(__('his_cca_title')); ?></a></p>
             <h1 class="h5 mb-2"><?php echo $esc(__('his_ccr_title')); ?></h1>
             <p class="text-muted mb-0"><?php echo $esc(__('his_ccr_intro')); ?></p>
         </div>

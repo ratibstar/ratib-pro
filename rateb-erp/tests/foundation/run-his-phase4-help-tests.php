@@ -120,6 +120,22 @@ $ccrAnswerAr = $assistant->ask($ccrQuestionAr, ['locale' => 'ar', 'route' => 'ad
 $check('intelligent assistant answers the cost center report in Arabic', ($ccrAnswerAr['has_answer'] ?? false) === true && (string) ($ccrAnswerAr['article']['slug'] ?? '') === 'his-cost-center-report' && in_array($ccrQuestionAr, $bootAr['quick'] ?? [], true));
 $check('chat board and seed cover the cost center report', str_contains($chat, 'builtin-healthcare-practitioners-9') && str_contains($chat, 'Healthcare cost center report in RATEB ERP') && str_contains($widget, "id: 'his_cost_center_report'") && str_contains($seed, 'healthcare-his-cost-center-report'));
 $check('RATEB AI instructions describe the cost center report', str_contains($agent, 'The healthcare cost center report shows revenue'));
+$cca = $articles['his-cost-allocation'] ?? null;
+$ccaWhat = (string) ($cca['sections']['what']['en'] ?? '');
+$check('help center publishes the cost allocation guide', is_array($cca) && str_contains($ccaWhat, 'Proportional allocation') && str_contains($ccaWhat, 'draft journal entry') && str_contains($ccaWhat, 'accounting manage permission'));
+$check('help center FAQ covers cost allocation', in_array('faq-his-cost-allocation', $faqIds, true));
+foreach (['admin/ops/accounting/his-cost-allocation', 'admin/accounting/his-cost-allocation', 'accounting/his-cost-allocation'] as $ccaRoute) {
+    $ccaContext = $context->forRoute($ccaRoute);
+    $check("{$ccaRoute} suggests the cost allocation guide first", $context->resolveModuleSlug($ccaRoute) === 'his' && (string) ($ccaContext['suggestions'][0]['slug'] ?? '') === 'his-cost-allocation');
+}
+$ccaQuestion = 'How do I allocate healthcare costs to medical units?';
+$ccaAnswer = $assistant->ask($ccaQuestion, ['locale' => 'en', 'route' => 'admin/ops/accounting/his-cost-allocation']);
+$check('intelligent assistant answers cost allocation in English', ($ccaAnswer['has_answer'] ?? false) === true && (string) ($ccaAnswer['article']['slug'] ?? '') === 'his-cost-allocation' && in_array($ccaQuestion, $quick, true));
+$ccaQuestionAr = 'كيف أوزع التكاليف الصحية على الوحدات الطبية؟';
+$ccaAnswerAr = $assistant->ask($ccaQuestionAr, ['locale' => 'ar', 'route' => 'admin/ops/accounting/his-cost-allocation']);
+$check('intelligent assistant answers cost allocation in Arabic', ($ccaAnswerAr['has_answer'] ?? false) === true && (string) ($ccaAnswerAr['article']['slug'] ?? '') === 'his-cost-allocation' && in_array($ccaQuestionAr, $bootAr['quick'] ?? [], true));
+$check('chat board and seed cover cost allocation', str_contains($chat, 'builtin-healthcare-practitioners-10') && str_contains($chat, 'Healthcare cost allocation in RATEB ERP') && str_contains($widget, "id: 'his_cost_allocation'") && str_contains($seed, 'healthcare-his-cost-allocation'));
+$check('RATEB AI instructions describe cost allocation', str_contains($agent, 'Healthcare cost allocation moves posted expenses'));
 $check('clinical charts stay closed', HisAccess::clinicalOpen() === false);
 
 echo $failed === 0 ? "ALL PASSED ({$passed})\n" : "FAILED {$failed} / " . ($passed + $failed) . "\n";

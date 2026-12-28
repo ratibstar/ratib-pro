@@ -104,6 +104,20 @@ if ($method === 'GET' && preg_match('#/accounting/his-cost-center-report(/export
     return true;
 }
 
+if (preg_match('#/accounting/his-cost-allocation(?:/(rule|rule-status|execute|cancel))?$#', $path, $allocMatch) === 1) {
+    \Rateb\App\Controllers\Company\HisCostAllocationController::enableHttpTestSeam($his);
+    $alloc = new \Rateb\App\Controllers\Company\HisCostAllocationController();
+    $action = ['rule' => 'saveRule', 'rule-status' => 'ruleStatus', 'execute' => 'execute', 'cancel' => 'cancel'][$allocMatch[1] ?? ''] ?? null;
+    if ($action === null && $method === 'GET') {
+        $alloc->show();
+        return true;
+    }
+    if ($action !== null && $method === 'POST') {
+        $alloc->$action();
+        return true;
+    }
+}
+
 $controller = new HisCostCenterMappingController();
 $showPaths = [
     '/admin/his/cost-center-mapping',

@@ -179,8 +179,8 @@ final class HelpAssistantService
             'ok' => true,
             'locale' => $locale,
             'welcome' => $locale === 'en'
-                ? "Hello 👋 I'm RATIB Assistant. Ask me about RATEB ERP, including the clinical workforce overview, healthcare practitioner setup, search, and facility or unit assignment, shared foundation, notifications, healthcare roles, cost center mapping, and the healthcare cost center report. I answer from the Help Center and I do not open patient charts."
-                : 'مرحباً 👋 أنا مساعد رتب. اسألني عن نظام رتب ERP، بما فيه نظرة الكادر الطبي وإعداد الممارسين والبحث عنهم وتعيينهم للمنشآت والوحدات، والأساس المشترك والإشعارات وأدوار النظام الصحي وربط مراكز التكلفة وتقرير مراكز التكلفة الصحية. أجيب من مركز المساعدة ولا أفتح ملفات المرضى.',
+                ? "Hello 👋 I'm RATIB Assistant. Ask me about RATEB ERP, including the clinical workforce overview, healthcare practitioner setup, search, and facility or unit assignment, shared foundation, notifications, healthcare roles, cost center mapping, the healthcare cost center report, and healthcare cost allocation. I answer from the Help Center and I do not open patient charts."
+                : 'مرحباً 👋 أنا مساعد رتب. اسألني عن نظام رتب ERP، بما فيه نظرة الكادر الطبي وإعداد الممارسين والبحث عنهم وتعيينهم للمنشآت والوحدات، والأساس المشترك والإشعارات وأدوار النظام الصحي وربط مراكز التكلفة وتقرير مراكز التكلفة الصحية وتوزيع التكاليف الصحية. أجيب من مركز المساعدة ولا أفتح ملفات المرضى.',
             'title' => $locale === 'en' ? 'RATIB AI Assistant' : 'مساعد رتب الذكي',
             'subtitle' => $locale === 'en' ? 'How can I help you?' : 'كيف يمكنني مساعدتك؟',
             'quick' => $quick,
@@ -335,6 +335,7 @@ final class HelpAssistantService
             'ما أنواع الوحدات التي يمكن إضافتها داخل المنشأة؟',
             'كيف أربط وحدة صحية بمركز تكلفة؟',
             'كيف أعرض تقرير مراكز التكلفة الصحية؟',
+            'كيف أوزع التكاليف الصحية على الوحدات الطبية؟',
         ];
     }
 
@@ -357,6 +358,7 @@ final class HelpAssistantService
             'Which unit types can be added inside a facility?',
             'How do I map a healthcare unit to a cost center?',
             'How do I view the healthcare cost center report?',
+            'How do I allocate healthcare costs to medical units?',
         ];
     }
 }

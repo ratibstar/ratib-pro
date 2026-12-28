@@ -26,7 +26,7 @@ final class HelpContextService
         $suggestions = [];
         if ($moduleSlug !== null) {
             $articles = $this->repo->articlesForModule($moduleSlug);
-            foreach (['cost-center-mapping' => 'his-cost-center-mapping', 'his-cost-center-report' => 'his-cost-center-report'] as $hint => $preferred) {
+            foreach (['cost-center-mapping' => 'his-cost-center-mapping', 'his-cost-center-report' => 'his-cost-center-report', 'his-cost-allocation' => 'his-cost-allocation'] as $hint => $preferred) {
                 if ($moduleSlug === 'his' && $this->routeMatchesHint(mb_strtolower($route), $hint)) {
                     usort($articles, static fn (array $a, array $b): int =>
                         ((string) ($b['slug'] ?? '') === $preferred) <=> ((string) ($a['slug'] ?? '') === $preferred));
