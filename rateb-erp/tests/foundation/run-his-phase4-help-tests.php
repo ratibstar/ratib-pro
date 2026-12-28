@@ -136,6 +136,22 @@ $ccaAnswerAr = $assistant->ask($ccaQuestionAr, ['locale' => 'ar', 'route' => 'ad
 $check('intelligent assistant answers cost allocation in Arabic', ($ccaAnswerAr['has_answer'] ?? false) === true && (string) ($ccaAnswerAr['article']['slug'] ?? '') === 'his-cost-allocation' && in_array($ccaQuestionAr, $bootAr['quick'] ?? [], true));
 $check('chat board and seed cover cost allocation', str_contains($chat, 'builtin-healthcare-practitioners-10') && str_contains($chat, 'Healthcare cost allocation in RATEB ERP') && str_contains($widget, "id: 'his_cost_allocation'") && str_contains($seed, 'healthcare-his-cost-allocation'));
 $check('RATEB AI instructions describe cost allocation', str_contains($agent, 'Healthcare cost allocation moves posted expenses'));
+$ide = $articles['his-interdepartment'] ?? null;
+$ideWhat = (string) ($ide['sections']['what']['en'] ?? '');
+$check('help center publishes the interdepartmental entry guide', is_array($ide) && str_contains($ideWhat, 'two mapped medical units') && str_contains($ideWhat, 'draft journal') && str_contains($ideWhat, 'accounting manage permission'));
+$check('help center FAQ covers interdepartmental entries', in_array('faq-his-interdepartment', $faqIds, true));
+foreach (['admin/ops/accounting/his-interdepartment', 'admin/accounting/his-interdepartment', 'accounting/his-interdepartment'] as $ideRoute) {
+    $ideContext = $context->forRoute($ideRoute);
+    $check("{$ideRoute} suggests the interdepartmental guide first", $context->resolveModuleSlug($ideRoute) === 'his' && (string) ($ideContext['suggestions'][0]['slug'] ?? '') === 'his-interdepartment');
+}
+$ideQuestion = 'How do I create an interdepartmental healthcare entry?';
+$ideAnswer = $assistant->ask($ideQuestion, ['locale' => 'en', 'route' => 'admin/ops/accounting/his-interdepartment']);
+$check('intelligent assistant answers interdepartmental entries in English', ($ideAnswer['has_answer'] ?? false) === true && (string) ($ideAnswer['article']['slug'] ?? '') === 'his-interdepartment' && in_array($ideQuestion, $quick, true));
+$ideQuestionAr = 'كيف أنقل مبلغاً بين قسمين صحيين؟';
+$ideAnswerAr = $assistant->ask($ideQuestionAr, ['locale' => 'ar', 'route' => 'admin/ops/accounting/his-interdepartment']);
+$check('intelligent assistant answers interdepartmental entries in Arabic', ($ideAnswerAr['has_answer'] ?? false) === true && (string) ($ideAnswerAr['article']['slug'] ?? '') === 'his-interdepartment' && in_array($ideQuestionAr, $bootAr['quick'] ?? [], true));
+$check('chat board and seed cover interdepartmental entries', str_contains($chat, 'builtin-healthcare-practitioners-11') && str_contains($chat, 'Interdepartmental healthcare entries in RATEB ERP') && str_contains($widget, "id: 'his_interdepartment'") && str_contains($seed, 'healthcare-his-interdepartment'));
+$check('RATEB AI instructions describe interdepartmental entries', str_contains($agent, 'Interdepartmental healthcare entries move an amount'));
 $check('clinical charts stay closed', HisAccess::clinicalOpen() === false);
 
 echo $failed === 0 ? "ALL PASSED ({$passed})\n" : "FAILED {$failed} / " . ($passed + $failed) . "\n";

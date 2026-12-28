@@ -26,6 +26,15 @@ try {
 if ($allocationReady) {
     $tabs[] = ['path' => rateb_app_route('accounting/his-cost-allocation'), 'label' => __('his_cca_title'), 'match' => [rateb_app_route('accounting/his-cost-allocation')]];
 }
+$interdepartmentReady = false;
+try {
+    $interdepartmentReady = \Rateb\App\Foundation\HisInterdepartmentService::installed(\Rateb\App\Core\Database::connection());
+} catch (\Throwable $e) {
+    $interdepartmentReady = false;
+}
+if ($interdepartmentReady) {
+    $tabs[] = ['path' => rateb_app_route('accounting/his-interdepartment'), 'label' => __('his_ide_title'), 'match' => [rateb_app_route('accounting/his-interdepartment')]];
+}
 $tabs = array_merge($tabs, [
     ['path' => rateb_app_route('accounting/cost-center-mapping'), 'label' => __('his_nav_cost_center_mapping'), 'match' => [rateb_app_route('accounting/cost-center-mapping'), rateb_app_route('his/cost-center-mapping')]],
     ['path' => rateb_app_route('accounting/zatca-settings'), 'label' => __('zatca_settings'), 'match' => [rateb_app_route('accounting/zatca-settings')]],

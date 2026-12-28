@@ -26,6 +26,7 @@ use Rateb\App\Controllers\Company\AccountingDashboardController as CompanyAccoun
 use Rateb\App\Controllers\Company\HisCostCenterMappingController as CompanyHisCostCenterMappingController;
 use Rateb\App\Controllers\Company\HisCostCenterReportController as CompanyHisCostCenterReportController;
 use Rateb\App\Controllers\Company\HisCostAllocationController as CompanyHisCostAllocationController;
+use Rateb\App\Controllers\Company\HisInterdepartmentController as CompanyHisInterdepartmentController;
 use Rateb\App\Controllers\Company\HrDashboardController;
 use Rateb\App\Controllers\Company\HrApprovalInboxController;
 use Rateb\App\Controllers\Company\HrEmployeesController;
@@ -1115,6 +1116,11 @@ $router->post($app('accounting/his-cost-allocation/rule'), [CompanyHisCostAlloca
 $router->post($app('accounting/his-cost-allocation/rule-status'), [CompanyHisCostAllocationController::class, 'ruleStatus'], rateb_erp_mw('accounting', 'accounting.manage', 'his-cost-allocation'));
 $router->post($app('accounting/his-cost-allocation/execute'), [CompanyHisCostAllocationController::class, 'execute'], rateb_erp_mw('accounting', 'accounting.manage', 'his-cost-allocation'));
 $router->post($app('accounting/his-cost-allocation/cancel'), [CompanyHisCostAllocationController::class, 'cancel'], rateb_erp_mw('accounting', 'accounting.manage', 'his-cost-allocation'));
+$router->get($app('accounting/his-interdepartment'), [CompanyHisInterdepartmentController::class, 'show'], rateb_erp_mw('accounting', 'accounting.view', 'his-interdepartment'));
+$router->post($app('accounting/his-interdepartment/create'), [CompanyHisInterdepartmentController::class, 'create'], rateb_erp_mw('accounting', 'accounting.manage', 'his-interdepartment'));
+$router->post($app('accounting/his-interdepartment/submit'), [CompanyHisInterdepartmentController::class, 'submit'], rateb_erp_mw('accounting', 'accounting.manage', 'his-interdepartment'));
+$router->post($app('accounting/his-interdepartment/cancel'), [CompanyHisInterdepartmentController::class, 'cancel'], rateb_erp_mw('accounting', 'accounting.manage', 'his-interdepartment'));
+$router->post($app('accounting/his-interdepartment/reverse'), [CompanyHisInterdepartmentController::class, 'reverse'], rateb_erp_mw('accounting', 'accounting.manage', 'his-interdepartment'));
 $router->get($app('cost-centers'), [CompanyCostCentersController::class, 'index'], rateb_erp_mw('accounting', '', 'cost-centers'));
 $router->get($app('cost-centers/create'), [CompanyCostCentersController::class, 'create'], rateb_erp_mw('accounting', 'accounting.manage', 'cost-centers'));
 $router->post($app('cost-centers'), [CompanyCostCentersController::class, 'store'], rateb_erp_mw('accounting', 'accounting.manage', 'cost-centers'));

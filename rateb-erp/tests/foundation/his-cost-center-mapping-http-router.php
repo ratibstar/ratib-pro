@@ -104,6 +104,20 @@ if ($method === 'GET' && preg_match('#/accounting/his-cost-center-report(/export
     return true;
 }
 
+if (preg_match('#/accounting/his-interdepartment(?:/(create|submit|cancel|reverse))?$#', $path, $ideMatch) === 1) {
+    \Rateb\App\Controllers\Company\HisInterdepartmentController::enableHttpTestSeam($his);
+    $ide = new \Rateb\App\Controllers\Company\HisInterdepartmentController();
+    $action = ['create' => 'create', 'submit' => 'submit', 'cancel' => 'cancel', 'reverse' => 'reverse'][$ideMatch[1] ?? ''] ?? null;
+    if ($action === null && $method === 'GET') {
+        $ide->show();
+        return true;
+    }
+    if ($action !== null && $method === 'POST') {
+        $ide->$action();
+        return true;
+    }
+}
+
 if (preg_match('#/accounting/his-cost-allocation(?:/(rule|rule-status|execute|cancel))?$#', $path, $allocMatch) === 1) {
     \Rateb\App\Controllers\Company\HisCostAllocationController::enableHttpTestSeam($his);
     $alloc = new \Rateb\App\Controllers\Company\HisCostAllocationController();
