@@ -49,6 +49,7 @@ use Rateb\App\Foundation\HisCostCenterMappingService;
 use Rateb\App\Foundation\HisPermissionCatalog;
 use Rateb\App\Foundation\HisRoleChangeAudit;
 use Rateb\App\Foundation\HisRoleTemplateService;
+use Rateb\App\Foundation\OrganizationStructureService;
 use Rateb\App\Foundation\SensitiveAuditService;
 use Rateb\App\His\HisAccess;
 use Rateb\App\His\HisMigrationRunner;
@@ -367,6 +368,61 @@ $check('guest mapping authorization is rejected', $access->authorize(false, 1)['
 $check('clinical charts stay closed for platform mapping administration', HisAccess::clinicalOpen() === false);
 HisAccess::configure(null, null, null);
 Database::clearConnectionOverride();
+
+$unitTypes = ['department', 'clinic', 'unit', 'ward', 'laboratory', 'radiology', 'pharmacy', 'theatre', 'emergency'];
+$check(
+    'mapping accepts exactly the nine organization unit types',
+    HisCostCenterMappingService::UNIT_TYPES === OrganizationStructureService::UNIT_TYPES
+        && HisCostCenterMappingService::UNIT_TYPES === $unitTypes
+);
+$erp->exec("INSERT INTO rateb_hr_departments VALUES (4,1,'Diagnostics','DX','active')");
+$his->exec("INSERT INTO his_org_units (company_id, branch_id, unit_type, hr_department_id, code) VALUES (1, 10, 'department', 4, 'TYPE-department')");
+$typeDept = (int) $his->lastInsertId();
+$typeUnits = ['department' => $typeDept];
+$insertType = $his->prepare(
+    'INSERT INTO his_org_units (company_id, branch_id, parent_id, unit_type, code, name) VALUES (1, 10, :p, :t, :c, :n)'
+);
+foreach (array_slice($unitTypes, 1) as $type) {
+    $insertType->execute(['p' => $typeDept, 't' => $type, 'c' => 'TYPE-' . $type, 'n' => 'Type ' . $type]);
+    $typeUnits[$type] = (int) $his->lastInsertId();
+}
+$mappingError = static function (callable $work): string {
+    try {
+        $work();
+    } catch (Throwable $e) {
+        return $e->getMessage();
+    }
+
+    return '';
+};
+foreach ($typeUnits as $type => $unitId) {
+    $input = ['branch_id' => 10, 'org_unit_id' => $unitId, 'cost_center_id' => 100];
+    $check(
+        "{$type} mapping keeps company and facility authorization",
+        $mappingError(static fn () => $service->create(1, 9, $input, [11])) === 'facility_denied'
+            && $mappingError(static fn () => $service->create(1, 7, ['branch_id' => 11, 'org_unit_id' => $unitId, 'cost_center_id' => 101], [10, 11])) === 'unit_denied'
+            && $mappingError(static fn () => $service->create(2, 11, ['branch_id' => 20, 'org_unit_id' => $unitId, 'cost_center_id' => 200], [20])) === 'unit_denied'
+            && $mappingError(static fn () => $service->create(2, 11, $input, [10])) === 'facility_denied'
+    );
+    $typeMap = null;
+    $error = $mappingError(static function () use ($service, $input, &$typeMap): void {
+        $typeMap = $service->create(1, 7, $input, [10]);
+    });
+    $check("{$type} can be mapped to a cost center", $error === '' && ($typeMap['unit_type'] ?? null) === $type && (int) ($typeMap['org_unit_id'] ?? 0) === $unitId);
+    if ($typeMap === null) {
+        continue;
+    }
+    $typeMapId = (int) $typeMap['id'];
+    $typeUpdated = $service->update(1, 7, $typeMapId, ['cost_center_id' => 102], [10]);
+    $service->setStatus(1, 7, $typeMapId, 'inactive', [10]);
+    $typeActive = $service->setStatus(1, 7, $typeMapId, 'active', [10]);
+    $check("{$type} mapping can be edited and reactivated", (int) $typeUpdated['cost_center_id'] === 102 && $typeActive['status'] === 'active');
+}
+$his->exec("UPDATE his_org_units SET status = 'inactive' WHERE id = " . $typeUnits['laboratory']);
+$check(
+    'inactive specialized unit is still rejected',
+    $mappingError(static fn () => $service->create(1, 7, ['branch_id' => 10, 'org_unit_id' => $typeUnits['laboratory'], 'cost_center_id' => 100], [10])) === 'unit_denied'
+);
 
 $http = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($root . '/tests/foundation/run-his-cost-center-mapping-http-tests.php');
 passthru($http, $httpCode);
