@@ -2446,6 +2446,27 @@ window.HELP_CENTER_BUILTIN_BY_SLUG = {
             difficulty_level: 'beginner',
             views_count: 0,
             updated_at: '2026-12-28'
+        },
+        {
+            id: 'builtin-healthcare-practitioners-11',
+            category_slug: 'healthcare-practitioners',
+            title: 'Interdepartmental healthcare entries in RATEB ERP',
+            overview: 'How to move an amount between two mapped medical units, submit the draft journal for approval, and reverse a posted entry. Patient charts stay closed.',
+            content:
+            '<h2>What this screen does</h2>' +
+            '<p>Interdepartmental healthcare entries move an amount between two mapped medical units in the same facility. An expense debits the receiving unit cost center and credits the sending unit cost center. Revenue does the reverse. Each entry creates a draft journal in the existing ledger.</p>' +
+            '<h2>Who can open it</h2>' +
+            '<p>Open Accounting, then Interdepartmental healthcare entries. Viewing needs accounting view permission. Creating, submitting for approval, cancelling, and reversing need accounting manage permission. Posting stays on the existing journal approval flow. Company users stay in their own company and their allowed facilities. The platform administrator chooses one company first.</p>' +
+            '<h2>Steps</h2>' +
+            '<ol><li>Choose the facility, then the sending unit and the receiving unit.</li><li>Choose the revenue or expense account and enter the amount, date, and description.</li><li>Select Create draft journal entry and review the journal lines.</li><li>Select Submit for approval, then post the journal from the journal entries screen.</li><li>After posting, create a reversing draft with a date in an open period.</li></ol>' +
+            '<h2>بالعربية</h2>' +
+            '<p>تنقل قيود التوزيع بين الأقسام مبلغاً بين وحدتين طبيتين مرتبطتين في المنشأة نفسها. المصروف يجعل مركز تكلفة الوحدة المستلمة مديناً ومركز تكلفة الوحدة المرسلة دائناً. الإيراد يعكس ذلك. ينشئ كل قيد مسودة في دفتر الأستاذ الحالي.</p>' +
+            '<p>افتح المحاسبة ثم قيود التوزيع بين الأقسام. العرض يحتاج صلاحية عرض المحاسبة. الإنشاء والإرسال للاعتماد والإلغاء والعكس تحتاج صلاحية إدارة المحاسبة. الترحيل يبقى في مسار اعتماد القيود الحالي.</p>' +
+            '<ol><li>اختر المنشأة ثم الوحدة المرسلة والوحدة المستلمة.</li><li>اختر حساب الإيراد أو المصروف وأدخل المبلغ والتاريخ والبيان.</li><li>اضغط إنشاء قيد مسودة وراجع بنود القيد.</li><li>اضغط إرسال للاعتماد، ثم رحّل القيد من شاشة القيود.</li><li>بعد الترحيل أنشئ مسودة عكسية بتاريخ داخل فترة مفتوحة.</li></ol>',
+            estimated_time: 5,
+            difficulty_level: 'beginner',
+            views_count: 0,
+            updated_at: '2026-12-28'
         }
     ]
 };

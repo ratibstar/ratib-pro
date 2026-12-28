@@ -232,6 +232,10 @@ jobs:
         working-directory: rateb-erp
         run: php tests/foundation/run-his-cost-allocation-tests.php
 
+      - name: HIS interdepartmental entries (isolated test databases)
+        working-directory: rateb-erp
+        run: php tests/foundation/run-his-interdepartment-tests.php
+
       - name: Cost-center ownership across companies and branches (isolated test database)
         working-directory: rateb-erp
         run: php tests/foundation/run-cost-center-ownership-tests.php
@@ -383,6 +387,10 @@ jobs:
       - name: HIS cost allocation on MariaDB 10.11.18
         working-directory: rateb-erp
         run: php tests/foundation/run-his-cost-allocation-tests.php
+
+      - name: HIS interdepartmental entries on MariaDB 10.11.18
+        working-directory: rateb-erp
+        run: php tests/foundation/run-his-interdepartment-tests.php
 
       - name: Cost-center ownership on MariaDB 10.11.18
         working-directory: rateb-erp

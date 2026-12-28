@@ -151,4 +151,13 @@ return [
         'a_en' => 'Open Accounting, then Healthcare cost allocation. Create a direct or proportional rule, choose the fiscal period and preview the allocation, then create the draft journal entry and submit it for approval and posting.',
         'keywords' => ['توزيع التكاليف الصحية', 'healthcare cost allocation', 'cost allocation'],
     ],
+    [
+        'id' => 'faq-his-interdepartment',
+        'module' => 'his',
+        'q_ar' => 'كيف أنقل مبلغاً بين قسمين صحيين؟',
+        'q_en' => 'How do I create an interdepartmental healthcare entry?',
+        'a_ar' => 'افتح المحاسبة ثم قيود التوزيع بين الأقسام. اختر المنشأة والوحدتين والحساب والمبلغ والتاريخ، وأنشئ قيد المسودة، ثم أرسله للاعتماد ورحّله من شاشة القيود.',
+        'a_en' => 'Open Accounting, then Interdepartmental healthcare entries. Choose the facility, the two units, the account, the amount, and the date, create the draft journal, then submit it for approval and post it from the journal entries screen.',
+        'keywords' => ['قيود بين الأقسام', 'interdepartmental', 'department transfer'],
+    ],
 ];

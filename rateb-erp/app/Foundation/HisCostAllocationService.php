@@ -644,6 +644,9 @@ final class HisCostAllocationService
               AND e.entry_date BETWEEN :f AND :to
               AND {$expr} IN (:b" . ($unbranched ? ', 0' : '') . ')
               AND NOT EXISTS (SELECT 1 FROM rateb_his_cost_alloc_runs r WHERE r.journal_entry_id = e.id)';
+        if ($this->hasColumn('rateb_his_interdept_entries', 'id')) {
+            $sql .= ' AND NOT EXISTS (SELECT 1 FROM rateb_his_interdept_entries i WHERE i.journal_entry_id = e.id)';
+        }
         if ($entryBranch) {
             $sql .= ' AND (NULLIF(e.branch_id, 0) IS NULL OR e.branch_id = :eb)';
         }

@@ -383,6 +383,11 @@ return [
         'view' => 'accounting.view',
         'manage' => 'accounting.manage',
     ],
+    'his-interdepartment' => [
+        'module' => 'accounting',
+        'view' => 'accounting.view',
+        'manage' => 'accounting.manage',
+    ],
     'customers' => [
         'module' => 'accounting',
         'view' => 'accounting.view',

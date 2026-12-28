@@ -369,6 +369,7 @@ return [
             'accounting/cost-center-mapping', 'admin/accounting/cost-center-mapping', 'admin/ops/accounting/cost-center-mapping',
             'his-cost-center-report', 'accounting/his-cost-center-report', 'admin/accounting/his-cost-center-report', 'admin/ops/accounting/his-cost-center-report',
             'his-cost-allocation', 'accounting/his-cost-allocation', 'admin/accounting/his-cost-allocation', 'admin/ops/accounting/his-cost-allocation',
+            'his-interdepartment', 'accounting/his-interdepartment', 'admin/accounting/his-interdepartment', 'admin/ops/accounting/his-interdepartment',
         ],
         'module_gate' => null,
     ],
