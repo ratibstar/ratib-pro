@@ -13,7 +13,7 @@ use RuntimeException;
  */
 final class HisCostCenterMappingService
 {
-    public const UNIT_TYPES = ['department', 'clinic', 'unit', 'ward'];
+    public const UNIT_TYPES = OrganizationStructureService::UNIT_TYPES;
 
     public function __construct(
         private PDO $erp,
