@@ -114,6 +114,20 @@ $router->post('/admin/access-control/matrix', [AccessControlController::class, '
 
 $router->get('/admin/accounting', [AccountingDashboardController::class, 'index'], rateb_platform_oversight_mw('accounting.view'));
 $router->post('/admin/accounting/sync', [AccountingDashboardController::class, 'sync'], rateb_platform_oversight_mw('accounting.post'));
+// Company accounting pages live under /admin/ops. /admin/accounting/* loads the platform module only.
+$redirectHisCostCenterBudget = static function (array $params = []): void {
+    $rest = isset($params['rest']) ? '/' . ltrim((string) $params['rest'], '/') : '';
+    $target = rateb_url(rateb_app_route('accounting/his-cost-center-budget') . $rest);
+    $query = (string) ($_SERVER['QUERY_STRING'] ?? '');
+    if ($query !== '') {
+        $target .= (str_contains($target, '?') ? '&' : '?') . $query;
+    }
+    $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+    \Rateb\App\Core\Response::redirect($target, $method === 'GET' ? 301 : 307);
+};
+$router->get('/admin/accounting/his-cost-center-budget', $redirectHisCostCenterBudget, [ErpAuthMiddleware::class]);
+$router->get('/admin/accounting/his-cost-center-budget/{rest:.+}', $redirectHisCostCenterBudget, [ErpAuthMiddleware::class]);
+$router->post('/admin/accounting/his-cost-center-budget/{rest:.+}', $redirectHisCostCenterBudget, [ErpAuthMiddleware::class]);
 
 $router->get('/admin/chart-of-accounts', [ChartOfAccountsController::class, 'index'], rateb_platform_oversight_mw('accounting.view'));
 $router->get('/admin/coa-tree', [ChartOfAccountsController::class, 'coaTree'], rateb_platform_oversight_mw('accounting.view'));

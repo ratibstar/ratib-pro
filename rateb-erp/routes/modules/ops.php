@@ -27,6 +27,7 @@ use Rateb\App\Controllers\Company\HisCostCenterMappingController as CompanyHisCo
 use Rateb\App\Controllers\Company\HisCostCenterReportController as CompanyHisCostCenterReportController;
 use Rateb\App\Controllers\Company\HisCostAllocationController as CompanyHisCostAllocationController;
 use Rateb\App\Controllers\Company\HisInterdepartmentController as CompanyHisInterdepartmentController;
+use Rateb\App\Controllers\Company\HisCostCenterBudgetController as CompanyHisCostCenterBudgetController;
 use Rateb\App\Controllers\Company\HrDashboardController;
 use Rateb\App\Controllers\Company\HrApprovalInboxController;
 use Rateb\App\Controllers\Company\HrEmployeesController;
@@ -1121,6 +1122,8 @@ $router->post($app('accounting/his-interdepartment/create'), [CompanyHisInterdep
 $router->post($app('accounting/his-interdepartment/submit'), [CompanyHisInterdepartmentController::class, 'submit'], rateb_erp_mw('accounting', 'accounting.manage', 'his-interdepartment'));
 $router->post($app('accounting/his-interdepartment/cancel'), [CompanyHisInterdepartmentController::class, 'cancel'], rateb_erp_mw('accounting', 'accounting.manage', 'his-interdepartment'));
 $router->post($app('accounting/his-interdepartment/reverse'), [CompanyHisInterdepartmentController::class, 'reverse'], rateb_erp_mw('accounting', 'accounting.manage', 'his-interdepartment'));
+$router->get($app('accounting/his-cost-center-budget'), [CompanyHisCostCenterBudgetController::class, 'show'], rateb_erp_mw('accounting', 'accounting.view', 'his-cost-center-budget'));
+$router->post($app('accounting/his-cost-center-budget/save'), [CompanyHisCostCenterBudgetController::class, 'save'], rateb_erp_mw('accounting', 'accounting.manage', 'his-cost-center-budget'));
 $router->get($app('cost-centers'), [CompanyCostCentersController::class, 'index'], rateb_erp_mw('accounting', '', 'cost-centers'));
 $router->get($app('cost-centers/create'), [CompanyCostCentersController::class, 'create'], rateb_erp_mw('accounting', 'accounting.manage', 'cost-centers'));
 $router->post($app('cost-centers'), [CompanyCostCentersController::class, 'store'], rateb_erp_mw('accounting', 'accounting.manage', 'cost-centers'));

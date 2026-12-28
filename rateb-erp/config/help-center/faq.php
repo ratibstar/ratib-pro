@@ -160,4 +160,13 @@ return [
         'a_en' => 'Open Accounting, then Interdepartmental healthcare entries. Choose the facility, the two units, the account, the amount, and the date, create the draft journal, then submit it for approval and post it from the journal entries screen.',
         'keywords' => ['قيود بين الأقسام', 'interdepartmental', 'department transfer'],
     ],
+    [
+        'id' => 'faq-his-cost-center-budget',
+        'module' => 'his',
+        'q_ar' => 'كيف أضع ميزانية لمركز تكلفة صحي؟',
+        'q_en' => 'How do I set a yearly healthcare budget?',
+        'a_ar' => 'افتح المحاسبة ثم ميزانية مراكز التكلفة الصحية. اختر المنشأة والسنة، وأدخل مركز التكلفة المرتبط والحساب والمبلغ، ثم احفظ. تقارن الشاشة الميزانية بالمبالغ المرحّلة. ميزانية الحساب الحالية تبقى كما هي.',
+        'a_en' => 'Open Accounting, then Healthcare cost center budget. Choose the facility and year, enter the mapped cost center, account, and amount, then save. The screen compares the budget with posted amounts. The existing account budget stays unchanged.',
+        'keywords' => ['ميزانية مراكز التكلفة', 'healthcare cost center budget', 'cost center budget'],
+    ],
 ];

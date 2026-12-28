@@ -104,6 +104,19 @@ if ($method === 'GET' && preg_match('#/accounting/his-cost-center-report(/export
     return true;
 }
 
+if (preg_match('#/accounting/his-cost-center-budget(?:/(save))?$#', $path, $budgetMatch) === 1) {
+    \Rateb\App\Controllers\Company\HisCostCenterBudgetController::enableHttpTestSeam($his);
+    $budget = new \Rateb\App\Controllers\Company\HisCostCenterBudgetController();
+    if (($budgetMatch[1] ?? '') === '' && $method === 'GET') {
+        $budget->show();
+        return true;
+    }
+    if (($budgetMatch[1] ?? '') === 'save' && $method === 'POST') {
+        $budget->save();
+        return true;
+    }
+}
+
 if (preg_match('#/accounting/his-interdepartment(?:/(create|submit|cancel|reverse))?$#', $path, $ideMatch) === 1) {
     \Rateb\App\Controllers\Company\HisInterdepartmentController::enableHttpTestSeam($his);
     $ide = new \Rateb\App\Controllers\Company\HisInterdepartmentController();

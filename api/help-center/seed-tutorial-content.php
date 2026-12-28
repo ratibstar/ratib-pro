@@ -406,6 +406,22 @@ function help_center_healthcare_facility_tutorials() {
             <ol><li>اختر المنشأة ثم الوحدة المرسلة والوحدة المستلمة.</li><li>اختر حساب الإيراد أو المصروف وأدخل المبلغ والتاريخ والبيان.</li><li>اضغط إنشاء قيد مسودة وراجع بنود القيد.</li><li>اضغط إرسال للاعتماد، ثم رحّل القيد من شاشة القيود.</li><li>بعد الترحيل أنشئ مسودة عكسية بتاريخ داخل فترة مفتوحة.</li></ol>',
         ],
         [
+            'slug' => 'healthcare-his-cost-center-budget',
+            'title' => 'Healthcare cost center budget in RATEB ERP',
+            'overview' => 'How to set a yearly budget for a mapped healthcare cost center and compare it with posted amounts. Patient charts stay closed.',
+            'minutes' => 5,
+            'content' => '<h2>What this screen does</h2>
+            <p>The healthcare cost center budget sets a yearly amount for each cost center mapped to a medical unit in one facility, and compares it with posted revenue and expenses. The existing account budget stays at account and year level and is unchanged.</p>
+            <h2>Who can open it</h2>
+            <p>Open Accounting, then Healthcare cost center budget. Viewing needs accounting view permission. Saving needs accounting manage permission. Company users stay in their own company and their allowed facilities. The platform administrator chooses one company first.</p>
+            <h2>Steps</h2>
+            <ol><li>Choose the facility and the fiscal year.</li><li>Choose the mapped cost center and the revenue or expense account, and enter the amount.</li><li>Save the budget.</li><li>Review the budget, the actual amount, and the variance.</li></ol>
+            <h2>بالعربية</h2>
+            <p>تضع ميزانية مراكز التكلفة الصحية ميزانية سنوية لكل مركز تكلفة مرتبط بوحدة طبية في منشأة واحدة، وتقارنها بالإيرادات والمصروفات المرحّلة. ميزانية الحساب الحالية تبقى على مستوى الحساب والسنة ولا تتغير.</p>
+            <p>افتح المحاسبة ثم ميزانية مراكز التكلفة الصحية. العرض يحتاج صلاحية عرض المحاسبة. الحفظ يحتاج صلاحية إدارة المحاسبة.</p>
+            <ol><li>اختر المنشأة والسنة المالية.</li><li>اختر مركز التكلفة المرتبط وحساب الإيراد أو المصروف وأدخل المبلغ.</li><li>احفظ الميزانية.</li><li>راجع الميزانية والمبلغ الفعلي والفرق.</li></ol>',
+        ],
+        [
             'slug' => 'healthcare-his-roles',
             'title' => 'Healthcare roles and permission boundaries',
             'overview' => 'The ten tenant healthcare roles, foundation administration, and audit view. Clinical chart permissions do not open a chart in this phase.',

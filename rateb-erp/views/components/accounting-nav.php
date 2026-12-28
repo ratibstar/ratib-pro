@@ -35,6 +35,15 @@ try {
 if ($interdepartmentReady) {
     $tabs[] = ['path' => rateb_app_route('accounting/his-interdepartment'), 'label' => __('his_ide_title'), 'match' => [rateb_app_route('accounting/his-interdepartment')]];
 }
+$costCenterBudgetReady = false;
+try {
+    $costCenterBudgetReady = \Rateb\App\Foundation\HisCostCenterBudgetService::installed(\Rateb\App\Core\Database::connection());
+} catch (\Throwable $e) {
+    $costCenterBudgetReady = false;
+}
+if ($costCenterBudgetReady) {
+    $tabs[] = ['path' => rateb_app_route('accounting/his-cost-center-budget'), 'label' => __('his_ccb_title'), 'match' => [rateb_app_route('accounting/his-cost-center-budget')]];
+}
 $tabs = array_merge($tabs, [
     ['path' => rateb_app_route('accounting/cost-center-mapping'), 'label' => __('his_nav_cost_center_mapping'), 'match' => [rateb_app_route('accounting/cost-center-mapping'), rateb_app_route('his/cost-center-mapping')]],
     ['path' => rateb_app_route('accounting/zatca-settings'), 'label' => __('zatca_settings'), 'match' => [rateb_app_route('accounting/zatca-settings')]],

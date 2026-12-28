@@ -152,6 +152,22 @@ $ideAnswerAr = $assistant->ask($ideQuestionAr, ['locale' => 'ar', 'route' => 'ad
 $check('intelligent assistant answers interdepartmental entries in Arabic', ($ideAnswerAr['has_answer'] ?? false) === true && (string) ($ideAnswerAr['article']['slug'] ?? '') === 'his-interdepartment' && in_array($ideQuestionAr, $bootAr['quick'] ?? [], true));
 $check('chat board and seed cover interdepartmental entries', str_contains($chat, 'builtin-healthcare-practitioners-11') && str_contains($chat, 'Interdepartmental healthcare entries in RATEB ERP') && str_contains($widget, "id: 'his_interdepartment'") && str_contains($seed, 'healthcare-his-interdepartment'));
 $check('RATEB AI instructions describe interdepartmental entries', str_contains($agent, 'Interdepartmental healthcare entries move an amount'));
+$budget = $articles['his-cost-center-budget'] ?? null;
+$budgetWhat = (string) ($budget['sections']['what']['en'] ?? '');
+$check('help center publishes the cost center budget guide', is_array($budget) && str_contains($budgetWhat, 'mapped to a medical unit') && str_contains($budgetWhat, 'account budget stays') && str_contains($budgetWhat, 'accounting manage permission'));
+$check('help center FAQ covers the cost center budget', in_array('faq-his-cost-center-budget', $faqIds, true));
+foreach (['admin/ops/accounting/his-cost-center-budget', 'admin/accounting/his-cost-center-budget', 'accounting/his-cost-center-budget'] as $budgetRoute) {
+    $budgetContext = $context->forRoute($budgetRoute);
+    $check("{$budgetRoute} suggests the cost center budget guide first", $context->resolveModuleSlug($budgetRoute) === 'his' && (string) ($budgetContext['suggestions'][0]['slug'] ?? '') === 'his-cost-center-budget');
+}
+$budgetQuestion = 'How do I set a yearly healthcare budget?';
+$budgetAnswer = $assistant->ask($budgetQuestion, ['locale' => 'en', 'route' => 'admin/ops/accounting/his-cost-center-budget']);
+$check('intelligent assistant answers the cost center budget in English', ($budgetAnswer['has_answer'] ?? false) === true && (string) ($budgetAnswer['article']['slug'] ?? '') === 'his-cost-center-budget' && in_array($budgetQuestion, $quick, true));
+$budgetQuestionAr = 'كيف أضع ميزانية لمركز تكلفة صحي؟';
+$budgetAnswerAr = $assistant->ask($budgetQuestionAr, ['locale' => 'ar', 'route' => 'admin/ops/accounting/his-cost-center-budget']);
+$check('intelligent assistant answers the cost center budget in Arabic', ($budgetAnswerAr['has_answer'] ?? false) === true && (string) ($budgetAnswerAr['article']['slug'] ?? '') === 'his-cost-center-budget' && in_array($budgetQuestionAr, $bootAr['quick'] ?? [], true));
+$check('chat board and seed cover the cost center budget', str_contains($chat, 'builtin-healthcare-practitioners-12') && str_contains($chat, 'Healthcare cost center budget in RATEB ERP') && str_contains($widget, "id: 'his_cost_center_budget'") && str_contains($seed, 'healthcare-his-cost-center-budget'));
+$check('RATEB AI instructions describe the cost center budget', str_contains($agent, 'The healthcare cost center budget sets a yearly amount'));
 $check('clinical charts stay closed', HisAccess::clinicalOpen() === false);
 
 echo $failed === 0 ? "ALL PASSED ({$passed})\n" : "FAILED {$failed} / " . ($passed + $failed) . "\n";
