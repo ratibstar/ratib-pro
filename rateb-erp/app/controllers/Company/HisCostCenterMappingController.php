@@ -316,12 +316,17 @@ final class HisCostCenterMappingController extends Controller
     {
         $org = new OrganizationStructureService($this->erp(), $this->his());
         $units = [];
+        $isAr = str_starts_with(strtolower(function_exists('rateb_locale') ? (string) rateb_locale() : 'ar'), 'ar');
         foreach ($org->unitsForFacility($companyId, $branchId) as $unit) {
             if ((int) ($unit['company_id'] ?? 0) !== $companyId || (int) ($unit['branch_id'] ?? 0) !== $branchId) {
                 continue;
             }
             if ((string) ($unit['status'] ?? '') !== 'active') {
                 continue;
+            }
+            $arabic = trim((string) ($unit['name_ar'] ?? ''));
+            if ($isAr && $arabic !== '') {
+                $unit['display_name'] = $arabic;
             }
             $units[] = $unit;
         }
@@ -447,9 +452,13 @@ final class HisCostCenterMappingController extends Controller
 
     private function back(?string $error, bool $saved = false): void
     {
+        $url = function_exists('rateb_app_url') ? rateb_app_url($this->basePath()) : '/admin/accounting/cost-center-mapping';
         $query = [];
         if ($this->redirectPlatform && $this->redirectCompanyId > 0) {
-            $query['company_id'] = $this->redirectCompanyId;
+            parse_str((string) parse_url($url, PHP_URL_QUERY), $existing);
+            if ((int) ($existing['company_id'] ?? 0) !== $this->redirectCompanyId) {
+                $query['company_id'] = $this->redirectCompanyId;
+            }
         }
         if ($saved) {
             $query['saved'] = '1';
@@ -457,7 +466,6 @@ final class HisCostCenterMappingController extends Controller
         if ($error !== null) {
             $query['error'] = $error;
         }
-        $url = function_exists('rateb_app_url') ? rateb_app_url($this->basePath()) : '/admin/accounting/cost-center-mapping';
         if ($query !== []) {
             $url .= (str_contains($url, '?') ? '&' : '?') . http_build_query($query);
         }

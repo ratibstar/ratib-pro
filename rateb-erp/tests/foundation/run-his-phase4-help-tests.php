@@ -87,6 +87,23 @@ $check('chat board builtin guides cover shared foundation, notifications, and ro
 $check('chat board topics open the new Phase 4 guides', str_contains($widget, "id: 'his_shared_foundation'") && str_contains($widget, "id: 'his_notifications'") && str_contains($widget, "id: 'his_healthcare_roles'"));
 $check('help center seed includes the new Phase 4 guides', str_contains($seed, 'healthcare-his-shared-foundation') && str_contains($seed, 'healthcare-his-notifications') && str_contains($seed, 'healthcare-his-roles'));
 $check('RATEB AI instructions describe shared foundation, notifications, and roles without opening charts', str_contains($agent, 'Shared foundation lists the administrative healthcare screens') && str_contains($agent, 'Healthcare notifications are a personal inbox') && str_contains($agent, 'Clinical chart permissions do not open a chart in this phase') && str_contains($agent, 'Do not open or describe patient charts'));
+$mapping = $articles['his-cost-center-mapping'] ?? null;
+$mappingWhat = (string) ($mapping['sections']['what']['en'] ?? '');
+$check('help center publishes the cost center mapping guide for specialized units', is_array($mapping) && str_contains($mappingWhat, 'All nine unit types') && str_contains($mappingWhat, 'laboratory') && str_contains($mappingWhat, 'radiology') && str_contains($mappingWhat, 'accounting manage permission'));
+$check('help center FAQ covers cost center mapping', in_array('faq-his-cost-center-mapping', $faqIds, true));
+foreach (['admin/ops/his/cost-center-mapping', 'admin/ops/accounting/cost-center-mapping', 'accounting/cost-center-mapping'] as $mappingRoute) {
+    $mappingContext = $context->forRoute($mappingRoute);
+    $check("{$mappingRoute} suggests the cost center mapping guide first", $context->resolveModuleSlug($mappingRoute) === 'his' && (string) ($mappingContext['suggestions'][0]['slug'] ?? '') === 'his-cost-center-mapping');
+}
+$mappingQuestion = 'How do I map a healthcare unit to a cost center?';
+$mappingAnswer = $assistant->ask($mappingQuestion, ['locale' => 'en', 'route' => 'admin/ops/accounting/cost-center-mapping']);
+$check('intelligent assistant answers cost center mapping in English', ($mappingAnswer['has_answer'] ?? false) === true && (string) ($mappingAnswer['article']['slug'] ?? '') === 'his-cost-center-mapping' && in_array($mappingQuestion, $quick, true));
+$mappingQuestionAr = 'كيف أربط وحدة صحية بمركز تكلفة؟';
+$mappingAnswerAr = $assistant->ask($mappingQuestionAr, ['locale' => 'ar', 'route' => 'admin/ops/his/cost-center-mapping']);
+$bootAr = $assistant->bootstrap(['locale' => 'ar', 'route' => 'admin/ops/his/cost-center-mapping']);
+$check('intelligent assistant answers cost center mapping in Arabic', ($mappingAnswerAr['has_answer'] ?? false) === true && (string) ($mappingAnswerAr['article']['slug'] ?? '') === 'his-cost-center-mapping' && in_array($mappingQuestionAr, $bootAr['quick'] ?? [], true));
+$check('chat board and seed cover cost center mapping', str_contains($chat, 'builtin-healthcare-practitioners-8') && str_contains($chat, 'Healthcare cost center mapping in RATEB ERP') && str_contains($widget, "id: 'his_cost_center_mapping'") && str_contains($seed, 'healthcare-his-cost-center-mapping'));
+$check('RATEB AI instructions describe cost center mapping', str_contains($agent, 'Cost center mapping links an existing ERP cost center'));
 $check('clinical charts stay closed', HisAccess::clinicalOpen() === false);
 
 echo $failed === 0 ? "ALL PASSED ({$passed})\n" : "FAILED {$failed} / " . ($passed + $failed) . "\n";

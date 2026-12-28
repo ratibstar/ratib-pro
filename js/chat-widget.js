@@ -445,6 +445,7 @@
         { id: 'his_shared_foundation', label: 'HIS shared foundation', hc: { categorySlugs: ['healthcare-practitioners'], filter: function(t) { return /shared foundation|الأساس المشترك/i.test(t.title || ''); } } },
         { id: 'his_notifications', label: 'HIS notifications', hc: { categorySlugs: ['healthcare-practitioners'], filter: function(t) { return /Healthcare system notifications|إشعارات النظام الصحي/i.test(t.title || ''); } } },
         { id: 'his_healthcare_roles', label: 'HIS healthcare roles', hc: { categorySlugs: ['healthcare-practitioners'], filter: function(t) { return /Healthcare roles and permission|أدوار النظام الصحي/i.test(t.title || ''); } } },
+        { id: 'his_cost_center_mapping', label: 'HIS cost center mapping', hc: { categorySlugs: ['healthcare-practitioners'], filter: function(t) { return /cost center mapping|ربط مراكز التكلفة/i.test(t.title || ''); } } },
         { id: 'reports', label: 'Reports', hc: { categoryIds: ['8'] } },
         { id: 'visa', label: 'Visa', hc: { categoryIds: ['4', '6'] } },
         {

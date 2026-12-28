@@ -25,7 +25,12 @@ final class HelpContextService
         $module = $moduleSlug !== null ? $this->repo->module($moduleSlug) : null;
         $suggestions = [];
         if ($moduleSlug !== null) {
-            $suggestions = array_slice($this->repo->articlesForModule($moduleSlug), 0, 6);
+            $articles = $this->repo->articlesForModule($moduleSlug);
+            if ($moduleSlug === 'his' && $this->routeMatchesHint(mb_strtolower($route), 'cost-center-mapping')) {
+                usort($articles, static fn (array $a, array $b): int =>
+                    ((string) ($b['slug'] ?? '') === 'his-cost-center-mapping') <=> ((string) ($a['slug'] ?? '') === 'his-cost-center-mapping'));
+            }
+            $suggestions = array_slice($articles, 0, 6);
         }
         if ($suggestions === []) {
             // Fallback: popular beginner articles across visible modules.

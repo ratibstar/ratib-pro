@@ -58,11 +58,11 @@ function help_center_upsert_healthcare_practitioner_category_translations(PDO $c
     $rows = [
         'en' => [
             'Healthcare practitioners',
-            'Review shared foundation, facilities, notifications, healthcare roles, the clinical workforce overview, and practitioner setup. These guides do not open patient charts.',
+            'Review shared foundation, facilities, notifications, healthcare roles, cost center mapping, the clinical workforce overview, and practitioner setup. These guides do not open patient charts.',
         ],
         'ar' => [
             'الممارسون في النظام الصحي',
-            'مراجعة الأساس المشترك والمنشآت والإشعارات وأدوار النظام الصحي ونظرة الكادر الطبي وإعداد الممارسين. هذه الشروحات لا تفتح ملفات المرضى.',
+            'مراجعة الأساس المشترك والمنشآت والإشعارات وأدوار النظام الصحي وربط مراكز التكلفة ونظرة الكادر الطبي وإعداد الممارسين. هذه الشروحات لا تفتح ملفات المرضى.',
         ],
     ];
     $stmt = $conn->prepare(
