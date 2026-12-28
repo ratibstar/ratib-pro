@@ -133,4 +133,13 @@ return [
         'a_en' => 'Open Accounting, then Cost center mapping. Choose the facility, the organizational unit, and the cost center, then select Add mapping. All nine unit types can be mapped, including laboratory, radiology, pharmacy, operating theatre, and emergency department. Use Edit to change, deactivate, or reactivate a mapping. Saving needs accounting manage permission.',
         'keywords' => ['ربط مراكز التكلفة', 'مركز تكلفة', 'cost center mapping', 'cost center'],
     ],
+    [
+        'id' => 'faq-his-cost-center-report',
+        'module' => 'his',
+        'q_ar' => 'كيف أعرض تقرير مراكز التكلفة الصحية؟',
+        'q_en' => 'How do I view the healthcare cost center report?',
+        'a_ar' => 'افتح التقارير المحاسبية ثم تقرير مراكز التكلفة الصحية. اختر الفترة المالية وصفِّ حسب المنشأة أو القسم أو مركز التكلفة. يعرض التقرير الإيرادات والمصروفات وصافي النتيجة من القيود المرحّلة، مع التفاصيل والتصدير إلى Excel وPDF.',
+        'a_en' => 'Open Accounting reports, then Healthcare cost center report. Choose the fiscal period and filter by facility, department, or cost center. The report shows revenue, expenses, and net result from posted entries, with details and Excel and PDF export.',
+        'keywords' => ['تقرير مراكز التكلفة الصحية', 'صافي النتيجة', 'healthcare cost center report', 'net result'],
+    ],
 ];

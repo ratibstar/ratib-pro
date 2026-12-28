@@ -79,7 +79,8 @@ $label = static function (array $row, string $en, string $ar) use ($isAr): strin
 <div class="rateb-his-page">
     <div class="rateb-card mb-3">
         <div class="rateb-card-body">
-            <p class="mb-2"><a href="<?php echo $esc(rateb_app_url('his')); ?>"><?php echo $esc(__('his_nav')); ?></a></p>
+            <p class="mb-2"><a href="<?php echo $esc(rateb_app_url('his')); ?>"><?php echo $esc(__('his_nav')); ?></a>
+                <a class="ms-3" id="his-cc-map-report" href="<?php echo $esc((string) strtok(rateb_app_url('accounting/his-cost-center-report'), '?') . ($platform && $selectedCompanyId > 0 ? '?company_id=' . $selectedCompanyId : '')); ?>"><?php echo $esc(__('his_ccr_title')); ?></a></p>
             <h1 class="h5 mb-2"><?php echo $esc(__('his_nav_cost_center_mapping')); ?></h1>
             <p class="text-muted mb-0"><?php echo $esc(__('his_cc_map_intro')); ?></p>
         </div>

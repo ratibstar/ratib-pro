@@ -17,6 +17,8 @@ on:
       - 'rateb-erp/app/controllers/Company/HisApprovalController.php'
       - 'rateb-erp/app/controllers/Company/HisMasterDataController.php'
       - 'rateb-erp/app/controllers/Company/HisCostCenterMappingController.php'
+      - 'rateb-erp/app/controllers/Company/HisCostCenterReportController.php'
+      - 'rateb-erp/config/accounting-reports.php'
       - 'rateb-erp/app/controllers/Company/HisPractitionerController.php'
       - 'rateb-erp/app/controllers/Company/HisWorkforceController.php'
       - 'rateb-erp/config/help-center/**'
@@ -71,6 +73,8 @@ on:
       - 'rateb-erp/app/controllers/Company/HisApprovalController.php'
       - 'rateb-erp/app/controllers/Company/HisMasterDataController.php'
       - 'rateb-erp/app/controllers/Company/HisCostCenterMappingController.php'
+      - 'rateb-erp/app/controllers/Company/HisCostCenterReportController.php'
+      - 'rateb-erp/config/accounting-reports.php'
       - 'rateb-erp/app/controllers/Company/HisPractitionerController.php'
       - 'rateb-erp/app/controllers/Company/HisWorkforceController.php'
       - 'rateb-erp/config/help-center/**'
@@ -216,6 +220,10 @@ jobs:
         working-directory: rateb-erp
         run: php tests/foundation/run-his-cost-center-mapping-tests.php
 
+      - name: HIS cost center report (isolated test databases)
+        working-directory: rateb-erp
+        run: php tests/foundation/run-his-cost-center-report-tests.php
+
       - name: Cost-center ownership across companies and branches (isolated test database)
         working-directory: rateb-erp
         run: php tests/foundation/run-cost-center-ownership-tests.php
@@ -359,6 +367,10 @@ jobs:
       - name: HIS cost center mapping on MariaDB 10.11.18
         working-directory: rateb-erp
         run: php tests/foundation/run-his-cost-center-mapping-tests.php
+
+      - name: HIS cost center report on MariaDB 10.11.18
+        working-directory: rateb-erp
+        run: php tests/foundation/run-his-cost-center-report-tests.php
 
       - name: Cost-center ownership on MariaDB 10.11.18
         working-directory: rateb-erp

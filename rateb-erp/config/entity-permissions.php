@@ -388,6 +388,11 @@ return [
         'view' => 'accounting.view',
         'manage' => 'accounting.view',
     ],
+    'his-cost-center-report' => [
+        'module' => 'accounting',
+        'view' => 'accounting.view',
+        'manage' => 'accounting.view',
+    ],
     'zatca-settings' => [
         'module' => 'accounting',
         'view' => 'accounting.view',

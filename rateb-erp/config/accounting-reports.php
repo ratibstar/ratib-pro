@@ -31,6 +31,7 @@ return [
         'label' => 'accounting_reports_analysis',
         'items' => [
             ['entity' => 'cost-center-report', 'route' => 'accounting/cost-center-report', 'label' => 'cost_center_report', 'desc' => 'accounting_report_cost_center_desc', 'icon' => 'fa-sitemap'],
+            ['entity' => 'his-cost-center-report', 'route' => 'accounting/his-cost-center-report', 'label' => 'his_ccr_title', 'desc' => 'his_ccr_desc', 'icon' => 'fa-hospital'],
             ['entity' => 'budget-report', 'route' => 'accounting/budget-report', 'label' => 'budget_report', 'desc' => 'accounting_report_budget_desc', 'icon' => 'fa-coins'],
             ['entity' => 'cfo-dashboard', 'route' => 'accounting/cfo-dashboard', 'label' => 'cfo_dashboard', 'desc' => 'accounting_report_cfo_desc', 'icon' => 'fa-gauge-high'],
         ],
