@@ -24,6 +24,7 @@ use Rateb\App\Controllers\Admin\AccountingControlController;
 use Rateb\App\Controllers\Company\InterBranchTransfersController;
 use Rateb\App\Controllers\Company\AccountingDashboardController as CompanyAccountingDashboardController;
 use Rateb\App\Controllers\Company\HisCostCenterMappingController as CompanyHisCostCenterMappingController;
+use Rateb\App\Controllers\Company\HisCostCenterReportController as CompanyHisCostCenterReportController;
 use Rateb\App\Controllers\Company\HrDashboardController;
 use Rateb\App\Controllers\Company\HrApprovalInboxController;
 use Rateb\App\Controllers\Company\HrEmployeesController;
@@ -1106,6 +1107,8 @@ $router->get($app('accounting/cost-center-mapping'), [CompanyHisCostCenterMappin
 $router->get($app('accounting/cost-center-mapping/units'), [CompanyHisCostCenterMappingController::class, 'units'], rateb_erp_mw('accounting', 'accounting.view', 'cost-center-mapping'));
 $router->post($app('accounting/cost-center-mapping/save'), [CompanyHisCostCenterMappingController::class, 'save'], rateb_erp_mw('accounting', 'accounting.manage', 'cost-center-mapping'));
 $router->post($app('accounting/cost-center-mapping/status'), [CompanyHisCostCenterMappingController::class, 'status'], rateb_erp_mw('accounting', 'accounting.manage', 'cost-center-mapping'));
+$router->get($app('accounting/his-cost-center-report'), [CompanyHisCostCenterReportController::class, 'show'], rateb_erp_mw('accounting', 'accounting.view', 'his-cost-center-report'));
+$router->get($app('accounting/his-cost-center-report/export'), [CompanyHisCostCenterReportController::class, 'export'], rateb_erp_mw('accounting', 'reports.export', 'his-cost-center-report'));
 $router->get($app('cost-centers'), [CompanyCostCentersController::class, 'index'], rateb_erp_mw('accounting', '', 'cost-centers'));
 $router->get($app('cost-centers/create'), [CompanyCostCentersController::class, 'create'], rateb_erp_mw('accounting', 'accounting.manage', 'cost-centers'));
 $router->post($app('cost-centers'), [CompanyCostCentersController::class, 'store'], rateb_erp_mw('accounting', 'accounting.manage', 'cost-centers'));

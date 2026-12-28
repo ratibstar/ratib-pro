@@ -97,6 +97,13 @@ if ($path === '/__mapping_test/login' && $method === 'POST') {
     return true;
 }
 
+if ($method === 'GET' && preg_match('#/accounting/his-cost-center-report(/export)?$#', $path, $reportMatch) === 1) {
+    \Rateb\App\Controllers\Company\HisCostCenterReportController::enableHttpTestSeam($his);
+    $report = new \Rateb\App\Controllers\Company\HisCostCenterReportController();
+    empty($reportMatch[1]) ? $report->show() : $report->export();
+    return true;
+}
+
 $controller = new HisCostCenterMappingController();
 $showPaths = [
     '/admin/his/cost-center-mapping',

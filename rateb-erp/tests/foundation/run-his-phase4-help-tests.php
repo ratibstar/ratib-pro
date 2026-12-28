@@ -104,6 +104,22 @@ $bootAr = $assistant->bootstrap(['locale' => 'ar', 'route' => 'admin/ops/his/cos
 $check('intelligent assistant answers cost center mapping in Arabic', ($mappingAnswerAr['has_answer'] ?? false) === true && (string) ($mappingAnswerAr['article']['slug'] ?? '') === 'his-cost-center-mapping' && in_array($mappingQuestionAr, $bootAr['quick'] ?? [], true));
 $check('chat board and seed cover cost center mapping', str_contains($chat, 'builtin-healthcare-practitioners-8') && str_contains($chat, 'Healthcare cost center mapping in RATEB ERP') && str_contains($widget, "id: 'his_cost_center_mapping'") && str_contains($seed, 'healthcare-his-cost-center-mapping'));
 $check('RATEB AI instructions describe cost center mapping', str_contains($agent, 'Cost center mapping links an existing ERP cost center'));
+$ccr = $articles['his-cost-center-report'] ?? null;
+$ccrWhat = (string) ($ccr['sections']['what']['en'] ?? '');
+$check('help center publishes the cost center report guide', is_array($ccr) && str_contains($ccrWhat, 'net result') && str_contains($ccrWhat, 'posted ERP journal lines') && str_contains($ccrWhat, 'all companies'));
+$check('help center FAQ covers the cost center report', in_array('faq-his-cost-center-report', $faqIds, true));
+foreach (['admin/ops/accounting/his-cost-center-report', 'admin/accounting/his-cost-center-report', 'accounting/his-cost-center-report'] as $ccrRoute) {
+    $ccrContext = $context->forRoute($ccrRoute);
+    $check("{$ccrRoute} suggests the cost center report guide first", $context->resolveModuleSlug($ccrRoute) === 'his' && (string) ($ccrContext['suggestions'][0]['slug'] ?? '') === 'his-cost-center-report');
+}
+$ccrQuestion = 'How do I view the healthcare cost center report?';
+$ccrAnswer = $assistant->ask($ccrQuestion, ['locale' => 'en', 'route' => 'admin/ops/accounting/his-cost-center-report']);
+$check('intelligent assistant answers the cost center report in English', ($ccrAnswer['has_answer'] ?? false) === true && (string) ($ccrAnswer['article']['slug'] ?? '') === 'his-cost-center-report' && in_array($ccrQuestion, $quick, true));
+$ccrQuestionAr = 'كيف أعرض تقرير مراكز التكلفة الصحية؟';
+$ccrAnswerAr = $assistant->ask($ccrQuestionAr, ['locale' => 'ar', 'route' => 'admin/ops/accounting/his-cost-center-report']);
+$check('intelligent assistant answers the cost center report in Arabic', ($ccrAnswerAr['has_answer'] ?? false) === true && (string) ($ccrAnswerAr['article']['slug'] ?? '') === 'his-cost-center-report' && in_array($ccrQuestionAr, $bootAr['quick'] ?? [], true));
+$check('chat board and seed cover the cost center report', str_contains($chat, 'builtin-healthcare-practitioners-9') && str_contains($chat, 'Healthcare cost center report in RATEB ERP') && str_contains($widget, "id: 'his_cost_center_report'") && str_contains($seed, 'healthcare-his-cost-center-report'));
+$check('RATEB AI instructions describe the cost center report', str_contains($agent, 'The healthcare cost center report shows revenue'));
 $check('clinical charts stay closed', HisAccess::clinicalOpen() === false);
 
 echo $failed === 0 ? "ALL PASSED ({$passed})\n" : "FAILED {$failed} / " . ($passed + $failed) . "\n";

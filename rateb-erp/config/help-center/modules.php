@@ -353,8 +353,8 @@ return [
         'sort' => 228,
         'title_ar' => 'النظام الصحي',
         'title_en' => 'Healthcare system',
-        'desc_ar' => 'الأساس المشترك والمنشآت والمستندات والإشعارات والموافقات والبيانات الرئيسية والتدقيق وأدوار النظام الصحي وربط مراكز التكلفة داخل رتب ERP. لا تفتح هذه الشروحات ملفات المرضى.',
-        'desc_en' => 'Shared foundation, facilities, documents, notifications, approvals, master data, audit, healthcare roles, and cost center mapping inside RATEB ERP. These guides do not open patient charts.',
+        'desc_ar' => 'الأساس المشترك والمنشآت والمستندات والإشعارات والموافقات والبيانات الرئيسية والتدقيق وأدوار النظام الصحي وربط مراكز التكلفة وتقريرها داخل رتب ERP. لا تفتح هذه الشروحات ملفات المرضى.',
+        'desc_en' => 'Shared foundation, facilities, documents, notifications, approvals, master data, audit, healthcare roles, cost center mapping, and the cost center report inside RATEB ERP. These guides do not open patient charts.',
         'audience' => 'all',
         'route_hints' => [
             'his', 'admin/his', 'admin/ops/his',
@@ -367,6 +367,7 @@ return [
             'his/audit', 'admin/his/audit', 'admin/ops/his/audit',
             'cost-center-mapping', 'admin/his/cost-center-mapping', 'admin/ops/his/cost-center-mapping',
             'accounting/cost-center-mapping', 'admin/accounting/cost-center-mapping', 'admin/ops/accounting/cost-center-mapping',
+            'his-cost-center-report', 'accounting/his-cost-center-report', 'admin/accounting/his-cost-center-report', 'admin/ops/accounting/his-cost-center-report',
         ],
         'module_gate' => null,
     ],

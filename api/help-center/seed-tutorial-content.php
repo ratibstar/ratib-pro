@@ -358,6 +358,22 @@ function help_center_healthcare_facility_tutorials() {
             <ol><li>اختر المنشأة ثم إحدى وحداتها التنظيمية النشطة.</li><li>اختر مركز تكلفة عاماً للشركة أو تابعاً لتلك المنشأة ثم اضغط إضافة ربط.</li><li>لتغيير الربط اضغط تعديل واختر الوحدة أو مركز التكلفة ثم احفظ.</li><li>من شاشة التعديل اضغط إيقاف لإيقاف الربط أو تفعيل لإعادة تفعيله.</li></ol>',
         ],
         [
+            'slug' => 'healthcare-his-cost-center-report',
+            'title' => 'Healthcare cost center report in RATEB ERP',
+            'overview' => 'How to read revenue, expenses, and net result by facility and department, compare them, and export the report. Patient charts stay closed.',
+            'minutes' => 5,
+            'content' => '<h2>What this report shows</h2>
+            <p>The healthcare cost center report shows revenue, expenses, and the net result of each cost center by company, facility, branch, department, and organizational unit. Amounts come only from posted ERP journal lines on revenue and expense accounts. The active HIS mapping adds the department and unit. Each journal line is counted once. When several units share one cost center, that cost center appears once as shared.</p>
+            <h2>Who can open it</h2>
+            <p>Open Accounting reports, then Healthcare cost center report, or use the link on the Cost center mapping screen. Viewing needs accounting view permission. Excel and PDF export need report export permission. Company users see only their own company and their allowed facilities. The platform administrator can view one company or all companies.</p>
+            <h2>Steps</h2>
+            <ol><li>Choose a fiscal period or a date range.</li><li>Filter by facility, department, or cost center, then select Filter.</li><li>Review the totals and the facility and department comparisons.</li><li>Select Details on a row to see its journal lines.</li><li>Select Export Excel or Export PDF to download the current view.</li></ol>
+            <h2>بالعربية</h2>
+            <p>يعرض تقرير مراكز التكلفة الصحية الإيرادات والمصروفات وصافي النتيجة لكل مركز تكلفة حسب الشركة والمنشأة والفرع والقسم والوحدة التنظيمية. تأتي المبالغ فقط من بنود القيود المرحّلة في نظام رتب على حسابات الإيرادات والمصروفات. يضيف ربط HIS النشط القسم والوحدة. يُحتسب كل بند قيد مرة واحدة. إذا اشتركت عدة وحدات في مركز تكلفة واحد يظهر المركز مرة واحدة كمركز مشترك.</p>
+            <p>افتح التقارير المحاسبية ثم تقرير مراكز التكلفة الصحية، أو استخدم الرابط في شاشة ربط مراكز التكلفة. العرض يحتاج صلاحية عرض المحاسبة. التصدير إلى Excel وPDF يحتاج صلاحية تصدير التقارير. يرى مستخدم الشركة شركته ومنشآته المسموحة فقط. يستطيع مسؤول المنصة عرض شركة واحدة أو جميع الشركات.</p>
+            <ol><li>اختر فترة مالية أو نطاقاً للتاريخ.</li><li>صفِّ حسب المنشأة أو القسم أو مركز التكلفة ثم اضغط تصفية.</li><li>راجع الإجماليات ومقارنة المنشآت ومقارنة الأقسام.</li><li>اضغط التفاصيل في أحد الصفوف لعرض بنود قيوده.</li><li>اضغط تصدير Excel أو تصدير PDF لتنزيل العرض الحالي.</li></ol>',
+        ],
+        [
             'slug' => 'healthcare-his-roles',
             'title' => 'Healthcare roles and permission boundaries',
             'overview' => 'The ten tenant healthcare roles, foundation administration, and audit view. Clinical chart permissions do not open a chart in this phase.',
