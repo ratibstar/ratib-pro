@@ -3320,7 +3320,20 @@ final class AccountingService
             ['cid' => $companyId]
         );
         $n = (int) ($row['c'] ?? 0) + 1;
-        return 'JE-' . ($companyId ?? '0') . '-' . str_pad((string) $n, 5, '0', STR_PAD_LEFT);
+        $prefix = 'JE-' . ($companyId ?? '0') . '-';
+        $entryNo = $prefix . str_pad((string) $n, 5, '0', STR_PAD_LEFT);
+        // Deleting a draft lowers the count, so the next number may already be taken.
+        $pdo = Database::connection();
+        $taken = $pdo->prepare('SELECT 1 FROM rateb_journal_entries WHERE company_id <=> :cid AND entry_no = :no LIMIT 1');
+        $taken->execute(['cid' => $companyId, 'no' => $entryNo]);
+        if ($taken->fetchColumn() === false) {
+            return $entryNo;
+        }
+        $offset = strlen($prefix) + 1;
+        $max = $pdo->prepare("SELECT MAX(CAST(SUBSTRING(entry_no, {$offset}) AS UNSIGNED)) FROM rateb_journal_entries WHERE company_id <=> :cid AND entry_no LIKE :like");
+        $max->execute(['cid' => $companyId, 'like' => $prefix . '%']);
+
+        return $prefix . str_pad((string) max($n + 1, (int) $max->fetchColumn() + 1), 5, '0', STR_PAD_LEFT);
     }
 
     public function deleteManualDraft(int $entryId, ?int $companyId): bool

@@ -18,6 +18,8 @@ on:
       - 'rateb-erp/app/controllers/Company/HisMasterDataController.php'
       - 'rateb-erp/app/controllers/Company/HisCostCenterMappingController.php'
       - 'rateb-erp/app/controllers/Company/HisCostCenterReportController.php'
+      - 'rateb-erp/app/controllers/Company/HisCostAllocationController.php'
+      - 'rateb-erp/migrations/301_his_cost_allocation.sql'
       - 'rateb-erp/config/accounting-reports.php'
       - 'rateb-erp/app/controllers/Company/HisPractitionerController.php'
       - 'rateb-erp/app/controllers/Company/HisWorkforceController.php'
@@ -74,6 +76,8 @@ on:
       - 'rateb-erp/app/controllers/Company/HisMasterDataController.php'
       - 'rateb-erp/app/controllers/Company/HisCostCenterMappingController.php'
       - 'rateb-erp/app/controllers/Company/HisCostCenterReportController.php'
+      - 'rateb-erp/app/controllers/Company/HisCostAllocationController.php'
+      - 'rateb-erp/migrations/301_his_cost_allocation.sql'
       - 'rateb-erp/config/accounting-reports.php'
       - 'rateb-erp/app/controllers/Company/HisPractitionerController.php'
       - 'rateb-erp/app/controllers/Company/HisWorkforceController.php'
@@ -224,6 +228,10 @@ jobs:
         working-directory: rateb-erp
         run: php tests/foundation/run-his-cost-center-report-tests.php
 
+      - name: HIS cost allocation (isolated test databases)
+        working-directory: rateb-erp
+        run: php tests/foundation/run-his-cost-allocation-tests.php
+
       - name: Cost-center ownership across companies and branches (isolated test database)
         working-directory: rateb-erp
         run: php tests/foundation/run-cost-center-ownership-tests.php
@@ -371,6 +379,10 @@ jobs:
       - name: HIS cost center report on MariaDB 10.11.18
         working-directory: rateb-erp
         run: php tests/foundation/run-his-cost-center-report-tests.php
+
+      - name: HIS cost allocation on MariaDB 10.11.18
+        working-directory: rateb-erp
+        run: php tests/foundation/run-his-cost-allocation-tests.php
 
       - name: Cost-center ownership on MariaDB 10.11.18
         working-directory: rateb-erp

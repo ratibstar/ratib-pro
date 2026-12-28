@@ -2425,6 +2425,27 @@ window.HELP_CENTER_BUILTIN_BY_SLUG = {
             difficulty_level: 'beginner',
             views_count: 0,
             updated_at: '2026-12-28'
+        },
+        {
+            id: 'builtin-healthcare-practitioners-10',
+            category_slug: 'healthcare-practitioners',
+            title: 'Healthcare cost allocation in RATEB ERP',
+            overview: 'How to allocate expenses to medical departments and units, review the calculation, and post the resulting journal entry. Patient charts stay closed.',
+            content:
+            '<h2>What this screen does</h2>' +
+            '<p>Healthcare cost allocation moves posted expenses from a source cost center to mapped medical departments and units in the same facility. Direct allocation sends the full amount to one unit. Proportional allocation splits it by fixed percentages, a custom driver such as headcount or floor area, each unit revenue, or equal shares. Each run creates a draft journal entry in the existing ledger that credits the source cost center and debits the receiving cost centers on the same expense accounts.</p>' +
+            '<h2>Who can open it</h2>' +
+            '<p>Open Accounting, then Healthcare cost allocation. Viewing needs accounting view permission. Creating rules, executing, and cancelling need accounting manage permission. Company users stay in their own company and their allowed facilities. The platform administrator chooses one company first. Each rule stays in one facility. The journal stays a draft until accounting approves and posts it, and an allocation journal is not allocated again. Unbranched company-wide costs can be allocated by the platform administrator or a company user who can access every facility.</p>' +
+            '<h2>Steps</h2>' +
+            '<ol><li>Choose the facility and create a rule with a source cost center, a method, and the receiving units.</li><li>Open the rule, choose a fiscal period, and select Preview allocation.</li><li>Review the basis, shares, amounts, source lines, and the planned journal entry.</li><li>Select Create draft journal entry.</li><li>Open the resulting journal entry to submit it for approval and post it.</li></ol>' +
+            '<h2>بالعربية</h2>' +
+            '<p>ينقل توزيع التكاليف الصحية المصروفات المرحّلة من مركز تكلفة مصدر إلى الأقسام والوحدات الطبية المرتبطة في المنشأة نفسها. التوزيع المباشر يرسل كامل المبلغ إلى وحدة واحدة. التوزيع النسبي يقسمه وفق نسب ثابتة أو معيار مخصص مثل عدد الموظفين أو المساحة أو إيرادات كل وحدة أو حصص متساوية. ينشئ كل تنفيذ قيد يومية مسودة في دفتر الأستاذ الحالي يجعل مركز التكلفة المصدر دائناً ومراكز التكلفة المستلمة مدينة على حسابات المصروفات نفسها.</p>' +
+            '<p>افتح المحاسبة ثم توزيع التكاليف الصحية. العرض يحتاج صلاحية عرض المحاسبة. إنشاء القواعد والتنفيذ والإلغاء تحتاج صلاحية إدارة المحاسبة. يبقى مستخدم الشركة في شركته ومنشآته المسموحة. يختار مسؤول المنصة شركة واحدة أولاً. كل قاعدة تخص منشأة واحدة. يبقى القيد مسودة حتى تعتمده المحاسبة وترحّله، ولا يُعاد توزيع قيد التوزيع. التكاليف العامة غير المرتبطة بمنشأة يوزعها مسؤول المنصة أو مستخدم الشركة الذي يصل إلى كل المنشآت.</p>' +
+            '<ol><li>اختر المنشأة وأنشئ قاعدة بمركز تكلفة مصدر وطريقة والوحدات المستلمة.</li><li>افتح القاعدة واختر فترة مالية ثم اضغط معاينة التوزيع.</li><li>راجع الأساس والنسب والمبالغ وبنود المصدر والقيد المخطط.</li><li>اضغط إنشاء قيد مسودة.</li><li>افتح القيد الناتج لإرساله للاعتماد وترحيله.</li></ol>',
+            estimated_time: 6,
+            difficulty_level: 'beginner',
+            views_count: 0,
+            updated_at: '2026-12-28'
         }
     ]
 };

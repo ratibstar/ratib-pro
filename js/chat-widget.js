@@ -447,6 +447,7 @@
         { id: 'his_healthcare_roles', label: 'HIS healthcare roles', hc: { categorySlugs: ['healthcare-practitioners'], filter: function(t) { return /Healthcare roles and permission|أدوار النظام الصحي/i.test(t.title || ''); } } },
         { id: 'his_cost_center_mapping', label: 'HIS cost center mapping', hc: { categorySlugs: ['healthcare-practitioners'], filter: function(t) { return /cost center mapping|ربط مراكز التكلفة/i.test(t.title || ''); } } },
         { id: 'his_cost_center_report', label: 'HIS cost center report', hc: { categorySlugs: ['healthcare-practitioners'], filter: function(t) { return /Healthcare cost center report|تقرير مراكز التكلفة الصحية/i.test(t.title || ''); } } },
+        { id: 'his_cost_allocation', label: 'HIS cost allocation', hc: { categorySlugs: ['healthcare-practitioners'], filter: function(t) { return /Healthcare cost allocation|توزيع التكاليف الصحية/i.test(t.title || ''); } } },
         { id: 'reports', label: 'Reports', hc: { categoryIds: ['8'] } },
         { id: 'visa', label: 'Visa', hc: { categoryIds: ['4', '6'] } },
         {

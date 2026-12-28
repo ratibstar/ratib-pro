@@ -10,6 +10,7 @@ use Rateb\App\Core\Database;
 use Rateb\App\Foundation\DatabaseHisScopeSource;
 use Rateb\App\Foundation\HisCostCenterMappingAccess;
 use Rateb\App\Foundation\HisCostCenterReportExport;
+use Rateb\App\Foundation\HisCostAllocationService;
 use Rateb\App\Foundation\HisCostCenterReportService;
 use Rateb\App\Foundation\SensitiveAuditService;
 use Rateb\App\His\HisAccess;
@@ -75,6 +76,7 @@ final class HisCostCenterReportController extends Controller
             'filters' => $filters,
             'error' => $error,
             'canExport' => $this->canExport($scope),
+            'allocationReady' => HisCostAllocationService::installed(Database::connection()),
             'basePath' => self::PATH,
             'showNav' => !(self::testSeam() && self::$testHis !== null),
         ], self::testSeam() && self::$testHis !== null ? null : 'main');

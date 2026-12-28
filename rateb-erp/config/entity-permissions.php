@@ -378,6 +378,11 @@ return [
         'view' => 'accounting.view',
         'manage' => 'accounting.manage',
     ],
+    'his-cost-allocation' => [
+        'module' => 'accounting',
+        'view' => 'accounting.view',
+        'manage' => 'accounting.manage',
+    ],
     'customers' => [
         'module' => 'accounting',
         'view' => 'accounting.view',

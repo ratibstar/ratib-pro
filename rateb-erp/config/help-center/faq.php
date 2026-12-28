@@ -142,4 +142,13 @@ return [
         'a_en' => 'Open Accounting reports, then Healthcare cost center report. Choose the fiscal period and filter by facility, department, or cost center. The report shows revenue, expenses, and net result from posted entries, with details and Excel and PDF export.',
         'keywords' => ['تقرير مراكز التكلفة الصحية', 'صافي النتيجة', 'healthcare cost center report', 'net result'],
     ],
+    [
+        'id' => 'faq-his-cost-allocation',
+        'module' => 'his',
+        'q_ar' => 'كيف أوزع التكاليف الصحية على الوحدات الطبية؟',
+        'q_en' => 'How do I allocate healthcare costs to medical units?',
+        'a_ar' => 'افتح المحاسبة ثم توزيع التكاليف الصحية. أنشئ قاعدة مباشرة أو نسبية، واختر الفترة المالية وعاين التوزيع، ثم أنشئ قيد المسودة وأرسله للاعتماد والترحيل.',
+        'a_en' => 'Open Accounting, then Healthcare cost allocation. Create a direct or proportional rule, choose the fiscal period and preview the allocation, then create the draft journal entry and submit it for approval and posting.',
+        'keywords' => ['توزيع التكاليف الصحية', 'healthcare cost allocation', 'cost allocation'],
+    ],
 ];
