@@ -1,6 +1,7 @@
 #!/bin/bash
-# GitHub Actions helper. Runs HIS migration 0006 from the runner against admin_his.
-# Uses the dedicated migrator account only. Never prints secret values or connection data.
+# GitHub Actions helper. Runs HIS migration 0006 on the production self-hosted runner.
+# Connects to admin_his on 127.0.0.1 with the dedicated migrator account only.
+# Never prints secret values or connection data. Does not open MariaDB externally.
 set -euo pipefail
 
 MODE="${1:-}"
@@ -30,24 +31,24 @@ fi
 
 require_secret RATEB_HIS_MIGRATOR_USER
 require_secret RATEB_HIS_MIGRATOR_PASS
-require_secret RATEB_HIS_DB_HOST
 mask "$RATEB_HIS_MIGRATOR_PASS"
-mask "$RATEB_HIS_DB_HOST"
-if [ -n "${RATEB_HIS_DB_PORT:-}" ]; then
-  mask "$RATEB_HIS_DB_PORT"
-fi
 
 if [ "${RATEB_HIS_MIGRATOR_USER}" != "admin_rateb_his_mig" ]; then
   echo "::error::RATEB_HIS_MIGRATOR_USER must be admin_rateb_his_mig."
   exit 2
 fi
-case "${RATEB_HIS_DB_HOST}" in
-  localhost|127.0.0.1|::1)
-    echo "::error::GitHub Actions must reach the production HIS host. Local runner addresses are refused."
-    exit 2
-    ;;
-esac
-case "${RATEB_HIS_DB_HOST}" in
+
+if [ "${GITHUB_ACTIONS:-}" = "true" ] && [ "${RUNNER_ENVIRONMENT:-}" != "self-hosted" ]; then
+  echo "::error::HIS production migration 0006 must run on the self-hosted hosting runner."
+  exit 2
+fi
+
+# The hosting runner reaches MariaDB locally. Refuse any remote host override.
+if [ -n "${RATEB_HIS_DB_HOST:-}" ] && [ "${RATEB_HIS_DB_HOST}" != "127.0.0.1" ]; then
+  echo "::error::HIS production migration 0006 accepts only the local database host."
+  exit 2
+fi
+case "${RATEB_HIS_DB_HOST:-}" in
   *admin_rateb*|*admin_control_panel*)
     echo "::error::ERP database hosts and names are refused."
     exit 2
@@ -65,8 +66,8 @@ unset RATEB_HIS_MIGRATE_ALLOW_PRODUCTION || true
 
 export RATEB_ENV=production
 export RATEB_HIS_DB_NAME=admin_his
-export RATEB_HIS_DB_HOST
-export RATEB_HIS_DB_PORT="${RATEB_HIS_DB_PORT:-3306}"
+export RATEB_HIS_DB_HOST=127.0.0.1
+export RATEB_HIS_DB_PORT=3306
 export RATEB_HIS_MIGRATE_REQUIRE_DEDICATED_ACCOUNT=1
 export RATEB_HIS_MIGRATOR_USER
 export RATEB_HIS_MIGRATOR_PASS

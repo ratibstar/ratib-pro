@@ -175,7 +175,7 @@ Optional: `HIS_MIGRATE_SSH_PORT` (default `22`), `HIS_MIGRATE_REMOTE_BASE` (defa
 
 ### 5b. GitHub Actions workflow for migration 0006
 
-Workflow file: `.github/workflows/his-production-migration-0006.yml`. It checks out this repository and runs `rateb-erp/bin/his-migrate.php` from the GitHub Actions runner. It does not use SSH, phpMyAdmin, the HIS application account, or `admin_rateb-erp`.
+Workflow file: `.github/workflows/his-production-migration-0006.yml`. Dry-run and apply run on a self-hosted GitHub Actions runner installed on the production host. The runner checks out this repository and runs `rateb-erp/bin/his-migrate.php` against `admin_his` on `127.0.0.1`. It does not use SSH, phpMyAdmin, the HIS application account, `admin_rateb-erp`, or a public MariaDB port.
 
 **Repository secrets**
 
@@ -183,10 +183,10 @@ Workflow file: `.github/workflows/his-production-migration-0006.yml`. It checks 
 |---|---|
 | `RATEB_HIS_MIGRATOR_USER` | Must be `admin_rateb_his_mig` |
 | `RATEB_HIS_MIGRATOR_PASS` | Migrator password |
-| `RATEB_HIS_DB_HOST` | Production HIS database host reachable from GitHub Actions |
-| `RATEB_HIS_DB_PORT` | Optional. Defaults to `3306` |
 
 The apply job uses the existing protected environment `his-production-migrations`. Dry-run is read-only. Apply runs only after a successful dry-run and environment approval. If `0006` is already recorded with a matching checksum, a later run verifies the tables, indexes, checks, and ledger and does not apply it again.
+
+Register one Linux self-hosted runner on the production host with labels `self-hosted`, `linux`, and `his-production`. Keep MariaDB bound to local access. Do not open port `3306` to the internet.
 
 **Usage**
 
