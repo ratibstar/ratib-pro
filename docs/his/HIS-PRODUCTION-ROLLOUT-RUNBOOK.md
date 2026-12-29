@@ -175,9 +175,9 @@ The jobs use GitHub Environment `rateb.sa`, the same environment as deploy. The 
 1. Deploy the runner changes first. The workflow uses the copy of `bin/his-migrate.php` already on the server.
 2. Unlock `admin_rateb_his_mig` for the approved window.
 3. Actions → **HIS Production Migration 0006** → Run workflow.
-4. Set `mode=dry-run`.
-5. Dry-run checks identity, privileges, target, checksums, and that 0006 is the selected pending migration.
-6. Apply runs only when `mode=apply` is selected after a successful dry-run. The apply step is the only place that sets `RATEB_HIS_MIGRATE_ALLOW_PRODUCTION=1`.
+4. Choose `dry-run` or `apply`.
+5. `dry-run` starts only **Dry-run HIS migration 0006**. It checks identity, privileges, target, checksums, and that 0006 is the selected pending migration.
+6. `apply` starts **Apply HIS migration 0006**. That job dry-runs first, then applies. The apply step is the only place that sets `RATEB_HIS_MIGRATE_ALLOW_PRODUCTION=1`.
 7. The workflow summary records target, selected migration, dry-run, and apply. It never prints credentials.
 8. Lock the migrator again after the run.
 
