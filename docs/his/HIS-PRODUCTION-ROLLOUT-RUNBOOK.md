@@ -154,35 +154,61 @@ unset RATEB_HIS_MIGRATOR_USER RATEB_HIS_MIGRATOR_PASS RATEB_HIS_MIGRATE_ALLOW_PR
 
 Workflow file: `.github/workflows/his-production-migrations.yml`. Cursor or an operator may prepare and trigger it. It does not deploy application code and it does not create a second migration mechanism. It SSHs to the documented production host and runs `rateb-erp/bin/his-migrate.php`.
 
-**Repository secrets** (Settings → Secrets and variables → Actions). Never commit these values:
+**Environment secrets** (Settings → Environments → `his-production-migrations` → Environment secrets). Never commit these values. Do not store them as repository Actions secrets. A job receives them only after that environment's protection rules pass.
 
 | Secret | Purpose |
 |---|---|
 | `HIS_MIGRATE_SSH_PRIVATE_KEY` | Dedicated production SSH private key |
 | `HIS_MIGRATE_SSH_HOST` | Documented production host `167.233.71.107` or `rateb.sa` |
 | `HIS_MIGRATE_SSH_USER` | Documented production SSH user `admin` |
+| `HIS_MIGRATE_SSH_KNOWN_HOSTS` | Pinned production SSH host public key, one OpenSSH known_hosts line |
 | `RATEB_HIS_MIGRATOR_USER` | Must be `admin_rateb_his_mig` |
 | `RATEB_HIS_MIGRATOR_PASS` | Migrator password |
 
-Optional: `HIS_MIGRATE_SSH_PORT` (default `22`), `HIS_MIGRATE_REMOTE_BASE` (default `/home/admin/domains/rateb.sa/public_html`).
+SSH port stays `22`. The remote deploy root stays `/home/admin/domains/rateb.sa/public_html`.
+
+**Pinned SSH host key**
+
+The workflow refuses to open SSH until `HIS_MIGRATE_SSH_KNOWN_HOSTS` is present, well formed, and names the same host as `HIS_MIGRATE_SSH_HOST`. It then connects with `StrictHostKeyChecking=yes`. A missing or malformed pin stops the run before SSH starts. A key that does not match the pin fails during the SSH handshake, before client authentication and before migrator credentials are sent. The workflow never runs `ssh-keyscan`, never uses `StrictHostKeyChecking=accept-new`, and never trusts a host key learned from the migration connection.
+
+Leave `HIS_MIGRATE_SSH_KNOWN_HOSTS` unset until an administrator has verified the fingerprint through a channel that is independent of that migration SSH session. Do not copy a fingerprint from a GitHub Actions log, from `ssh-keyscan`, or from the first workflow connection.
+
+Obtain and verify the key once:
+
+1. Open the hosting provider console, or another administrative path that does not use the migration SSH key.
+2. On the production server, print the host key fingerprint and the public key:
+   ```bash
+   ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+   cat /etc/ssh/ssh_host_ed25519_key.pub
+   ```
+3. Compare that fingerprint with a fingerprint already recorded from the console or from the provider. If the two fingerprints differ, stop. Do not store the key.
+4. Build one known_hosts line. The host field must be exactly the value stored in `HIS_MIGRATE_SSH_HOST`:
+   - `167.233.71.107 ssh-ed25519 AAAA...` when the host secret is the IP address
+   - `rateb.sa ssh-ed25519 AAAA...` when the host secret is `rateb.sa`
+   Use the public key from step 2. Do not include a private key.
+5. Store that line as the environment secret `HIS_MIGRATE_SSH_KNOWN_HOSTS`.
+6. Record the verified fingerprint in the change ticket. Do not record the private key or the migrator password.
 
 **Environment protection**
 
 1. Create GitHub Environment `his-production-migrations`.
 2. Enable **Required reviewers**.
 3. Restrict deployment branches to `main`. The workflow jobs also refuse any ref other than `main`.
-4. Do not put migrator passwords in the repository, workflow file, tickets, or chat.
+4. Store the six environment secrets listed above on `his-production-migrations`.
+5. If any of `HIS_MIGRATE_SSH_PRIVATE_KEY`, `HIS_MIGRATE_SSH_HOST`, `HIS_MIGRATE_SSH_USER`, `RATEB_HIS_MIGRATOR_USER`, or `RATEB_HIS_MIGRATOR_PASS` still exists as a repository Actions secret, delete that repository copy after the environment copy is saved. GitHub falls back to a repository secret when the environment secret is absent, and a repository secret is readable by workflows that do not use this environment.
+6. Do not put migrator passwords in the repository, workflow file, tickets, or chat.
 
 **Usage**
 
 1. Deploy the runner changes first. The workflow uses the copy of `bin/his-migrate.php` already on the server.
-2. Unlock `admin_rateb_his_mig` for the approved window.
-3. Actions → **HIS Production Migrations** → Run workflow.
-4. Set `target=admin_his`, `migration=0005_his_specialized_unit_types.php` (or another next pending file), and `mode=dry-run` or `mode=apply`.
-5. Dry-run checks identity, privileges, target, checksums, and that only the selected next migration is pending.
-6. Apply runs only after a successful dry-run and a required reviewer approval on `his-production-migrations`. The apply step is the only place that sets `RATEB_HIS_MIGRATE_ALLOW_PRODUCTION=1`.
-7. The workflow summary records target, selected migration, dry-run, apply, and verification. It never prints credentials.
-8. Lock the migrator again after the run.
+2. Confirm `HIS_MIGRATE_SSH_KNOWN_HOSTS` is stored on the environment and that the repository-level migration secrets have been removed.
+3. Unlock `admin_rateb_his_mig` for the approved window.
+4. Actions → **HIS Production Migrations** → Run workflow.
+5. Set `target=admin_his`, `migration=0005_his_specialized_unit_types.php` (or another next pending file), and `mode=dry-run` or `mode=apply`.
+6. Approve the `his-production-migrations` environment for the dry-run job. Dry-run checks identity, privileges, target, checksums, and that only the selected next migration is pending.
+7. Apply runs only after a successful dry-run and a second required review on `his-production-migrations`. The apply step is the only place that sets `RATEB_HIS_MIGRATE_ALLOW_PRODUCTION=1`.
+8. The workflow summary records target, selected migration, dry-run, apply, and verification. It never prints credentials.
+9. Lock the migrator again after the run.
 
 **Rollback**
 
