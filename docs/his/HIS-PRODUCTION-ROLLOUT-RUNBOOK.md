@@ -161,7 +161,7 @@ Workflow file: `.github/workflows/his-production-migrations.yml`. Cursor or an o
 | `HIS_MIGRATE_SSH_PRIVATE_KEY` | Dedicated production SSH private key |
 | `HIS_MIGRATE_SSH_HOST` | Documented production host `167.233.71.107` or `rateb.sa` |
 | `HIS_MIGRATE_SSH_USER` | Documented production SSH user `admin` |
-| `RATEB_HIS_MIGRATOR_USER` | Must be `admin_rateb_his_mig` |
+| `RATEB_HIS_MIGRATOR_USER` | Must be `admin_rateb_his_mig`. Surrounding whitespace is ignored. Any other account is refused. |
 | `RATEB_HIS_MIGRATOR_PASS` | Migrator password |
 
 Optional: `HIS_MIGRATE_SSH_PORT` (default `22`), `HIS_MIGRATE_REMOTE_BASE` (default `/home/admin/domains/rateb.sa/public_html`).

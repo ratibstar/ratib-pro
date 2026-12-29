@@ -112,6 +112,32 @@ $run = static function (array $cmd, array $env) use ($repo): array {
 $check($hostCode !== 0 && str_contains($hostOut, 'documented production host'), 'SSH helper refuses an undocumented host');
 $check(!str_contains($hostOut, 'planted-secret-value'), 'undocumented-host failure prints no migrator password');
 
+[$trimCode, $trimOut] = $run(
+    ['bash', $repo . '/scripts/his-production-migrate-ssh.sh', 'dry-run', '0006_his_service_catalog_price_list.php'],
+    [
+        'HIS_MIGRATE_SSH_HOST' => 'example.invalid',
+        'HIS_MIGRATE_SSH_USER' => 'admin',
+        'HIS_MIGRATE_SSH_PRIVATE_KEY' => 'not-a-real-key',
+        'RATEB_HIS_MIGRATOR_USER' => "admin_rateb_his_mig\n",
+        'RATEB_HIS_MIGRATOR_PASS' => 'planted-secret-value',
+    ]
+);
+$check($trimCode !== 0 && str_contains($trimOut, 'documented production host') && !str_contains($trimOut, 'must be admin_rateb_his_mig'), 'SSH helper accepts the dedicated migrator account after trimming surrounding whitespace');
+$check(!str_contains($trimOut, 'planted-secret-value'), 'trimmed-username check prints no migrator password');
+
+[$wrongCode, $wrongOut] = $run(
+    ['bash', $repo . '/scripts/his-production-migrate-ssh.sh', 'dry-run', '0006_his_service_catalog_price_list.php'],
+    [
+        'HIS_MIGRATE_SSH_HOST' => 'example.invalid',
+        'HIS_MIGRATE_SSH_USER' => 'admin',
+        'HIS_MIGRATE_SSH_PRIVATE_KEY' => 'not-a-real-key',
+        'RATEB_HIS_MIGRATOR_USER' => "admin_rateb_his_app\n",
+        'RATEB_HIS_MIGRATOR_PASS' => 'planted-secret-value',
+    ]
+);
+$check($wrongCode !== 0 && str_contains($wrongOut, 'must be admin_rateb_his_mig'), 'SSH helper still refuses a non-migrator account after trimming');
+$check(!str_contains($wrongOut, 'planted-secret-value'), 'wrong-account refusal prints no migrator password');
+
 $fakeRoot = sys_get_temp_dir() . '/his-migrate-fake-root';
 @mkdir($fakeRoot . '/rateb-erp/bin', 0700, true);
 file_put_contents($fakeRoot . '/rateb-erp/bin/his-migrate.php', "<?php\nfwrite(STDERR, \"fake runner should not apply\\n\");\nexit(0);\n");
