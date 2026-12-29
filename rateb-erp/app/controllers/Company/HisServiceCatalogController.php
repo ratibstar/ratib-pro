@@ -6,6 +6,7 @@ namespace Rateb\App\Controllers\Company;
 use Rateb\App\Core\Controller;
 use Rateb\App\Core\Csrf;
 use Rateb\App\Foundation\HisAuditFailure;
+use Rateb\App\Foundation\HisAuditedMutation;
 use Rateb\App\Foundation\HisAuthorizationService;
 use Rateb\App\Foundation\HisFoundationHttpTestSeam;
 use Rateb\App\Foundation\HisPlatformCompanyScope;
@@ -131,14 +132,22 @@ final class HisServiceCatalogController extends Controller
             return;
         }
         try {
-            [$action, $row] = $work($ctx, $this->service());
-            if (!$this->audit($ctx, $action, (string) $row['id'], $ctx['branch_id'], [
-                'code' => $row['code'],
-                'status' => $row['status'],
-            ])) {
-                $this->unavailable();
-                return;
-            }
+            HisAuditedMutation::run(
+                $this->his(),
+                function () use ($work, $ctx): array {
+                    return $work($ctx, $this->service());
+                },
+                function (array $result) use ($ctx): void {
+                    [$action, $row] = $result;
+                    $this->appendAudit($ctx, $action, (string) $row['id'], $ctx['branch_id'], [
+                        'code' => $row['code'],
+                        'status' => $row['status'],
+                    ]);
+                }
+            );
+        } catch (HisAuditFailure) {
+            $this->unavailable();
+            return;
         } catch (Throwable $e) {
             $code = $e->getMessage();
             $allowed = ['invalid_category', 'invalid_code', 'invalid_name', 'invalid_status', 'duplicate_code', 'sensitive_text', 'service_denied'];
@@ -194,23 +203,32 @@ final class HisServiceCatalogController extends Controller
     private function audit(array $ctx, string $action, string $resourceId, ?int $branchId, ?array $payload = null): bool
     {
         try {
-            (new SensitiveAuditService($this->his()))->append(
-                $ctx['company_id'],
-                $ctx['user_id'],
-                $action,
-                'his_service_catalog',
-                $resourceId,
-                $branchId,
-                'sensitive',
-                $payload,
-                isset($_SERVER['REMOTE_ADDR']) ? (string) $_SERVER['REMOTE_ADDR'] : null,
-                isset($_SERVER['HTTP_USER_AGENT']) ? (string) $_SERVER['HTTP_USER_AGENT'] : null
-            );
+            $this->appendAudit($ctx, $action, $resourceId, $branchId, $payload);
         } catch (HisAuditFailure) {
             return false;
         }
 
         return true;
+    }
+
+    /**
+     * @param array{user_id:int, company_id:int, branch_id:?int} $ctx
+     * @param array<string, mixed>|null $payload
+     */
+    private function appendAudit(array $ctx, string $action, string $resourceId, ?int $branchId, ?array $payload = null): void
+    {
+        (new SensitiveAuditService($this->his()))->append(
+            $ctx['company_id'],
+            $ctx['user_id'],
+            $action,
+            'his_service_catalog',
+            $resourceId,
+            $branchId,
+            'sensitive',
+            $payload,
+            isset($_SERVER['REMOTE_ADDR']) ? (string) $_SERVER['REMOTE_ADDR'] : null,
+            isset($_SERVER['HTTP_USER_AGENT']) ? (string) $_SERVER['HTTP_USER_AGENT'] : null
+        );
     }
 
     private function back(?string $error, bool $saved = false): void

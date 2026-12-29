@@ -6,6 +6,7 @@ namespace Rateb\App\Controllers\Company;
 use Rateb\App\Core\Controller;
 use Rateb\App\Core\Csrf;
 use Rateb\App\Foundation\HisAuditFailure;
+use Rateb\App\Foundation\HisAuditedMutation;
 use Rateb\App\Foundation\HisAuthorizationService;
 use Rateb\App\Foundation\HisFoundationHttpTestSeam;
 use Rateb\App\Foundation\HisPlatformCompanyScope;
@@ -153,16 +154,24 @@ final class HisPriceListController extends Controller
         }
         try {
             $allowed = $this->allowedBranches($ctx);
-            [$action, $row] = $work($ctx, $allowed, $this->service());
-            if (!$this->audit($ctx, $action, (string) $row['id'], (int) $row['branch_id'], [
-                'service_id' => $row['service_id'],
-                'payer_class' => $row['payer_class'],
-                'amount_cents' => $row['amount_cents'],
-                'status' => $row['status'],
-            ])) {
-                $this->unavailable();
-                return;
-            }
+            HisAuditedMutation::run(
+                $this->his(),
+                function () use ($work, $ctx, $allowed): array {
+                    return $work($ctx, $allowed, $this->service());
+                },
+                function (array $result) use ($ctx): void {
+                    [$action, $row] = $result;
+                    $this->appendAudit($ctx, $action, (string) $row['id'], (int) $row['branch_id'], [
+                        'service_id' => $row['service_id'],
+                        'payer_class' => $row['payer_class'],
+                        'amount_cents' => $row['amount_cents'],
+                        'status' => $row['status'],
+                    ]);
+                }
+            );
+        } catch (HisAuditFailure) {
+            $this->unavailable();
+            return;
         } catch (Throwable $e) {
             $code = $e->getMessage();
             $allowedCodes = ['invalid_payer', 'invalid_amount', 'invalid_status', 'facility_denied', 'service_denied', 'price_denied'];
@@ -274,23 +283,32 @@ final class HisPriceListController extends Controller
     private function audit(array $ctx, string $action, string $resourceId, ?int $branchId, ?array $payload = null): bool
     {
         try {
-            (new SensitiveAuditService($this->his()))->append(
-                $ctx['company_id'],
-                $ctx['user_id'],
-                $action,
-                'his_price_list',
-                $resourceId,
-                $branchId,
-                'sensitive',
-                $payload,
-                isset($_SERVER['REMOTE_ADDR']) ? (string) $_SERVER['REMOTE_ADDR'] : null,
-                isset($_SERVER['HTTP_USER_AGENT']) ? (string) $_SERVER['HTTP_USER_AGENT'] : null
-            );
+            $this->appendAudit($ctx, $action, $resourceId, $branchId, $payload);
         } catch (HisAuditFailure) {
             return false;
         }
 
         return true;
+    }
+
+    /**
+     * @param array{user_id:int, company_id:int, branch_id:?int} $ctx
+     * @param array<string, mixed>|null $payload
+     */
+    private function appendAudit(array $ctx, string $action, string $resourceId, ?int $branchId, ?array $payload = null): void
+    {
+        (new SensitiveAuditService($this->his()))->append(
+            $ctx['company_id'],
+            $ctx['user_id'],
+            $action,
+            'his_price_list',
+            $resourceId,
+            $branchId,
+            'sensitive',
+            $payload,
+            isset($_SERVER['REMOTE_ADDR']) ? (string) $_SERVER['REMOTE_ADDR'] : null,
+            isset($_SERVER['HTTP_USER_AGENT']) ? (string) $_SERVER['HTTP_USER_AGENT'] : null
+        );
     }
 
     private function back(?string $error, bool $saved = false): void

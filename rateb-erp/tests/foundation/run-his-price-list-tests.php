@@ -41,6 +41,8 @@ require_once $root . '/app/Core/Bootstrap.php';
 
 use Rateb\App\Foundation\DatabaseHisScopeSource;
 use Rateb\App\Foundation\ErpRbacHisPermissionSource;
+use Rateb\App\Foundation\HisAuditFailure;
+use Rateb\App\Foundation\HisAuditedMutation;
 use Rateb\App\Foundation\HisAuthorizationService;
 use Rateb\App\Foundation\HisMasterDataService;
 use Rateb\App\Foundation\HisPermissionCatalog;
@@ -231,6 +233,190 @@ $check('inactive service cannot receive a new price', $throws(static fn () => $p
 $catalog->setStatus(1, 7, (int) $service['id'], 'active');
 $prices->setStatus(1, 7, (int) $cash['id'], 'inactive', null);
 $check('inactive price is not resolved', $prices->resolve(1, 10, (int) $service['id'], 'cash') === null);
+
+$catalogController = (string) file_get_contents($root . '/app/controllers/Company/HisServiceCatalogController.php');
+$priceController = (string) file_get_contents($root . '/app/controllers/Company/HisPriceListController.php');
+$check(
+    'catalog and price writes commit with the HIS audit in one transaction',
+    str_contains($catalogController, 'HisAuditedMutation::run')
+    && str_contains($priceController, 'HisAuditedMutation::run')
+    && str_contains($catalogController, 'catch (HisAuditFailure)')
+    && str_contains($priceController, 'catch (HisAuditFailure)')
+);
+
+$goodAudit = new SensitiveAuditService($his);
+$failingAudit = new SensitiveAuditService($erp);
+$serviceCount = static fn (): int => (int) $his->query('SELECT COUNT(*) FROM his_service_catalog WHERE company_id = 1')->fetchColumn();
+$priceCount = static fn (): int => (int) $his->query('SELECT COUNT(*) FROM his_price_list WHERE company_id = 1')->fetchColumn();
+$auditCount = static fn (): int => (int) $his->query('SELECT COUNT(*) FROM his_sensitive_audit_log WHERE company_id = 1')->fetchColumn();
+$findCode = static function (string $code) use ($his): ?array {
+    $stmt = $his->prepare('SELECT id, name, status FROM his_service_catalog WHERE company_id = 1 AND code = :code LIMIT 1');
+    $stmt->execute(['code' => $code]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    return is_array($row) ? $row : null;
+};
+
+$beforeServices = $serviceCount();
+$beforeAudit = $auditCount();
+$catalogAuditFailed = false;
+try {
+    HisAuditedMutation::run(
+        $his,
+        static fn (): array => $catalog->create(1, 7, ['code' => 'AUDITFAIL', 'name' => 'Audit fail']),
+        static function () use ($failingAudit): void {
+            $failingAudit->append(1, 7, 'his_service_catalog_created', 'his_service_catalog', '0');
+        }
+    );
+} catch (HisAuditFailure) {
+    $catalogAuditFailed = true;
+}
+$check(
+    'failed catalog create audit leaves no undocumented service',
+    $catalogAuditFailed && $findCode('AUDITFAIL') === null && $serviceCount() === $beforeServices && $auditCount() === $beforeAudit
+);
+
+$auditedService = HisAuditedMutation::run(
+    $his,
+    static fn (): array => $catalog->create(1, 7, ['code' => 'AUDITOK', 'name' => 'Audited service']),
+    static function (array $row) use ($goodAudit): void {
+        $goodAudit->append(1, 7, 'his_service_catalog_created', 'his_service_catalog', (string) $row['id'], null, 'sensitive', [
+            'code' => $row['code'],
+            'status' => $row['status'],
+        ]);
+    }
+);
+$check(
+    'successful catalog create keeps the service and its audit row',
+    ($auditedService['code'] ?? '') === 'AUDITOK'
+    && $findCode('AUDITOK') !== null
+    && $auditCount() === $beforeAudit + 1
+    && $goodAudit->verifyChain(1)['ok'] === true
+);
+
+$beforeName = (string) ($catalog->find(1, (int) $auditedService['id'])['name'] ?? '');
+$updateAuditFailed = false;
+try {
+    HisAuditedMutation::run(
+        $his,
+        static fn (): array => $catalog->update(1, 7, (int) $auditedService['id'], ['name' => 'Changed without audit']),
+        static function () use ($failingAudit): void {
+            $failingAudit->append(1, 7, 'his_service_catalog_updated', 'his_service_catalog', '0');
+        }
+    );
+} catch (HisAuditFailure) {
+    $updateAuditFailed = true;
+}
+$check(
+    'failed catalog update audit restores the previous name',
+    $updateAuditFailed && (string) ($catalog->find(1, (int) $auditedService['id'])['name'] ?? '') === $beforeName
+);
+
+$statusAuditFailed = false;
+try {
+    HisAuditedMutation::run(
+        $his,
+        static fn (): array => $catalog->setStatus(1, 7, (int) $auditedService['id'], 'inactive'),
+        static function () use ($failingAudit): void {
+            $failingAudit->append(1, 7, 'his_service_catalog_deactivated', 'his_service_catalog', '0');
+        }
+    );
+} catch (HisAuditFailure) {
+    $statusAuditFailed = true;
+}
+$check(
+    'failed catalog status audit keeps the service active',
+    $statusAuditFailed && (string) ($catalog->find(1, (int) $auditedService['id'])['status'] ?? '') === 'active'
+);
+
+$beforePrices = $priceCount();
+$priceAuditFailed = false;
+try {
+    HisAuditedMutation::run(
+        $his,
+        static fn (): array => $prices->save(1, 7, [
+            'branch_id' => 10,
+            'service_id' => (int) $auditedService['id'],
+            'payer_class' => 'cash',
+            'amount' => '77.00',
+        ], null),
+        static function () use ($failingAudit): void {
+            $failingAudit->append(1, 7, 'his_price_list_saved', 'his_price_list', '0', 10);
+        }
+    );
+} catch (HisAuditFailure) {
+    $priceAuditFailed = true;
+}
+$check(
+    'failed price save audit leaves no undocumented price',
+    $priceAuditFailed && $priceCount() === $beforePrices && $prices->resolve(1, 10, (int) $auditedService['id'], 'cash') === null
+);
+
+$auditedPrice = HisAuditedMutation::run(
+    $his,
+    static fn (): array => $prices->save(1, 7, [
+        'branch_id' => 10,
+        'service_id' => (int) $auditedService['id'],
+        'payer_class' => 'cash',
+        'amount' => '77.00',
+    ], null),
+    static function (array $row) use ($goodAudit): void {
+        $goodAudit->append(1, 7, 'his_price_list_saved', 'his_price_list', (string) $row['id'], (int) $row['branch_id'], 'sensitive', [
+            'service_id' => $row['service_id'],
+            'payer_class' => $row['payer_class'],
+            'amount_cents' => $row['amount_cents'],
+            'status' => $row['status'],
+        ]);
+    }
+);
+$check(
+    'successful price save keeps the price and its audit row',
+    (int) ($auditedPrice['amount_cents'] ?? 0) === 7700
+    && $prices->resolve(1, 10, (int) $auditedService['id'], 'cash') !== null
+    && $goodAudit->verifyChain(1)['ok'] === true
+);
+
+$priceUpdateFailed = false;
+try {
+    HisAuditedMutation::run(
+        $his,
+        static fn (): array => $prices->save(1, 7, [
+            'branch_id' => 10,
+            'service_id' => (int) $auditedService['id'],
+            'payer_class' => 'cash',
+            'amount' => '88.00',
+        ], null),
+        static function () use ($failingAudit): void {
+            $failingAudit->append(1, 7, 'his_price_list_saved', 'his_price_list', '0', 10);
+        }
+    );
+} catch (HisAuditFailure) {
+    $priceUpdateFailed = true;
+}
+$keptPrice = $prices->find(1, (int) $auditedPrice['id'], null);
+$check(
+    'failed price update audit restores the previous amount',
+    $priceUpdateFailed && is_array($keptPrice) && (int) $keptPrice['amount_cents'] === 7700
+);
+
+$priceStatusFailed = false;
+try {
+    HisAuditedMutation::run(
+        $his,
+        static fn (): array => $prices->setStatus(1, 7, (int) $auditedPrice['id'], 'inactive', null),
+        static function () use ($failingAudit): void {
+            $failingAudit->append(1, 7, 'his_price_list_deactivated', 'his_price_list', '0', 10);
+        }
+    );
+} catch (HisAuditFailure) {
+    $priceStatusFailed = true;
+}
+$keptStatus = $prices->find(1, (int) $auditedPrice['id'], null);
+$check(
+    'failed price status audit keeps the price active',
+    $priceStatusFailed && is_array($keptStatus) && (string) $keptStatus['status'] === 'active'
+);
+
 $check('no ERP invoice was created', (int) $erp->query('SELECT COUNT(*) FROM rateb_invoices')->fetchColumn() === 0);
 $check('Arabic and English catalog strings exist', str_contains((string) file_get_contents($root . '/config/lang/ar.php'), 'his_catalog_intro') && str_contains((string) file_get_contents($root . '/config/lang/en.php'), 'his_price_intro'));
 

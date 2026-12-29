@@ -16,6 +16,8 @@ use Throwable;
  * - The table rejects UPDATE and DELETE through database triggers; this class has no
  *   update or delete method.
  * - Any failure raises HisAuditFailure. Callers must not continue the audited operation.
+ * - If the HIS connection is already in a transaction, the append joins that transaction
+ *   and leaves commit or rollback to the caller.
  */
 final class SensitiveAuditService
 {
@@ -78,6 +80,7 @@ final class SensitiveAuditService
         $userAgent = $userAgent !== null ? mb_substr($userAgent, 0, 255) : null;
 
         $attempt = 0;
+        $nested = $this->his->inTransaction();
         while (true) {
             $attempt++;
             try {
@@ -86,7 +89,9 @@ final class SensitiveAuditService
                     $sensitivity, $payloadJson, $ip, $userAgent
                 );
             } catch (HisAuditFailure $e) {
-                if ($attempt >= self::MAX_ATTEMPTS || !self::isRetryable($e->getPrevious())) {
+                // A deadlock inside a caller-owned HIS transaction already rolled that
+                // transaction back, so retrying the audit alone would leave the data change undone.
+                if ($nested || $attempt >= self::MAX_ATTEMPTS || !self::isRetryable($e->getPrevious())) {
                     throw $e;
                 }
                 usleep(random_int(2000, 20000));
@@ -107,8 +112,11 @@ final class SensitiveAuditService
         ?string $ip,
         ?string $userAgent
     ): array {
+        $ownsTransaction = !$this->his->inTransaction();
         try {
-            $this->his->beginTransaction();
+            if ($ownsTransaction) {
+                $this->his->beginTransaction();
+            }
             $headRow = $this->lockHead($companyId);
             if ($headRow === null) {
                 $this->his->prepare(
@@ -150,9 +158,11 @@ final class SensitiveAuditService
                 'UPDATE his_audit_chain_heads SET last_seq = :seq, last_hash = :hash WHERE company_id = :cid'
             )->execute(['seq' => $entry['chain_seq'], 'hash' => $entry['entry_hash'], 'cid' => $companyId]);
 
-            $this->his->commit();
+            if ($ownsTransaction) {
+                $this->his->commit();
+            }
         } catch (Throwable $e) {
-            if ($this->his->inTransaction()) {
+            if ($ownsTransaction && $this->his->inTransaction()) {
                 try {
                     $this->his->rollBack();
                 } catch (Throwable) {
