@@ -43,6 +43,7 @@ use Rateb\App\His\HisMigrationRunner;
 use Rateb\App\His\HisAccess;
 use Rateb\App\Foundation\HisCostCenterBudgetService;
 use Rateb\App\Core\Database;
+use Rateb\App\Services\MigrationService;
 
 $failed = 0;
 $passed = 0;
@@ -116,11 +117,26 @@ INSERT INTO rateb_fiscal_periods VALUES (2,1,'Mar 2026','2026-03-01','2026-03-31
 SQL);
 $erp->exec((string) file_get_contents($root . '/migrations/300_his_cost_center_mapping.sql'));
 $migration = (string) file_get_contents($root . '/migrations/303_his_cost_center_budgets.sql');
-$erp->exec($migration);
-$erp->exec($migration);
 $approval = (string) file_get_contents($root . '/migrations/304_his_cost_center_budget_approval.sql');
-$erp->exec($approval);
+$approvalSql = preg_replace('/^\s*--.*$/m', '', $approval) ?? $approval;
+$check(
+    'approval migration avoids MariaDB-only IF EXISTS syntax',
+    stripos($approvalSql, 'ADD COLUMN IF NOT EXISTS') === false
+        && stripos($approvalSql, 'DROP INDEX IF EXISTS') === false
+);
+require_once $root . '/app/services/MigrationService.php';
+$migrator = new MigrationService();
+$applySql = new ReflectionMethod($migrator, 'execSqlFile');
+$applySql->setAccessible(true);
+$applySql->invoke($migrator, $erp, $migration);
+$applySql->invoke($migrator, $erp, $migration);
+$applySql->invoke($migrator, $erp, $approval);
+$applySql->invoke($migrator, $erp, $approval);
 $check('cost center budget migrations stay in the ERP database', !str_contains($migration . $approval, 'REFERENCES his_') && $his->query("SHOW TABLES LIKE 'rateb_his_cost_center_budget%'")->fetchColumn() === false);
+$check(
+    'approval migration adds the fiscal period and document columns',
+    (int) $erp->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'rateb_his_cost_center_budgets' AND COLUMN_NAME IN ('fiscal_period_id','doc_id')")->fetchColumn() === 2
+);
 $erp->exec("INSERT INTO rateb_permissions (id, name, slug, module) VALUES (1,'View','accounting.view','accounting'),(2,'Manage','accounting.manage','accounting'),(3,'Post','accounting.post','accounting')");
 $erp->exec("INSERT INTO rateb_roles (id, company_id, name, slug) VALUES (1,1,'acct-a','acct-a'),(2,1,'view-a','view-a'),(3,2,'acct-b','acct-b'),(4,1,'post-a','post-a')");
 $erp->exec('INSERT INTO rateb_user_roles VALUES (7,1),(8,2),(9,1),(11,3),(12,4)');
