@@ -72,18 +72,21 @@ final class HisMigrationGuard
         $privileges = [];
         foreach ($grants as $grant) {
             $grant = (string) $grant;
-            $scope = self::grantScope($grant);
+            // Normalize MariaDB identifier escapes before any schema comparison.
+            $scope = self::normalizeGrantScope(self::grantScope($grant));
+            $schema = self::grantSchemaName($scope);
             $rowPrivileges = self::grantPrivileges($grant);
             if ($scope === '' || $rowPrivileges === []) {
                 continue;
             }
-            if (preg_match('/^\*\.\*$/', $scope) === 1) {
+            if ($scope === '*.*' || $schema === '*') {
                 throw new RuntimeException('his_migrator_privilege_too_broad');
             }
-            if (preg_match('/admin_rateb|admin_control_panel/i', $scope) === 1) {
+            if (preg_match('/admin_rateb|admin_control_panel/i', $schema) === 1
+                || preg_match('/admin_rateb|admin_control_panel/i', $scope) === 1) {
                 throw new RuntimeException('his_migrator_erp_privilege_forbidden');
             }
-            if (preg_match('/^`?admin_his`?\./i', $scope) === 1) {
+            if (strcasecmp($schema, HisDatabase::REQUIRED_NAME) === 0) {
                 $hasHisSchema = true;
                 foreach (self::grantPrivileges($grant) as $privilege) {
                     $privileges[$privilege] = true;
@@ -114,15 +117,32 @@ final class HisMigrationGuard
             return '';
         }
 
-        $scope = trim(str_replace('`', '', $match[1]));
+        return self::normalizeGrantScope($match[1]);
+    }
 
-        // MariaDB SHOW GRANTS escapes "_" and "%" because GRANT treats them as wildcards.
-        // Production admin_his is therefore reported as admin\_his, which must still match.
-        return preg_replace_callback(
-            '/\\\\(.)/s',
-            static fn (array $escaped): string => $escaped[1],
-            $scope
-        ) ?? $scope;
+    /**
+     * MariaDB SHOW GRANTS escapes backslash, underscore, and percent because GRANT treats
+     * underscore and percent as wildcards. Production admin_his is reported as admin\_his
+     * and must be normalized before the schema name is compared.
+     */
+    public static function normalizeGrantScope(string $scope): string
+    {
+        $scope = trim(str_replace(['`', '"'], '', $scope));
+        $normalized = $scope;
+        do {
+            $scope = $normalized;
+            $normalized = str_replace(['\\_', '\\%', '\\\\'], ['_', '%', '\\'], $scope);
+        } while ($normalized !== $scope);
+
+        return $normalized;
+    }
+
+    public static function grantSchemaName(string $scope): string
+    {
+        $scope = self::normalizeGrantScope($scope);
+        $dot = strpos($scope, '.');
+
+        return $dot === false ? $scope : substr($scope, 0, $dot);
     }
 
     /** @return list<string> */

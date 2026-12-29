@@ -111,6 +111,24 @@ $check('guard extracts the MariaDB account name', HisMigrationGuard::accountName
 $check('guard extracts a root account name', HisMigrationGuard::accountName('root@localhost') === 'root');
 $check('guard reads the grant scope without the account name', HisMigrationGuard::grantScope("GRANT SELECT ON `admin_his`.* TO `admin_rateb_his_mig`@`localhost`") === 'admin_his.*');
 $check('guard unescapes the MariaDB SHOW GRANTS form of admin_his', HisMigrationGuard::grantScope("GRANT SELECT ON `admin\\_his`.* TO `admin_rateb_his_mig`@`localhost`") === 'admin_his.*');
+$literalProductionGrant = 'GRANT SELECT, INSERT, UPDATE, CREATE, INDEX, ALTER, TRIGGER ON `admin\_his`.* TO `admin_rateb_his_mig`@`localhost`';
+$check('literal production GRANT keeps the MariaDB underscore escape', str_contains($literalProductionGrant, 'ON `admin\_his`.*'));
+$check('literal production GRANT normalizes admin\_his before scope comparison', HisMigrationGuard::grantScope($literalProductionGrant) === 'admin_his.*'
+    && HisMigrationGuard::grantSchemaName('`admin\_his`.*') === 'admin_his');
+$literalProductionOk = true;
+try {
+    HisMigrationGuard::assertGrants([
+        'GRANT USAGE ON *.* TO `admin_rateb_his_mig`@`localhost` IDENTIFIED BY PASSWORD \'*REDACTED\'',
+        $literalProductionGrant,
+    ]);
+} catch (Throwable $e) {
+    $literalProductionOk = false;
+}
+$check('literal production GRANT ON `admin\_his`.* is accepted', $literalProductionOk);
+$check('doubled MariaDB underscore escape still normalizes to admin_his', HisMigrationGuard::normalizeGrantScope('admin\\\\_his.*') === 'admin_his.*');
+$check('escaped HIS lookalike schema is still refused', $throws(static fn () => HisMigrationGuard::assertGrants([
+    'GRANT SELECT, INSERT, UPDATE, CREATE, INDEX, ALTER, TRIGGER ON `admin\_his\_backup`.* TO `admin_rateb_his_mig`@`localhost`',
+]), 'his_migrator_privilege_insufficient'));
 $guardOk = true;
 try {
     HisMigrationGuard::assertGrants([
@@ -156,12 +174,18 @@ try {
     $live = new PDO('mysql:host=' . $host . ';port=' . $port . ';dbname=admin_his;charset=utf8mb4', $liveUser, $livePass, $options);
     $liveGrants = array_map('strval', $live->query('SHOW GRANTS FOR CURRENT_USER()')->fetchAll(PDO::FETCH_COLUMN) ?: []);
     $liveHisScope = '';
+    $liveRawHisGrant = '';
     foreach ($liveGrants as $liveGrant) {
+        if (str_contains($liveGrant, 'admin_his') || str_contains($liveGrant, 'admin\_his')) {
+            $liveRawHisGrant = $liveGrant;
+        }
         $scope = HisMigrationGuard::grantScope($liveGrant);
-        if (str_starts_with($scope, 'admin_his.')) {
+        if (HisMigrationGuard::grantSchemaName($scope) === 'admin_his') {
             $liveHisScope = $scope;
         }
     }
+    $check('live SHOW GRANTS names the HIS schema in escaped or plain form', $liveRawHisGrant !== ''
+        && (str_contains($liveRawHisGrant, 'ON `admin_his`.*') || str_contains($liveRawHisGrant, 'ON `admin\_his`.*')));
     $check('live SHOW GRANTS for admin_his resolves to the HIS schema', $liveHisScope === 'admin_his.*');
     $liveAccepted = true;
     try {
