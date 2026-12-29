@@ -90,8 +90,15 @@ $check('selected 0005 apply records only that migration', in_array('Applied: 000
 $verify = $runner->verifyApplied('0005');
 $check('verification confirms the 0005 ledger checksum and specialized unit types', in_array('Checksum: match', $verify, true)
     && in_array('Schema: specialized unit types present', $verify, true));
-$check('selecting an already applied migration is refused', $throws(static fn () => $runner->run(true, '0005'), 'his_migration_selection_not_pending')
-    || $throws(static fn () => $runner->assertSelectedPending('0005'), 'his_migration_selection_not_pending'));
+$check('selecting an already applied migration is refused while a later migration is pending', $throws(static fn () => $runner->run(true, '0005'), 'his_migration_selection_not_next')
+    || $throws(static fn () => $runner->assertSelectedPending('0005'), 'his_migration_selection_not_next'));
+$check('version 0006 resolves to the service catalog and price list migration', HisMigrationRunner::normalizeMigrationName('0006') === '0006_his_service_catalog_price_list.php');
+$appliedCatalog = $runner->run(false, '0006_his_service_catalog_price_list.php');
+$check('selected 0006 apply records only that migration', in_array('Applied: 0006_his_service_catalog_price_list.php', $appliedCatalog, true)
+    && (int) $his->query("SELECT COUNT(*) FROM his_schema_migrations WHERE version = '0006_his_service_catalog_price_list.php'")->fetchColumn() === 1
+    && $his->query("SHOW TABLES LIKE 'his_price_list'")->fetchColumn() === 'his_price_list');
+$check('selecting an already applied migration is refused when nothing is pending', $throws(static fn () => $runner->run(true, '0006'), 'his_migration_selection_not_pending')
+    || $throws(static fn () => $runner->assertSelectedPending('0006'), 'his_migration_selection_not_pending'));
 
 $erp = new PDO('mysql:host=' . $host . ';port=' . $port . ';dbname=' . $erpDb . ';charset=utf8mb4', $user, $password, $options);
 $check('ERP disposable database stays empty', (int) $erp->query('SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()')->fetchColumn() === 0);

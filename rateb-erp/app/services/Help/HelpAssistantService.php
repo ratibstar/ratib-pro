@@ -338,6 +338,8 @@ final class HelpAssistantService
             'كيف أوزع التكاليف الصحية على الوحدات الطبية؟',
             'كيف أنقل مبلغاً بين قسمين صحيين؟',
             'كيف أضع ميزانية لمركز تكلفة صحي؟',
+            'كيف أضيف خدمة إلى دليل الخدمات الصحية؟',
+            'كيف أحدد سعر خدمة في منشأة؟',
         ];
     }
 
@@ -363,6 +365,8 @@ final class HelpAssistantService
             'How do I allocate healthcare costs to medical units?',
             'How do I create an interdepartmental healthcare entry?',
             'How do I set a yearly healthcare budget?',
+            'How do I add a healthcare service to the catalog?',
+            'How do I set a cash or insurance healthcare price?',
         ];
     }
 }

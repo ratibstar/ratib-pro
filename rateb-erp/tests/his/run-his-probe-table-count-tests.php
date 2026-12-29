@@ -143,7 +143,7 @@ try {
     $visibleToApp = $grantor->query(
         "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = 'admin_his'"
     )->fetchColumn();
-    $assert((int) $visibleToApp === 10, 'grantor sees all 10 admin_his tables, including the migration ledger');
+    $assert((int) $visibleToApp === 12, 'grantor sees all 12 admin_his tables, including the migration ledger');
 
     $app = new PDO(
         'mysql:host=' . $host . ';port=' . $port . ';dbname=admin_his;charset=utf8mb4',
@@ -188,8 +188,8 @@ try {
     $healthy = HisDatabase::probe();
     $assert(($healthy['connected'] ?? false) === true, 'healthy HIS connection is reported connected');
     $assert(($healthy['verified_name'] ?? '') === 'admin_his', 'healthy probe verifies admin_his');
-    $assert(($healthy['table_count'] ?? null) === 9, 'healthy connection reports 9 operational tables');
-    $assert(($healthy['operational_table_target'] ?? null) === 9, 'operational table target is 9');
+    $assert(($healthy['table_count'] ?? null) === 11, 'healthy connection reports 11 operational tables');
+    $assert(($healthy['operational_table_target'] ?? null) === 11, 'operational table target is 11');
     $assert(($healthy['operational_tables_complete'] ?? false) === true, 'healthy connection reports the operational tables complete');
     $assert(($healthy['blocked_reason'] ?? null) === null, 'missing ledger visibility does not block the probe');
     $assert(($healthy['erp_database'] ?? '') !== 'admin_his', 'probe keeps the ERP database name separate');
@@ -199,7 +199,7 @@ try {
     $missing = HisDatabase::probe();
     $assert(($missing['connected'] ?? false) === true, 'missing operational table does not masquerade as a connection failure');
     $assert(($missing['verified_name'] ?? '') === 'admin_his', 'missing operational table still verifies admin_his');
-    $assert(($missing['table_count'] ?? null) === 8, 'missing operational table is detected as 8 of 9');
+    $assert(($missing['table_count'] ?? null) === 10, 'missing operational table is detected as 10 of 11');
     $assert(($missing['operational_tables_complete'] ?? true) === false, 'missing operational table is reported incomplete');
 } catch (Throwable $e) {
     $assert(false, 'probe table-count setup: ' . $e->getMessage());

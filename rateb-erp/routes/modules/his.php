@@ -10,6 +10,8 @@ use Rateb\App\Controllers\Company\HisCostCenterMappingController;
 use Rateb\App\Controllers\Company\HisMasterDataController;
 use Rateb\App\Controllers\Company\HisNotificationController;
 use Rateb\App\Controllers\Company\HisPractitionerController;
+use Rateb\App\Controllers\Company\HisPriceListController;
+use Rateb\App\Controllers\Company\HisServiceCatalogController;
 
 require_once RATEB_ROOT . '/routes/middleware-helpers.php';
 
@@ -51,4 +53,8 @@ foreach ([$app('his'), '/admin/his', '/admin/ops/his'] as $hisBase) {
     $router->post($hisBase . '/practitioners/revoke-facility', [HisPractitionerController::class, 'revokeFacility'], $hisMw);
     $router->post($hisBase . '/practitioners/assign-unit', [HisPractitionerController::class, 'assignUnit'], $hisMw);
     $router->post($hisBase . '/practitioners/revoke-unit', [HisPractitionerController::class, 'revokeUnit'], $hisMw);
+    $router->post($hisBase . '/service-catalog/save', [HisServiceCatalogController::class, 'save'], $hisMw);
+    $router->post($hisBase . '/service-catalog/status', [HisServiceCatalogController::class, 'status'], $hisMw);
+    $router->post($hisBase . '/price-list/save', [HisPriceListController::class, 'save'], $hisMw);
+    $router->post($hisBase . '/price-list/status', [HisPriceListController::class, 'status'], $hisMw);
 }

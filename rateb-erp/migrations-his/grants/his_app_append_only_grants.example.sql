@@ -25,6 +25,8 @@ GRANT SELECT, INSERT, UPDATE ON `{HIS_DB}`.`his_audit_chain_heads` TO '{HIS_APP_
 -- Foundation data managed by the application.
 GRANT SELECT, INSERT, UPDATE ON `{HIS_DB}`.`his_org_units` TO '{HIS_APP_USER}'@'{HIS_APP_HOST}';
 GRANT SELECT, INSERT, UPDATE ON `{HIS_DB}`.`his_master_data` TO '{HIS_APP_USER}'@'{HIS_APP_HOST}';
+GRANT SELECT, INSERT, UPDATE ON `{HIS_DB}`.`his_service_catalog` TO '{HIS_APP_USER}'@'{HIS_APP_HOST}';
+GRANT SELECT, INSERT, UPDATE ON `{HIS_DB}`.`his_price_list` TO '{HIS_APP_USER}'@'{HIS_APP_HOST}';
 GRANT SELECT, INSERT, UPDATE ON `{HIS_DB}`.`his_practitioners` TO '{HIS_APP_USER}'@'{HIS_APP_HOST}';
 GRANT SELECT, INSERT, DELETE ON `{HIS_DB}`.`his_practitioner_facilities` TO '{HIS_APP_USER}'@'{HIS_APP_HOST}';
 GRANT SELECT, INSERT, DELETE ON `{HIS_DB}`.`his_practitioner_units` TO '{HIS_APP_USER}'@'{HIS_APP_HOST}';

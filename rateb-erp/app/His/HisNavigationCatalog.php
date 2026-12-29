@@ -52,7 +52,7 @@ final class HisNavigationCatalog
                 self::item('foundation', 'his_nav_foundation', 'network', self::EXISTING, 'his/foundation'),
                 self::item('clinics-units', 'his_nav_clinics_units', 'door-open', self::EXISTING, 'his/facility'),
                 self::item('wards-rooms', 'his_nav_wards_rooms', 'bed-double', self::EXISTING, 'his/facility', $inpatient),
-                self::item('service-catalog', 'his_nav_service_catalog', 'clipboard-list', self::PLANNED),
+                self::item('service-catalog', 'his_nav_service_catalog', 'clipboard-list', self::EXISTING, 'his/service-catalog'),
             ]),
             self::group('patients', 'his_nav_group_patients', 'users', $all, [
                 self::item('patients', 'his_nav_patients', 'id-card', self::PARTIAL, 'his/patients'),
@@ -144,7 +144,7 @@ final class HisNavigationCatalog
             self::group('revenue', 'his_nav_group_revenue', 'receipt', $billing, [
                 self::item('cost-center-mapping', 'his_nav_cost_center_mapping', 'network', self::EXISTING, 'his/cost-center-mapping'),
                 self::item('billing', 'his_nav_billing', 'receipt', self::PARTIAL, 'his/billing'),
-                self::item('price-list', 'his_nav_price_list', 'clipboard-list', self::PLANNED),
+                self::item('price-list', 'his_nav_price_list', 'clipboard-list', self::EXISTING, 'his/price-list'),
                 self::item('charge-capture', 'his_nav_charge_capture', 'file-spreadsheet', self::PLANNED),
                 self::erp('cash-invoices', 'his_nav_cash_invoices', 'banknote', 'accounting', 'accounting'),
                 self::erp('payments', 'his_nav_payments', 'wallet', 'cash-vouchers', 'accounting'),

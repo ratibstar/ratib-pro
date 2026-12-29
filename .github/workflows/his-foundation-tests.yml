@@ -16,6 +16,8 @@ on:
       - 'rateb-erp/app/controllers/Company/HisAuditController.php'
       - 'rateb-erp/app/controllers/Company/HisApprovalController.php'
       - 'rateb-erp/app/controllers/Company/HisMasterDataController.php'
+      - 'rateb-erp/app/controllers/Company/HisServiceCatalogController.php'
+      - 'rateb-erp/app/controllers/Company/HisPriceListController.php'
       - 'rateb-erp/app/controllers/Company/HisCostCenterMappingController.php'
       - 'rateb-erp/app/controllers/Company/HisCostCenterReportController.php'
       - 'rateb-erp/app/controllers/Company/HisCostAllocationController.php'
@@ -74,6 +76,8 @@ on:
       - 'rateb-erp/app/controllers/Company/HisAuditController.php'
       - 'rateb-erp/app/controllers/Company/HisApprovalController.php'
       - 'rateb-erp/app/controllers/Company/HisMasterDataController.php'
+      - 'rateb-erp/app/controllers/Company/HisServiceCatalogController.php'
+      - 'rateb-erp/app/controllers/Company/HisPriceListController.php'
       - 'rateb-erp/app/controllers/Company/HisCostCenterMappingController.php'
       - 'rateb-erp/app/controllers/Company/HisCostCenterReportController.php'
       - 'rateb-erp/app/controllers/Company/HisCostAllocationController.php'
@@ -248,6 +252,14 @@ jobs:
         working-directory: rateb-erp
         run: php tests/foundation/run-his-cost-center-budget-route-tests.php
 
+      - name: HIS service catalog and price list (isolated test databases)
+        working-directory: rateb-erp
+        run: php tests/foundation/run-his-price-list-tests.php
+
+      - name: HIS service catalog and price list routes
+        working-directory: rateb-erp
+        run: php tests/foundation/run-his-price-list-route-tests.php
+
       - name: Cost-center ownership across companies and branches (isolated test database)
         working-directory: rateb-erp
         run: php tests/foundation/run-cost-center-ownership-tests.php
@@ -415,6 +427,14 @@ jobs:
       - name: HIS cost center budget routes on MariaDB 10.11.18
         working-directory: rateb-erp
         run: php tests/foundation/run-his-cost-center-budget-route-tests.php
+
+      - name: HIS service catalog and price list on MariaDB 10.11.18
+        working-directory: rateb-erp
+        run: php tests/foundation/run-his-price-list-tests.php
+
+      - name: HIS service catalog and price list routes on MariaDB 10.11.18
+        working-directory: rateb-erp
+        run: php tests/foundation/run-his-price-list-route-tests.php
 
       - name: Cost-center ownership on MariaDB 10.11.18
         working-directory: rateb-erp
