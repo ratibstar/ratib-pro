@@ -43,7 +43,9 @@ final class HisDatabase
         'his_practitioner_facilities',
         'his_practitioner_units',
         'his_practitioners',
+        'his_price_list',
         'his_sensitive_audit_log',
+        'his_service_catalog',
         'his_user_unit_assignments',
     ];
 

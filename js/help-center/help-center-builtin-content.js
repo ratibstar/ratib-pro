@@ -2488,6 +2488,48 @@ window.HELP_CENTER_BUILTIN_BY_SLUG = {
             difficulty_level: 'beginner',
             views_count: 0,
             updated_at: '2026-12-28'
+        },
+        {
+            id: 'builtin-healthcare-practitioners-13',
+            category_slug: 'healthcare-practitioners',
+            title: 'Healthcare service catalog in RATEB ERP',
+            overview: 'How to add a company service before pricing it. Patient charts stay closed.',
+            content:
+            '<h2>What this screen does</h2>' +
+            '<p>The service catalog stores company services with a code, a name, and an optional category from master data. Scheduling, ordering, and billing will share these services later. This screen does not capture charges or create an invoice.</p>' +
+            '<h2>Who can open it</h2>' +
+            '<p>Open the healthcare system, then Service catalog. Management needs foundation administration permission. The platform administrator chooses one company first.</p>' +
+            '<h2>Steps</h2>' +
+            '<ol><li>Open the healthcare system, then Service catalog.</li><li>Add a code, a name, and an optional category.</li><li>Save the service, or deactivate it when needed.</li></ol>' +
+            '<h2>بالعربية</h2>' +
+            '<p>دليل الخدمات يحفظ خدمات الشركة برمز واسم وتصنيف اختياري. لا يلتقط رسوماً ولا ينشئ فاتورة.</p>' +
+            '<p>افتح النظام الصحي ثم دليل الخدمات. الإدارة تحتاج صلاحية إدارة الأساس.</p>' +
+            '<ol><li>افتح النظام الصحي ثم دليل الخدمات.</li><li>أضف رمزاً واسماً وتصنيفاً اختيارياً.</li><li>احفظ الخدمة أو عطّلها عند الحاجة.</li></ol>',
+            estimated_time: 4,
+            difficulty_level: 'beginner',
+            views_count: 0,
+            updated_at: '2026-12-29'
+        },
+        {
+            id: 'builtin-healthcare-practitioners-14',
+            category_slug: 'healthcare-practitioners',
+            title: 'Facility price list in RATEB ERP',
+            overview: 'How to set a facility price by service and payer class. Invoices stay in ERP.',
+            content:
+            '<h2>What this screen does</h2>' +
+            '<p>The price list sets a facility price for each service and payer class. The two classes are cash and insurance. The amount is stored in SAR before tax. ERP applies tax later when the invoice is issued.</p>' +
+            '<h2>Who can open it</h2>' +
+            '<p>Open the healthcare system, then Price list. Viewing is available to foundation administration or billing finalize. Saving needs foundation administration permission.</p>' +
+            '<h2>Steps</h2>' +
+            '<ol><li>Open the healthcare system, then Price list.</li><li>Choose the facility, the service, and the payer class.</li><li>Enter the amount in SAR and save the price.</li></ol>' +
+            '<h2>بالعربية</h2>' +
+            '<p>قائمة الأسعار تحدد سعر المنشأة لكل خدمة وتصنيف دافع: نقدي أو تأمين. المبلغ يُحفظ بالريال قبل الضريبة.</p>' +
+            '<p>افتح النظام الصحي ثم قائمة الأسعار. الحفظ يحتاج صلاحية إدارة الأساس.</p>' +
+            '<ol><li>افتح النظام الصحي ثم قائمة الأسعار.</li><li>اختر المنشأة والخدمة وتصنيف الدافع.</li><li>أدخل المبلغ بالريال واحفظ السعر.</li></ol>',
+            estimated_time: 4,
+            difficulty_level: 'beginner',
+            views_count: 0,
+            updated_at: '2026-12-29'
         }
     ]
 };

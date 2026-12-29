@@ -450,6 +450,8 @@
         { id: 'his_cost_allocation', label: 'HIS cost allocation', hc: { categorySlugs: ['healthcare-practitioners'], filter: function(t) { return /Healthcare cost allocation|توزيع التكاليف الصحية/i.test(t.title || ''); } } },
         { id: 'his_interdepartment', label: 'HIS interdepartmental entries', hc: { categorySlugs: ['healthcare-practitioners'], filter: function(t) { return /Interdepartmental healthcare|قيود التوزيع بين الأقسام/i.test(t.title || ''); } } },
         { id: 'his_cost_center_budget', label: 'HIS cost center budget', hc: { categorySlugs: ['healthcare-practitioners'], filter: function(t) { return /Healthcare cost center budget|ميزانية مراكز التكلفة الصحية/i.test(t.title || ''); } } },
+        { id: 'his_service_catalog', label: 'HIS service catalog', hc: { categorySlugs: ['healthcare-practitioners'], filter: function(t) { return /Healthcare service catalog|دليل الخدمات الصحية/i.test(t.title || ''); } } },
+        { id: 'his_price_list', label: 'HIS price list', hc: { categorySlugs: ['healthcare-practitioners'], filter: function(t) { return /Facility price list|قائمة أسعار المنشأة/i.test(t.title || ''); } } },
         { id: 'reports', label: 'Reports', hc: { categoryIds: ['8'] } },
         { id: 'visa', label: 'Visa', hc: { categoryIds: ['4', '6'] } },
         {

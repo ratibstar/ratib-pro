@@ -345,8 +345,8 @@ $hisTables = $his->query('SELECT TABLE_NAME FROM information_schema.TABLES WHERE
 sort($hisTables);
 $expectedHisTables = [
     'his_audit_chain_heads', 'his_foundation_files', 'his_master_data', 'his_org_units',
-    'his_practitioner_facilities', 'his_practitioner_units', 'his_practitioners', 'his_schema_migrations',
-    'his_sensitive_audit_log', 'his_user_unit_assignments',
+    'his_practitioner_facilities', 'his_practitioner_units', 'his_practitioners', 'his_price_list',
+    'his_schema_migrations', 'his_sensitive_audit_log', 'his_service_catalog', 'his_user_unit_assignments',
 ];
 sort($expectedHisTables);
 $check('HIS database holds only HIS-owned tables', $hisTables === $expectedHisTables);

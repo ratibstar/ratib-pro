@@ -204,7 +204,7 @@ HIS migrations have no down command. `0005` only expands `his_org_units.unit_typ
 - **Verify:**
   - `SHOW TABLES FROM admin_his;` lists exactly `his_audit_chain_heads`, `his_foundation_files`,
     `his_master_data`, `his_org_units`, `his_practitioner_facilities`, `his_practitioner_units`, `his_practitioners`,
-    `his_schema_migrations`, `his_sensitive_audit_log` and `his_user_unit_assignments`.
+    `his_price_list`, `his_schema_migrations`, `his_sensitive_audit_log`, `his_service_catalog` and `his_user_unit_assignments`.
     Practitioner tables come from `0003_his_practitioners.php` and `0004_his_practitioner_units.php` and are not applied until those migrations are approved.
   - `SHOW TRIGGERS FROM admin_his;` lists `his_sensitive_audit_no_update`,
     `his_sensitive_audit_no_delete`, `his_audit_chain_heads_no_delete` and
@@ -220,6 +220,8 @@ HIS migrations have no down command. `0005` only expands `his_org_units.unit_typ
    | `his_audit_chain_heads` | SELECT, INSERT, UPDATE |
    | `his_org_units` | SELECT, INSERT, UPDATE |
    | `his_master_data` | SELECT, INSERT, UPDATE |
+   | `his_service_catalog` | SELECT, INSERT, UPDATE |
+   | `his_price_list` | SELECT, INSERT, UPDATE |
    | `his_practitioners` | SELECT, INSERT, UPDATE |
    | `his_practitioner_facilities` | SELECT, INSERT, DELETE |
    | `his_practitioner_units` | SELECT, INSERT, DELETE |

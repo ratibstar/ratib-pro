@@ -216,7 +216,9 @@ $assert(str_contains($hisDatabaseSource, "'his_audit_chain_heads'")
     && str_contains($hisDatabaseSource, "'his_practitioner_facilities'")
     && str_contains($hisDatabaseSource, "'his_practitioner_units'")
     && str_contains($hisDatabaseSource, "'his_sensitive_audit_log'")
-    && str_contains($hisDatabaseSource, "'his_user_unit_assignments'"), 'probe operational table list names the foundation tables');
+    && str_contains($hisDatabaseSource, "'his_user_unit_assignments'")
+    && str_contains($hisDatabaseSource, "'his_service_catalog'")
+    && str_contains($hisDatabaseSource, "'his_price_list'"), 'probe operational table list names the foundation tables');
 $assert(str_contains($hisDatabaseSource, 'TABLE_NAME IN'), 'probe counts the operational table names');
 $assert(!str_contains($hisDatabaseSource, "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = :schema"), 'probe no longer counts every visible admin_his table');
 $operationalBlock = '';

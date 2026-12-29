@@ -169,4 +169,22 @@ return [
         'a_en' => 'Open Accounting, then Healthcare cost center budget. Choose the facility and fiscal period, enter the mapped cost center, account, and amount, save, submit, and approve. The screen compares the approved budget with posted amounts by facility, medical unit, and cost center. The existing account budget stays unchanged.',
         'keywords' => ['ميزانية مراكز التكلفة', 'healthcare cost center budget', 'cost center budget'],
     ],
+    [
+        'id' => 'faq-his-service-catalog',
+        'module' => 'his',
+        'q_ar' => 'كيف أضيف خدمة إلى دليل الخدمات الصحية؟',
+        'q_en' => 'How do I add a healthcare service to the catalog?',
+        'a_ar' => 'افتح النظام الصحي ثم دليل الخدمات. أضف رمزاً واسماً وتصنيفاً اختيارياً من البيانات الرئيسية. الدليل لا ينشئ فاتورة ولا يفتح ملف مريض.',
+        'a_en' => 'Open the healthcare system, then Service catalog. Add a code, a name, and an optional category from master data. The catalog does not create an invoice or open a patient chart.',
+        'keywords' => ['دليل الخدمات', 'service catalog', 'healthcare service'],
+    ],
+    [
+        'id' => 'faq-his-price-list',
+        'module' => 'his',
+        'q_ar' => 'كيف أحدد سعر خدمة في منشأة؟',
+        'q_en' => 'How do I set a cash or insurance healthcare price?',
+        'a_ar' => 'افتح النظام الصحي ثم قائمة الأسعار. اختر المنشأة والخدمة وتصنيف الدافع نقدي أو تأمين، وأدخل المبلغ بالريال. الحفظ يحتاج صلاحية إدارة الأساس. الضريبة تُطبَّق لاحقاً عند إصدار فاتورة نظام رتب.',
+        'a_en' => 'Open the healthcare system, then Price list. Choose the facility, the service, and the cash or insurance payer class, and enter the amount in SAR. Saving needs foundation administration permission. Tax is applied later when ERP issues the invoice.',
+        'keywords' => ['قائمة الأسعار', 'price list', 'payer class', 'facility price'],
+    ],
 ];

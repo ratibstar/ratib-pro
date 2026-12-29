@@ -168,6 +168,36 @@ $budgetAnswerAr = $assistant->ask($budgetQuestionAr, ['locale' => 'ar', 'route' 
 $check('intelligent assistant answers the cost center budget in Arabic', ($budgetAnswerAr['has_answer'] ?? false) === true && (string) ($budgetAnswerAr['article']['slug'] ?? '') === 'his-cost-center-budget' && in_array($budgetQuestionAr, $bootAr['quick'] ?? [], true));
 $check('chat board and seed cover the cost center budget', str_contains($chat, 'builtin-healthcare-practitioners-12') && str_contains($chat, 'Healthcare cost center budget in RATEB ERP') && str_contains($widget, "id: 'his_cost_center_budget'") && str_contains($seed, 'healthcare-his-cost-center-budget'));
 $check('RATEB AI instructions describe the cost center budget', str_contains($agent, 'The healthcare cost center budget sets an amount') && str_contains($agent, 'accounting post permission'));
+$catalog = $articles['his-service-catalog'] ?? null;
+$catalogWhat = (string) ($catalog['sections']['what']['en'] ?? '');
+$check('help center publishes the service catalog guide', is_array($catalog) && str_contains($catalogWhat, 'company services') && str_contains($catalogWhat, 'does not capture charges') && str_contains($catalogWhat, 'foundation administration permission'));
+$check('help center FAQ covers the service catalog', in_array('faq-his-service-catalog', $faqIds, true));
+foreach (['admin/his/service-catalog', 'admin/ops/his/service-catalog', 'his/service-catalog'] as $catalogRoute) {
+    $catalogContext = $context->forRoute($catalogRoute);
+    $check("{$catalogRoute} suggests the service catalog guide first", $context->resolveModuleSlug($catalogRoute) === 'his' && (string) ($catalogContext['suggestions'][0]['slug'] ?? '') === 'his-service-catalog');
+}
+$catalogQuestion = 'How do I add a healthcare service to the catalog?';
+$catalogAnswer = $assistant->ask($catalogQuestion, ['locale' => 'en', 'route' => 'admin/his/service-catalog']);
+$check('intelligent assistant answers the service catalog in English', ($catalogAnswer['has_answer'] ?? false) === true && (string) ($catalogAnswer['article']['slug'] ?? '') === 'his-service-catalog' && in_array($catalogQuestion, $quick, true));
+$catalogQuestionAr = 'كيف أضيف خدمة إلى دليل الخدمات الصحية؟';
+$catalogAnswerAr = $assistant->ask($catalogQuestionAr, ['locale' => 'ar', 'route' => 'admin/his/service-catalog']);
+$check('intelligent assistant answers the service catalog in Arabic', ($catalogAnswerAr['has_answer'] ?? false) === true && (string) ($catalogAnswerAr['article']['slug'] ?? '') === 'his-service-catalog' && in_array($catalogQuestionAr, $bootAr['quick'] ?? [], true));
+$price = $articles['his-price-list'] ?? null;
+$priceWhat = (string) ($price['sections']['what']['en'] ?? '');
+$check('help center publishes the facility price list guide', is_array($price) && str_contains($priceWhat, 'facility price') && str_contains($priceWhat, 'cash and insurance') && str_contains($priceWhat, 'before tax'));
+$check('help center FAQ covers the price list', in_array('faq-his-price-list', $faqIds, true));
+foreach (['admin/his/price-list', 'admin/ops/his/price-list', 'his/price-list'] as $priceRoute) {
+    $priceContext = $context->forRoute($priceRoute);
+    $check("{$priceRoute} suggests the price list guide first", $context->resolveModuleSlug($priceRoute) === 'his' && (string) ($priceContext['suggestions'][0]['slug'] ?? '') === 'his-price-list');
+}
+$priceQuestion = 'How do I set a cash or insurance healthcare price?';
+$priceAnswer = $assistant->ask($priceQuestion, ['locale' => 'en', 'route' => 'admin/his/price-list']);
+$check('intelligent assistant answers the price list in English', ($priceAnswer['has_answer'] ?? false) === true && (string) ($priceAnswer['article']['slug'] ?? '') === 'his-price-list' && in_array($priceQuestion, $quick, true));
+$priceQuestionAr = 'كيف أحدد سعر خدمة في منشأة؟';
+$priceAnswerAr = $assistant->ask($priceQuestionAr, ['locale' => 'ar', 'route' => 'admin/his/price-list']);
+$check('intelligent assistant answers the price list in Arabic', ($priceAnswerAr['has_answer'] ?? false) === true && (string) ($priceAnswerAr['article']['slug'] ?? '') === 'his-price-list' && in_array($priceQuestionAr, $bootAr['quick'] ?? [], true));
+$check('chat board and seed cover the service catalog and price list', str_contains($chat, 'builtin-healthcare-practitioners-13') && str_contains($chat, 'Healthcare service catalog in RATEB ERP') && str_contains($chat, 'builtin-healthcare-practitioners-14') && str_contains($chat, 'Facility price list in RATEB ERP') && str_contains($widget, "id: 'his_service_catalog'") && str_contains($widget, "id: 'his_price_list'") && str_contains($seed, 'healthcare-his-service-catalog') && str_contains($seed, 'healthcare-his-price-list'));
+$check('RATEB AI instructions describe the service catalog and price list', str_contains($agent, 'The healthcare service catalog stores company services') && str_contains($agent, 'The facility price list sets a facility price'));
 $check('clinical charts stay closed', HisAccess::clinicalOpen() === false);
 
 echo $failed === 0 ? "ALL PASSED ({$passed})\n" : "FAILED {$failed} / " . ($passed + $failed) . "\n";

@@ -103,6 +103,21 @@ final class HisAccess
         if ($slug === 'notifications') {
             return self::canOpenShell();
         }
+        if ($slug === 'price-list') {
+            if (!self::canOpenShell()) {
+                return false;
+            }
+            if (self::platformAdminShell()) {
+                return true;
+            }
+            $ctx = self::context();
+            $authz = self::authorizer();
+
+            return $ctx !== null && $authz !== null && (
+                $authz->can($ctx['user_id'], $ctx['company_id'], 'his.foundation.admin', $ctx['branch_id'])
+                || $authz->can($ctx['user_id'], $ctx['company_id'], 'his.billing.finalize', $ctx['branch_id'])
+            );
+        }
         $permission = HisModuleCatalog::permissionFor($slug);
         if ($permission === null || !self::canOpenShell()) {
             return false;
