@@ -169,9 +169,22 @@ Optional: `HIS_MIGRATE_SSH_PORT` (default `22`), `HIS_MIGRATE_REMOTE_BASE` (defa
 **Environment protection**
 
 1. Create GitHub Environment `his-production-migrations`.
-2. Enable **Required reviewers**.
+2. Required reviewer: `ratibstar`.
 3. Restrict deployment branches to `main`. The workflow jobs also refuse any ref other than `main`.
-4. Do not put migrator passwords in the repository, workflow file, tickets, or chat.
+4. Disable **Prevent self-review** so the sole required reviewer can approve a manually triggered apply.
+5. Disable **Allow administrators to bypass configured protection rules**.
+6. Do not put migrator passwords in the repository, workflow file, tickets, or chat.
+
+**Cursor Cloud Agent GitHub administration**
+
+Cursor Cloud Agents can configure this environment and verify repository secret names when a fine-grained GitHub personal access token is stored as a Cursor Runtime Secret named exactly `GH_TOKEN`. Do not paste the token into chat, tickets, Git, or workflow files.
+
+1. Create a fine-grained token at GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens.
+2. Resource owner: `ratibstar`. Repository access: only `ratibstar/ratib-pro`.
+3. Repository permissions: **Administration** read and write, **Secrets** read, **Actions** read. GitHub adds **Metadata** read automatically.
+4. In the Cursor dashboard, open Cloud Agents → Secrets and add a **Runtime Secret** named `GH_TOKEN`. Prefer a personal secret. Start a new Cloud Agent after saving; an already running agent does not receive a newly added secret.
+5. Future agents must authenticate `gh` with `GH_TOKEN`, never print the token, and never fall back to `cursor[bot]` for environment updates or secret-name listing. `cursor[bot]` has Administration read only and no Secrets access.
+6. Authorized GitHub administration for this rollout is limited to environment protection and secret-name verification. It does not authorize triggering **HIS Production Migrations**, SSH checks, dry-run, apply, or production database changes.
 
 **Usage**
 

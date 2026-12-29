@@ -63,6 +63,9 @@ $check(str_contains($ssh, '167.233.71.107') && str_contains($ssh, 'documented pr
 $check(str_contains($remote, 'RATEB_ENV=production'), 'remote helper forces the production environment so apply fail-closes');
 $check(str_contains($cli, 'RATEB_HIS_MIGRATE_ALLOW_PRODUCTION') && str_contains($cli, '$readOnly'), 'production apply still requires the approval flag');
 $check(str_contains($runbook, 'his-production-migrations') && str_contains($runbook, 'HIS_MIGRATE_SSH_PRIVATE_KEY'), 'runbook documents the protected environment and required secrets');
+$check(str_contains($runbook, 'Required reviewer: `ratibstar`') && str_contains($runbook, 'Prevent self-review') && str_contains($runbook, 'Allow administrators to bypass configured protection rules'), 'runbook documents reviewer, self-review, and administrator bypass settings');
+$check(str_contains($runbook, 'GH_TOKEN') && str_contains($runbook, 'Runtime Secret') && str_contains($runbook, 'cursor[bot]'), 'runbook documents Cursor GH_TOKEN administration without exposing a token value');
+$check(!preg_match('/github_pat_|ghp_[A-Za-z0-9]/', $runbook), 'runbook contains no GitHub token value');
 $check(str_contains($runbook, 'Emergency stop') && str_contains($runbook, 'Rollback'), 'runbook documents emergency stop and rollback');
 
 $missing = [];

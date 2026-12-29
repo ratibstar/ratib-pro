@@ -49,6 +49,7 @@ $check(str_contains($agent, 'his_migrator_user_required') && str_contains($agent
 $runbook = (string) file_get_contents($repo . '/docs/his/HIS-PRODUCTION-ROLLOUT-RUNBOOK.md');
 $check(str_contains($runbook, 'his-migrate-preflight.php') && str_contains($runbook, 'prove the migrator account is missing'), 'runbook separates a missing shell variable from a missing database account');
 $check(str_contains($runbook, 'his-production-migrations') && str_contains($runbook, 'admin_rateb_his_mig'), 'runbook documents the approved production migration workflow and dedicated migrator account');
+$check(str_contains($runbook, 'GH_TOKEN') && str_contains($runbook, 'Required reviewer: `ratibstar`'), 'runbook documents Cursor GitHub administration and the required environment reviewer');
 
 echo $failed === 0 ? "ALL PASSED ({$passed})\n" : "FAILED {$failed} / " . ($passed + $failed) . "\n";
 exit($failed === 0 ? 0 : 1);
