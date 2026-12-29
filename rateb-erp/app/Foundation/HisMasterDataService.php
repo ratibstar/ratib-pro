@@ -221,7 +221,7 @@ final class HisMasterDataService
 
     public static function containsSensitive(string $text): bool
     {
-        return preg_match('/patient|diagnos|mrn|password|token|secret|credential|clinical|chart/i', $text) === 1;
+        return preg_match('/\b(?:patients?|diagnos(?:e|ed|es|is|tic|tics)?|mrn|passwords?|tokens?|secrets?|credentials?|clinical|charts?)\b/i', $text) === 1;
     }
 
     /**

@@ -263,6 +263,10 @@ jobs:
         working-directory: rateb-erp
         run: php tests/foundation/run-his-price-list-route-tests.php
 
+      - name: HIS service catalog and price list HTTP
+        working-directory: rateb-erp
+        run: php tests/foundation/run-his-price-list-http-tests.php
+
       - name: Cost-center ownership across companies and branches (isolated test database)
         working-directory: rateb-erp
         run: php tests/foundation/run-cost-center-ownership-tests.php
@@ -439,6 +443,10 @@ jobs:
       - name: HIS service catalog and price list routes on MariaDB 10.11.18
         working-directory: rateb-erp
         run: php tests/foundation/run-his-price-list-route-tests.php
+
+      - name: HIS service catalog and price list HTTP on MariaDB 10.11.18
+        working-directory: rateb-erp
+        run: php tests/foundation/run-his-price-list-http-tests.php
 
       - name: Cost-center ownership on MariaDB 10.11.18
         working-directory: rateb-erp

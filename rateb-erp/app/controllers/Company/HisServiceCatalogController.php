@@ -58,11 +58,20 @@ final class HisServiceCatalogController extends Controller
         $filters = ['status' => trim((string) ($_GET['status'] ?? ''))];
         $rows = [];
         $categories = [];
+        $detail = null;
         $blocked = null;
         try {
             $service = $this->service();
             $rows = $service->list($ctx['company_id'], $filters);
             $categories = $service->categories($ctx['company_id']);
+            $detailId = (int) ($_GET['id'] ?? 0);
+            if ($detailId > 0) {
+                $detail = $service->find($ctx['company_id'], $detailId);
+                if ($detail === null) {
+                    $this->notFound();
+                    return;
+                }
+            }
         } catch (Throwable) {
             $blocked = 'unavailable';
         }
@@ -76,6 +85,7 @@ final class HisServiceCatalogController extends Controller
             'filters' => $filters,
             'rows' => $rows,
             'categories' => $categories,
+            'detail' => $detail,
             'canManage' => !empty($gate['platform']) || $this->canManage($ctx),
             'blocked' => $blocked,
             'saved' => isset($_GET['saved']) && (string) $_GET['saved'] === '1',

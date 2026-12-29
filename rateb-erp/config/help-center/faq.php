@@ -174,8 +174,8 @@ return [
         'module' => 'his',
         'q_ar' => 'كيف أضيف خدمة إلى دليل الخدمات الصحية؟',
         'q_en' => 'How do I add a healthcare service to the catalog?',
-        'a_ar' => 'افتح النظام الصحي ثم دليل الخدمات. أضف رمزاً واسماً وتصنيفاً اختيارياً من البيانات الرئيسية. الدليل لا ينشئ فاتورة ولا يفتح ملف مريض.',
-        'a_en' => 'Open the healthcare system, then Service catalog. Add a code, a name, and an optional category from master data. The catalog does not create an invoice or open a patient chart.',
+        'a_ar' => 'افتح النظام الصحي ثم دليل الخدمات. أضف رمزاً واسماً وتصنيفاً اختيارياً من البيانات الرئيسية. يمكن فتح خدمة قائمة لتصحيح الاسم أو التصنيف، ويبقى الرمز كما هو. الدليل لا ينشئ فاتورة ولا يفتح ملف مريض.',
+        'a_en' => 'Open the healthcare system, then Service catalog. Add a code, a name, and an optional category from master data. Open an existing service to correct its name or category. The code stays the same. The catalog does not create an invoice or open a patient chart.',
         'keywords' => ['دليل الخدمات', 'service catalog', 'healthcare service'],
     ],
     [
