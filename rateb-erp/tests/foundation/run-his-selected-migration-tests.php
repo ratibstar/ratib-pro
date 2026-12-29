@@ -147,33 +147,35 @@ $check('read-only HIS grants are refused', $throws(static fn () => HisMigrationG
 
 $liveUser = 'rateb_test_his_mig_guard';
 $livePass = 'rateb-test-his-mig-guard';
-$admin->exec("DROP USER IF EXISTS '{$liveUser}'@'localhost'");
-$admin->exec("DROP USER IF EXISTS '{$liveUser}'@'127.0.0.1'");
+$adminHisExisted = (int) $admin->query("SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = 'admin_his'")->fetchColumn() === 1;
+$admin->exec("DROP USER IF EXISTS '{$liveUser}'@'%'");
 $admin->exec('CREATE DATABASE IF NOT EXISTS `admin_his` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
-$admin->exec("CREATE USER '{$liveUser}'@'localhost' IDENTIFIED BY '{$livePass}'");
-$admin->exec("CREATE USER '{$liveUser}'@'127.0.0.1' IDENTIFIED BY '{$livePass}'");
-$admin->exec("GRANT SELECT, INSERT, UPDATE, CREATE, INDEX, ALTER, TRIGGER ON `admin_his`.* TO '{$liveUser}'@'localhost'");
-$admin->exec("GRANT SELECT, INSERT, UPDATE, CREATE, INDEX, ALTER, TRIGGER ON `admin_his`.* TO '{$liveUser}'@'127.0.0.1'");
-$live = new PDO('mysql:host=' . $host . ';port=' . $port . ';dbname=admin_his;charset=utf8mb4', $liveUser, $livePass, $options);
-$liveGrants = array_map('strval', $live->query('SHOW GRANTS FOR CURRENT_USER()')->fetchAll(PDO::FETCH_COLUMN) ?: []);
-$liveHisScope = '';
-foreach ($liveGrants as $liveGrant) {
-    $scope = HisMigrationGuard::grantScope($liveGrant);
-    if (str_starts_with($scope, 'admin_his.')) {
-        $liveHisScope = $scope;
+$admin->exec("CREATE USER '{$liveUser}'@'%' IDENTIFIED BY '{$livePass}'");
+$admin->exec("GRANT SELECT, INSERT, UPDATE, CREATE, INDEX, ALTER, TRIGGER ON `admin_his`.* TO '{$liveUser}'@'%'");
+try {
+    $live = new PDO('mysql:host=' . $host . ';port=' . $port . ';dbname=admin_his;charset=utf8mb4', $liveUser, $livePass, $options);
+    $liveGrants = array_map('strval', $live->query('SHOW GRANTS FOR CURRENT_USER()')->fetchAll(PDO::FETCH_COLUMN) ?: []);
+    $liveHisScope = '';
+    foreach ($liveGrants as $liveGrant) {
+        $scope = HisMigrationGuard::grantScope($liveGrant);
+        if (str_starts_with($scope, 'admin_his.')) {
+            $liveHisScope = $scope;
+        }
+    }
+    $check('live SHOW GRANTS for admin_his resolves to the HIS schema', $liveHisScope === 'admin_his.*');
+    $liveAccepted = true;
+    try {
+        HisMigrationGuard::assertGrants($liveGrants);
+    } catch (Throwable $e) {
+        $liveAccepted = false;
+    }
+    $check('live MariaDB grants for the DirectAdmin privilege set are accepted', $liveAccepted);
+} finally {
+    $admin->exec("DROP USER IF EXISTS '{$liveUser}'@'%'");
+    if (!$adminHisExisted) {
+        $admin->exec('DROP DATABASE IF EXISTS `admin_his`');
     }
 }
-$check('live SHOW GRANTS for admin_his resolves to the HIS schema', $liveHisScope === 'admin_his.*');
-$liveAccepted = true;
-try {
-    HisMigrationGuard::assertGrants($liveGrants);
-} catch (Throwable $e) {
-    $liveAccepted = false;
-}
-$check('live MariaDB grants for the DirectAdmin privilege set are accepted', $liveAccepted);
-$admin->exec("DROP USER IF EXISTS '{$liveUser}'@'localhost'");
-$admin->exec("DROP USER IF EXISTS '{$liveUser}'@'127.0.0.1'");
-$admin->exec('DROP DATABASE IF EXISTS `admin_his`');
 
 $cli = (string) file_get_contents($root . '/bin/his-migrate.php');
 $check('CLI refuses ERP targets', str_contains($cli, 'ERP database names are not a HIS migration target'));
