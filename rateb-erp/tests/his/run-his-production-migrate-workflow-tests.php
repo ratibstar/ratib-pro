@@ -32,8 +32,14 @@ $check(str_contains($stopped, 'HIS_MIGRATE_SSH_* is stopped'), 'the HIS_MIGRATE_
 $check(!str_contains($stopped, 'secrets.HIS_MIGRATE_SSH_HOST') && !str_contains($stopped, 'his-production-migrate-ssh.sh'), 'the stopped workflow does not open the retired SSH path');
 $check(str_contains($workflow, 'workflow_dispatch:'), '0006 workflow is manually triggered');
 $check(!str_contains($workflow, 'push:') && !str_contains($workflow, 'pull_request:'), '0006 workflow does not run on push or pull request');
-$check(str_contains($workflow, 'default: "dry-run"') && str_contains($workflow, 'apply'), '0006 workflow defaults to dry-run and keeps apply separate');
-$check(str_contains($workflow, 'needs: dry-run') && str_contains($workflow, "inputs.mode == 'apply'"), 'apply runs only after dry-run and only when apply is selected');
+$check(str_contains($workflow, 'default: dry-run') && str_contains($workflow, '- dry-run') && str_contains($workflow, '- apply'), '0006 workflow dispatch offers dry-run and apply');
+$check(str_contains($workflow, "inputs.mode == 'dry-run'") && str_contains($workflow, 'name: Dry-run HIS migration 0006'), 'dry-run mode runs only the dry-run job');
+$check(str_contains($workflow, "inputs.mode == 'apply'") && str_contains($workflow, 'name: Apply HIS migration 0006') && !str_contains($workflow, 'needs: dry-run'), 'apply mode runs the apply job instead of the dry-run job');
+$check(str_contains($workflow, 'his-production-migrate-ssh.sh dry-run 0006_his_service_catalog_price_list.php')
+    && str_contains($workflow, 'his-production-migrate-ssh.sh apply 0006_his_service_catalog_price_list.php')
+    && strpos($workflow, 'his-production-migrate-ssh.sh apply 0006_his_service_catalog_price_list.php')
+        > strpos($workflow, "inputs.mode == 'apply'"), 'apply job dry-runs first, then applies 0006');
+$check(str_contains($workflow, 'run-name: "HIS 0006 ${{ inputs.mode }}"'), 'workflow run title shows the selected mode');
 $check(str_contains($workflow, 'environment: rateb.sa'), '0006 workflow uses the same rateb.sa environment as deploy');
 $check(str_contains($workflow, 'secrets.DEPLOY_SSH_HOST || secrets.SSH_HOST')
     && str_contains($workflow, 'secrets.DEPLOY_SSH_USER || secrets.SSH_USER')

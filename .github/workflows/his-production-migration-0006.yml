@@ -2,20 +2,23 @@ name: HIS Production Migration 0006
 
 # Manual HIS 0006 migration only. Uses the same SSH secrets and connection
 # mechanism as Deploy PHP App (DirectAdmin rsync / cPanel).
-# Dry-run is the default. Apply is a separate job and is not started by dry-run.
-# Secrets stay in GitHub Actions and are never written to the repository.
+# The dispatch form offers two modes: dry-run and apply.
+# dry-run inspects only. apply runs the apply job, which dry-runs first and
+# then applies. Secrets stay in GitHub Actions and are never written to the repository.
 
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "dry-run inspects only. apply runs dry-run first, then apply."
+        description: "dry-run inspects only. apply runs the production migration job."
         required: true
-        default: "dry-run"
+        default: dry-run
         type: choice
         options:
           - dry-run
           - apply
+
+run-name: "HIS 0006 ${{ inputs.mode }}"
 
 concurrency:
   group: his-production-migration-0006
@@ -37,18 +40,15 @@ jobs:
 
   dry-run:
     name: Dry-run HIS migration 0006
-    if: ${{ github.ref == 'refs/heads/main' }}
+    if: ${{ github.ref == 'refs/heads/main' && inputs.mode == 'dry-run' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: rateb.sa
-    outputs:
-      dry_run: ${{ steps.migrate.outputs.result }}
     steps:
       - name: Checkout
         uses: actions/checkout@v5
 
       - name: Dry-run 0006 through the deploy SSH connection
-        id: migrate
         env:
           DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST || secrets.SSH_HOST }}
           DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER || secrets.SSH_USER }}
@@ -59,20 +59,19 @@ jobs:
           RATEB_HIS_MIGRATOR_PASS: ${{ secrets.RATEB_HIS_MIGRATOR_PASS }}
         run: |
           set -euo pipefail
+          echo "Selected mode: dry-run"
           bash scripts/his-production-migrate-ssh.sh dry-run 0006_his_service_catalog_price_list.php
-          echo "result=success" >> "$GITHUB_OUTPUT"
           {
             echo "## HIS production migration 0006 dry-run"
             echo "- Target database: admin_his"
             echo "- Selected migration: 0006_his_service_catalog_price_list.php"
             echo "- Mode: dry-run"
             echo "- Dry-run result: success"
-            echo "- Apply result: not requested in this job"
+            echo "- Apply result: not requested"
           } >> "$GITHUB_STEP_SUMMARY"
 
   apply:
     name: Apply HIS migration 0006
-    needs: dry-run
     if: ${{ github.ref == 'refs/heads/main' && inputs.mode == 'apply' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -81,7 +80,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Apply 0006 after successful dry-run
+      - name: Apply 0006 after a successful dry-run
         env:
           DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST || secrets.SSH_HOST }}
           DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER || secrets.SSH_USER }}
@@ -92,11 +91,14 @@ jobs:
           RATEB_HIS_MIGRATOR_PASS: ${{ secrets.RATEB_HIS_MIGRATOR_PASS }}
         run: |
           set -euo pipefail
+          echo "Selected mode: apply"
+          bash scripts/his-production-migrate-ssh.sh dry-run 0006_his_service_catalog_price_list.php
           bash scripts/his-production-migrate-ssh.sh apply 0006_his_service_catalog_price_list.php
           {
             echo "## HIS production migration 0006 apply"
             echo "- Target database: admin_his"
             echo "- Selected migration: 0006_his_service_catalog_price_list.php"
+            echo "- Mode: apply"
             echo "- Dry-run result: success"
             echo "- Apply result: success"
           } >> "$GITHUB_STEP_SUMMARY"
