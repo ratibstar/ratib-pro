@@ -202,8 +202,78 @@ final class HisMigrationRunner
             }
             $log[] = 'Schema: specialized unit types present';
         }
+        if ($selected === '0006_his_service_catalog_price_list.php') {
+            $this->assertTableIndexes('his_service_catalog', ['PRIMARY', 'uq_his_service_code', 'idx_his_service_list']);
+            $this->assertTableIndexes('his_price_list', ['PRIMARY', 'uq_his_price', 'idx_his_price_facility']);
+            $this->assertCheckConstraints('his_price_list', ['chk_his_price_branch', 'chk_his_price_currency']);
+            $log[] = 'Schema: service catalog and price list present';
+        }
 
         return $log;
+    }
+
+    /**
+     * applied: ledger row and checksum match.
+     * pending: selected file is the next migration and is not recorded yet.
+     *
+     * @return 'applied'|'pending'
+     */
+    public function selectionState(string $selected): string
+    {
+        $this->assertTarget();
+        $selected = self::normalizeMigrationName($selected);
+        if (!in_array($selected, $this->available(), true)) {
+            throw new RuntimeException('his_migration_selection_unknown');
+        }
+        $applied = $this->appliedChecksums();
+        if (isset($applied[$selected])) {
+            if (!hash_equals($applied[$selected], $this->checksum($selected))) {
+                throw new RuntimeException('his_migration_checksum_mismatch: ' . $selected);
+            }
+
+            return 'applied';
+        }
+        $this->assertSelectedPending($selected);
+
+        return 'pending';
+    }
+
+    /** @param list<string> $needed */
+    private function assertTableIndexes(string $table, array $needed): void
+    {
+        $exists = $this->pdo->prepare(
+            'SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :t'
+        );
+        $exists->execute(['t' => $table]);
+        if ((int) $exists->fetchColumn() !== 1) {
+            throw new RuntimeException('his_migration_schema_mismatch: ' . $table);
+        }
+        $stmt = $this->pdo->prepare(
+            'SELECT DISTINCT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :t'
+        );
+        $stmt->execute(['t' => $table]);
+        $present = array_map('strval', $stmt->fetchAll(PDO::FETCH_COLUMN) ?: []);
+        foreach ($needed as $index) {
+            if (!in_array($index, $present, true)) {
+                throw new RuntimeException('his_migration_schema_mismatch: ' . $index);
+            }
+        }
+    }
+
+    /** @param list<string> $needed */
+    private function assertCheckConstraints(string $table, array $needed): void
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT CONSTRAINT_NAME FROM information_schema.TABLE_CONSTRAINTS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :t AND CONSTRAINT_TYPE = 'CHECK'"
+        );
+        $stmt->execute(['t' => $table]);
+        $present = array_map('strval', $stmt->fetchAll(PDO::FETCH_COLUMN) ?: []);
+        foreach ($needed as $constraint) {
+            if (!in_array($constraint, $present, true)) {
+                throw new RuntimeException('his_migration_schema_mismatch: ' . $constraint);
+            }
+        }
     }
 
     /** @return array<string, string> */

@@ -97,8 +97,13 @@ $appliedCatalog = $runner->run(false, '0006_his_service_catalog_price_list.php')
 $check('selected 0006 apply records only that migration', in_array('Applied: 0006_his_service_catalog_price_list.php', $appliedCatalog, true)
     && (int) $his->query("SELECT COUNT(*) FROM his_schema_migrations WHERE version = '0006_his_service_catalog_price_list.php'")->fetchColumn() === 1
     && $his->query("SHOW TABLES LIKE 'his_price_list'")->fetchColumn() === 'his_price_list');
+$verifyCatalog = $runner->verifyApplied('0006');
+$check('verification confirms the 0006 ledger, tables, indexes, and checks', in_array('Checksum: match', $verifyCatalog, true)
+    && in_array('Schema: service catalog and price list present', $verifyCatalog, true));
+$check('0006 status is applied after the ledger records it', $runner->selectionState('0006') === 'applied');
 $check('selecting an already applied migration is refused when nothing is pending', $throws(static fn () => $runner->run(true, '0006'), 'his_migration_selection_not_pending')
     || $throws(static fn () => $runner->assertSelectedPending('0006'), 'his_migration_selection_not_pending'));
+$check('re-running applied 0006 does not insert a second ledger row', (int) $his->query("SELECT COUNT(*) FROM his_schema_migrations WHERE version = '0006_his_service_catalog_price_list.php'")->fetchColumn() === 1);
 
 $erp = new PDO('mysql:host=' . $host . ';port=' . $port . ';dbname=' . $erpDb . ';charset=utf8mb4', $user, $password, $options);
 $check('ERP disposable database stays empty', (int) $erp->query('SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()')->fetchColumn() === 0);
