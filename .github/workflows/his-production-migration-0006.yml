@@ -16,6 +16,7 @@ on:
         options:
           - dry-run
           - apply
+          - inspect
 
 concurrency:
   group: his-production-migration-0006
@@ -27,7 +28,7 @@ permissions:
 jobs:
   gate:
     name: Require main
-    if: ${{ github.ref != 'refs/heads/main' }}
+    if: ${{ github.ref != 'refs/heads/main' && inputs.mode != 'inspect' }}
     runs-on: ubuntu-latest
     steps:
       - name: Refuse non-main refs
@@ -35,9 +36,32 @@ jobs:
           echo "::error::HIS production migrations run only from main."
           exit 2
 
+  inspect:
+    name: Inspect HIS migrator grants
+    if: ${{ inputs.mode == 'inspect' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: rateb.sa
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Read-only grant inspect
+        env:
+          DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST || secrets.SSH_HOST }}
+          DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER || secrets.SSH_USER }}
+          DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY || secrets.SSH_PRIVATE_KEY }}
+          DEPLOY_SSH_PORT: ${{ secrets.DEPLOY_SSH_PORT || secrets.SSH_PORT || '22' }}
+          DEPLOY_REMOTE_BASE: ${{ secrets.DEPLOY_REMOTE_BASE || secrets.CPANEL_SFTP_REMOTE_DIR || '/home/admin/domains/rateb.sa/public_html' }}
+          RATEB_HIS_MIGRATOR_USER: ${{ secrets.RATEB_HIS_MIGRATOR_USER }}
+          RATEB_HIS_MIGRATOR_PASS: ${{ secrets.RATEB_HIS_MIGRATOR_PASS }}
+        run: |
+          set -euo pipefail
+          bash scripts/his-migrator-grant-inspect-ssh.sh
+
   dry-run:
     name: Dry-run HIS migration 0006
-    if: ${{ github.ref == 'refs/heads/main' }}
+    if: ${{ github.ref == 'refs/heads/main' && inputs.mode != 'inspect' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: rateb.sa
