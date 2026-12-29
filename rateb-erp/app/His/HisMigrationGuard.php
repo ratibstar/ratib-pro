@@ -114,7 +114,15 @@ final class HisMigrationGuard
             return '';
         }
 
-        return trim(str_replace('`', '', $match[1]));
+        $scope = trim(str_replace('`', '', $match[1]));
+
+        // MariaDB SHOW GRANTS escapes "_" and "%" because GRANT treats them as wildcards.
+        // Production admin_his is therefore reported as admin\_his, which must still match.
+        return preg_replace_callback(
+            '/\\\\(.)/s',
+            static fn (array $escaped): string => $escaped[1],
+            $scope
+        ) ?? $scope;
     }
 
     /** @return list<string> */

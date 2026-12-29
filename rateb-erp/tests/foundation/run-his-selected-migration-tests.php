@@ -110,6 +110,7 @@ $check('ERP disposable database stays empty', (int) $erp->query('SELECT COUNT(*)
 $check('guard extracts the MariaDB account name', HisMigrationGuard::accountName('admin_rateb_his_mig@localhost') === 'admin_rateb_his_mig');
 $check('guard extracts a root account name', HisMigrationGuard::accountName('root@localhost') === 'root');
 $check('guard reads the grant scope without the account name', HisMigrationGuard::grantScope("GRANT SELECT ON `admin_his`.* TO `admin_rateb_his_mig`@`localhost`") === 'admin_his.*');
+$check('guard unescapes the MariaDB SHOW GRANTS form of admin_his', HisMigrationGuard::grantScope("GRANT SELECT ON `admin\\_his`.* TO `admin_rateb_his_mig`@`localhost`") === 'admin_his.*');
 $guardOk = true;
 try {
     HisMigrationGuard::assertGrants([
@@ -120,6 +121,20 @@ try {
     $guardOk = false;
 }
 $check('dedicated migrator grants on admin_his are accepted', $guardOk);
+$escapedDirectAdminOk = true;
+try {
+    HisMigrationGuard::assertGrants([
+        "GRANT USAGE ON *.* TO `admin_rateb_his_mig`@`localhost` IDENTIFIED BY PASSWORD '*REDACTED'",
+        "GRANT SELECT, INSERT, UPDATE, CREATE, INDEX, ALTER, TRIGGER ON `admin\\_his`.* TO `admin_rateb_his_mig`@`localhost`",
+    ]);
+} catch (Throwable $e) {
+    $escapedDirectAdminOk = false;
+}
+$check('MariaDB-escaped DirectAdmin grants on admin_his are accepted', $escapedDirectAdminOk);
+$check('escaped ERP grants are still refused', $throws(static fn () => HisMigrationGuard::assertGrants([
+    "GRANT SELECT, INSERT, UPDATE, CREATE, INDEX, ALTER, TRIGGER ON `admin\\_his`.* TO `admin_rateb_his_mig`@`localhost`",
+    "GRANT SELECT ON `admin\\_rateb-erp`.* TO `admin_rateb_his_mig`@`localhost`",
+]), 'his_migrator_erp_privilege_forbidden'));
 $check('global grants are refused', $throws(static fn () => HisMigrationGuard::assertGrants([
     "GRANT ALL PRIVILEGES ON *.* TO `admin_rateb_his_mig`@`localhost`",
 ]), 'his_migrator_privilege_too_broad'));
@@ -129,6 +144,38 @@ $check('ERP grants are refused', $throws(static fn () => HisMigrationGuard::asse
 $check('read-only HIS grants are refused', $throws(static fn () => HisMigrationGuard::assertGrants([
     "GRANT SELECT ON `admin_his`.* TO `admin_rateb_his_mig`@`localhost`",
 ]), 'his_migrator_privilege_insufficient'));
+
+$liveUser = 'rateb_test_his_mig_guard';
+$livePass = 'rateb-test-his-mig-guard';
+$adminHisExisted = (int) $admin->query("SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = 'admin_his'")->fetchColumn() === 1;
+$admin->exec("DROP USER IF EXISTS '{$liveUser}'@'%'");
+$admin->exec('CREATE DATABASE IF NOT EXISTS `admin_his` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+$admin->exec("CREATE USER '{$liveUser}'@'%' IDENTIFIED BY '{$livePass}'");
+$admin->exec("GRANT SELECT, INSERT, UPDATE, CREATE, INDEX, ALTER, TRIGGER ON `admin_his`.* TO '{$liveUser}'@'%'");
+try {
+    $live = new PDO('mysql:host=' . $host . ';port=' . $port . ';dbname=admin_his;charset=utf8mb4', $liveUser, $livePass, $options);
+    $liveGrants = array_map('strval', $live->query('SHOW GRANTS FOR CURRENT_USER()')->fetchAll(PDO::FETCH_COLUMN) ?: []);
+    $liveHisScope = '';
+    foreach ($liveGrants as $liveGrant) {
+        $scope = HisMigrationGuard::grantScope($liveGrant);
+        if (str_starts_with($scope, 'admin_his.')) {
+            $liveHisScope = $scope;
+        }
+    }
+    $check('live SHOW GRANTS for admin_his resolves to the HIS schema', $liveHisScope === 'admin_his.*');
+    $liveAccepted = true;
+    try {
+        HisMigrationGuard::assertGrants($liveGrants);
+    } catch (Throwable $e) {
+        $liveAccepted = false;
+    }
+    $check('live MariaDB grants for the DirectAdmin privilege set are accepted', $liveAccepted);
+} finally {
+    $admin->exec("DROP USER IF EXISTS '{$liveUser}'@'%'");
+    if (!$adminHisExisted) {
+        $admin->exec('DROP DATABASE IF EXISTS `admin_his`');
+    }
+}
 
 $cli = (string) file_get_contents($root . '/bin/his-migrate.php');
 $check('CLI refuses ERP targets', str_contains($cli, 'ERP database names are not a HIS migration target'));
