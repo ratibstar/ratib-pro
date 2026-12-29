@@ -198,6 +198,22 @@ $priceAnswerAr = $assistant->ask($priceQuestionAr, ['locale' => 'ar', 'route' =>
 $check('intelligent assistant answers the price list in Arabic', ($priceAnswerAr['has_answer'] ?? false) === true && (string) ($priceAnswerAr['article']['slug'] ?? '') === 'his-price-list' && in_array($priceQuestionAr, $bootAr['quick'] ?? [], true));
 $check('chat board and seed cover the service catalog and price list', str_contains($chat, 'builtin-healthcare-practitioners-13') && str_contains($chat, 'Healthcare service catalog in RATEB ERP') && str_contains($chat, 'correct its name or category') && str_contains($chat, 'builtin-healthcare-practitioners-14') && str_contains($chat, 'Facility price list in RATEB ERP') && str_contains($widget, "id: 'his_service_catalog'") && str_contains($widget, "id: 'his_price_list'") && str_contains($seed, 'healthcare-his-service-catalog') && str_contains($seed, 'correct its name or category') && str_contains($seed, 'healthcare-his-price-list'));
 $check('RATEB AI instructions describe the service catalog and price list', str_contains($agent, 'The healthcare service catalog stores company services') && str_contains($agent, 'correct its name or category') && str_contains($agent, 'The facility price list sets a facility price'));
+$inventory = $articles['his-clinical-inventory'] ?? null;
+$inventoryWhat = (string) ($inventory['sections']['what']['en'] ?? '');
+$check('help center publishes the clinical inventory readiness guide', is_array($inventory) && str_contains($inventoryWhat, 'read-only') && str_contains($inventoryWhat, 'within 30 days') && str_contains($inventoryWhat, 'does not dispense'));
+$check('help center FAQ covers clinical inventory readiness', in_array('faq-his-clinical-inventory', $faqIds, true));
+foreach (['admin/his/inventory', 'admin/ops/his/inventory', 'his/inventory'] as $inventoryRoute) {
+    $inventoryContext = $context->forRoute($inventoryRoute);
+    $check("{$inventoryRoute} suggests the clinical inventory guide first", $context->resolveModuleSlug($inventoryRoute) === 'his' && (string) ($inventoryContext['suggestions'][0]['slug'] ?? '') === 'his-clinical-inventory');
+}
+$inventoryQuestion = 'How do I review clinical inventory readiness?';
+$inventoryAnswer = $assistant->ask($inventoryQuestion, ['locale' => 'en', 'route' => 'admin/his/inventory']);
+$check('intelligent assistant answers clinical inventory readiness in English', ($inventoryAnswer['has_answer'] ?? false) === true && (string) ($inventoryAnswer['article']['slug'] ?? '') === 'his-clinical-inventory' && in_array($inventoryQuestion, $quick, true));
+$inventoryQuestionAr = 'كيف أراجع جاهزية المخزون السريري؟';
+$inventoryAnswerAr = $assistant->ask($inventoryQuestionAr, ['locale' => 'ar', 'route' => 'admin/his/inventory']);
+$check('intelligent assistant answers clinical inventory readiness in Arabic', ($inventoryAnswerAr['has_answer'] ?? false) === true && (string) ($inventoryAnswerAr['article']['slug'] ?? '') === 'his-clinical-inventory' && in_array($inventoryQuestionAr, $bootAr['quick'] ?? [], true));
+$check('chat board and seed cover clinical inventory readiness', str_contains($chat, 'builtin-healthcare-practitioners-15') && str_contains($chat, 'Clinical inventory readiness in RATEB ERP') && str_contains($widget, "id: 'his_clinical_inventory'") && str_contains($seed, 'healthcare-his-clinical-inventory'));
+$check('RATEB AI instructions describe clinical inventory readiness', str_contains($agent, 'Clinical inventory readiness is opened') && str_contains($agent, 'does not dispense, adjust, or move stock'));
 $check('clinical charts stay closed', HisAccess::clinicalOpen() === false);
 
 echo $failed === 0 ? "ALL PASSED ({$passed})\n" : "FAILED {$failed} / " . ($passed + $failed) . "\n";

@@ -187,4 +187,13 @@ return [
         'a_en' => 'Open the healthcare system, then Price list. Choose the facility, the service, and the cash or insurance payer class, and enter the amount in SAR. Saving needs foundation administration permission. Tax is applied later when ERP issues the invoice.',
         'keywords' => ['قائمة الأسعار', 'price list', 'payer class', 'facility price'],
     ],
+    [
+        'id' => 'faq-his-clinical-inventory',
+        'module' => 'his',
+        'q_ar' => 'كيف أراجع جاهزية المخزون السريري؟',
+        'q_en' => 'How do I review clinical inventory readiness?',
+        'a_ar' => 'افتح النظام الصحي ثم مخزون المستلزمات. الشاشة تعرض أصناف نظام رتب والدفعات والكميات والصلاحية، وتميّز المنتهي والقريب من الانتهاء خلال 30 يوماً. لا تصرف ولا تعدّل المخزون. التعديل من شاشات المخزون والمستودعات والدفعات. العرض يحتاج صلاحية إدارة الأساس ولا يفتح ملف مريض.',
+        'a_en' => 'Open the healthcare system, then Clinical inventory. The screen shows ERP items, batches, quantities, and expiry, and marks expired stock and stock that expires within 30 days. It does not dispense or change stock. Changes stay on the ERP inventory, warehouse, and batch screens. Viewing needs foundation administration permission and does not open a patient chart.',
+        'keywords' => ['مخزون سريري', 'جاهزية المخزون', 'clinical inventory', 'near expiry'],
+    ],
 ];

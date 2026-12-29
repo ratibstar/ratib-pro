@@ -452,6 +452,7 @@
         { id: 'his_cost_center_budget', label: 'HIS cost center budget', hc: { categorySlugs: ['healthcare-practitioners'], filter: function(t) { return /Healthcare cost center budget|ميزانية مراكز التكلفة الصحية/i.test(t.title || ''); } } },
         { id: 'his_service_catalog', label: 'HIS service catalog', hc: { categorySlugs: ['healthcare-practitioners'], filter: function(t) { return /Healthcare service catalog|دليل الخدمات الصحية/i.test(t.title || ''); } } },
         { id: 'his_price_list', label: 'HIS price list', hc: { categorySlugs: ['healthcare-practitioners'], filter: function(t) { return /Facility price list|قائمة أسعار المنشأة/i.test(t.title || ''); } } },
+        { id: 'his_clinical_inventory', label: 'HIS clinical inventory', hc: { categorySlugs: ['healthcare-practitioners'], filter: function(t) { return /Clinical inventory readiness|جاهزية المخزون السريري/i.test(t.title || ''); } } },
         { id: 'reports', label: 'Reports', hc: { categoryIds: ['8'] } },
         { id: 'visa', label: 'Visa', hc: { categoryIds: ['4', '6'] } },
         {
