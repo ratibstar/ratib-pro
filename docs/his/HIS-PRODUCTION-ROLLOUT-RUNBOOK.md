@@ -173,27 +173,12 @@ Optional: `HIS_MIGRATE_SSH_PORT` (default `22`), `HIS_MIGRATE_REMOTE_BASE` (defa
 3. Restrict deployment branches to `main`. The workflow jobs also refuse any ref other than `main`.
 4. Do not put migrator passwords in the repository, workflow file, tickets, or chat.
 
-### 5b. GitHub Actions workflow for migration 0006
-
-Workflow file: `.github/workflows/his-production-migration-0006.yml`. It checks out this repository and runs `rateb-erp/bin/his-migrate.php` from the GitHub Actions runner. It does not use SSH, phpMyAdmin, the HIS application account, or `admin_rateb-erp`.
-
-**Repository secrets**
-
-| Secret | Purpose |
-|---|---|
-| `RATEB_HIS_MIGRATOR_USER` | Must be `admin_rateb_his_mig` |
-| `RATEB_HIS_MIGRATOR_PASS` | Migrator password |
-| `RATEB_HIS_DB_HOST` | Production HIS database host reachable from GitHub Actions |
-| `RATEB_HIS_DB_PORT` | Optional. Defaults to `3306` |
-
-The apply job uses the existing protected environment `his-production-migrations`. Dry-run is read-only. Apply runs only after a successful dry-run and environment approval. If `0006` is already recorded with a matching checksum, a later run verifies the tables, indexes, checks, and ledger and does not apply it again.
-
 **Usage**
 
 1. Deploy the runner changes first. The workflow uses the copy of `bin/his-migrate.php` already on the server.
 2. Unlock `admin_rateb_his_mig` for the approved window.
 3. Actions → **HIS Production Migrations** → Run workflow.
-4. Set `target=admin_his`, `migration=0005_his_specialized_unit_types.php` (or another next pending file), and `mode=dry-run` or `mode=apply`.
+4. Set `target=admin_his`, `migration=0006_his_service_catalog_price_list.php` (or another next pending file), and `mode=dry-run` or `mode=apply`.
 5. Dry-run checks identity, privileges, target, checksums, and that only the selected next migration is pending.
 6. Apply runs only after a successful dry-run and a required reviewer approval on `his-production-migrations`. The apply step is the only place that sets `RATEB_HIS_MIGRATE_ALLOW_PRODUCTION=1`.
 7. The workflow summary records target, selected migration, dry-run, apply, and verification. It never prints credentials.
