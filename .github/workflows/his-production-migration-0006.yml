@@ -1,0 +1,134 @@
+name: HIS Production Migration 0006
+
+# Applies only HIS migration 0006 to admin_his from GitHub Actions.
+# Connects with the dedicated migrator account. Does not use SSH, the application
+# account, or the ERP database. Dry-run is unattended. Apply waits for approval.
+# This workflow never deploys application code and never runs on push.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "dry-run inspects only. apply runs dry-run first, then waits for environment approval."
+        required: true
+        default: "dry-run"
+        type: choice
+        options:
+          - dry-run
+          - apply
+
+concurrency:
+  group: his-production-migrations
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    name: Require main
+    if: ${{ github.ref != 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refuse non-main refs
+        run: |
+          echo "::error::HIS production migration 0006 runs only from main."
+          exit 2
+
+  dry-run:
+    name: Dry-run HIS migration 0006
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      result: ${{ steps.migrate.outputs.result }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo_mysql, mbstring, json
+
+      - name: Confirm target and required secrets
+        env:
+          RATEB_HIS_MIGRATOR_USER: ${{ secrets.RATEB_HIS_MIGRATOR_USER }}
+          RATEB_HIS_MIGRATOR_PASS: ${{ secrets.RATEB_HIS_MIGRATOR_PASS }}
+          RATEB_HIS_DB_HOST: ${{ secrets.RATEB_HIS_DB_HOST }}
+        run: |
+          set -euo pipefail
+          if [ -z "${RATEB_HIS_MIGRATOR_USER}" ] || [ -z "${RATEB_HIS_MIGRATOR_PASS}" ] || [ -z "${RATEB_HIS_DB_HOST}" ]; then
+            echo "::error::Missing required HIS migration secrets."
+            exit 2
+          fi
+          if [ "${RATEB_HIS_MIGRATOR_USER}" != "admin_rateb_his_mig" ]; then
+            echo "::error::RATEB_HIS_MIGRATOR_USER must be admin_rateb_his_mig."
+            exit 2
+          fi
+          {
+            echo "## HIS production migration 0006 dry-run"
+            echo "- Target database: admin_his"
+            echo "- Selected migration: 0006_his_service_catalog_price_list.php"
+            echo "- Migration input: pinned"
+            echo "- Migrator account: admin_rateb_his_mig"
+            echo "- ERP database: not used"
+            echo "- Mode: dry-run"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Dry-run 0006 on admin_his
+        id: migrate
+        env:
+          RATEB_HIS_MIGRATOR_USER: ${{ secrets.RATEB_HIS_MIGRATOR_USER }}
+          RATEB_HIS_MIGRATOR_PASS: ${{ secrets.RATEB_HIS_MIGRATOR_PASS }}
+          RATEB_HIS_DB_HOST: ${{ secrets.RATEB_HIS_DB_HOST }}
+          RATEB_HIS_DB_PORT: ${{ secrets.RATEB_HIS_DB_PORT }}
+        run: |
+          set -euo pipefail
+          bash scripts/his-production-migrate-0006-actions.sh dry-run
+          echo "result=success" >> "$GITHUB_OUTPUT"
+          {
+            echo "- Dry-run result: success"
+            echo "- Verification result: identity, grants, and migration state accepted"
+            echo "- Apply result: not requested in this job"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  apply:
+    name: Apply HIS migration 0006
+    needs: dry-run
+    if: ${{ github.ref == 'refs/heads/main' && inputs.mode == 'apply' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: his-production-migrations
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo_mysql, mbstring, json
+
+      - name: Apply 0006 after successful dry-run
+        env:
+          RATEB_HIS_MIGRATOR_USER: ${{ secrets.RATEB_HIS_MIGRATOR_USER }}
+          RATEB_HIS_MIGRATOR_PASS: ${{ secrets.RATEB_HIS_MIGRATOR_PASS }}
+          RATEB_HIS_DB_HOST: ${{ secrets.RATEB_HIS_DB_HOST }}
+          RATEB_HIS_DB_PORT: ${{ secrets.RATEB_HIS_DB_PORT }}
+          HIS_MIGRATE_APPLY_APPROVED: "1"
+        run: |
+          set -euo pipefail
+          bash scripts/his-production-migrate-0006-actions.sh apply
+          {
+            echo "## HIS production migration 0006 apply"
+            echo "- Target database: admin_his"
+            echo "- Selected migration: 0006_his_service_catalog_price_list.php"
+            echo "- Migration input: pinned"
+            echo "- Migrator account: admin_rateb_his_mig"
+            echo "- ERP database: not used"
+            echo "- Dry-run result: success"
+            echo "- Apply result: success"
+            echo "- Verification result: tables, indexes, checks, and ledger confirmed"
+          } >> "$GITHUB_STEP_SUMMARY"

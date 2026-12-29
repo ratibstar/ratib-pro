@@ -8,6 +8,7 @@ declare(strict_types=1);
  *   php bin/his-migrate.php --target=admin_his [--dry-run] [--only=0005_his_specialized_unit_types.php]
  *   php bin/his-migrate.php --target=admin_his --identity
  *   php bin/his-migrate.php --target=admin_his --verify --only=0005_his_specialized_unit_types.php
+ *   php bin/his-migrate.php --target=admin_his --status --only=0006_his_service_catalog_price_list.php
  *
  * --target must equal the configured HIS database name. RATEB_HIS_DB_NAME must be admin_his.
  * Connects only as RATEB_HIS_MIGRATOR_USER / RATEB_HIS_MIGRATOR_PASS from the shell environment.
@@ -29,11 +30,12 @@ use Rateb\App\His\HisDatabase;
 use Rateb\App\His\HisMigrationGuard;
 use Rateb\App\His\HisMigrationRunner;
 
-$options = getopt('', ['target:', 'dry-run', 'only:', 'identity', 'verify']);
+$options = getopt('', ['target:', 'dry-run', 'only:', 'identity', 'verify', 'status']);
 $target = trim((string) ($options['target'] ?? ''));
 $dryRun = array_key_exists('dry-run', $options);
 $identityOnly = array_key_exists('identity', $options);
 $verifyOnly = array_key_exists('verify', $options);
+$statusOnly = array_key_exists('status', $options);
 $only = trim((string) ($options['only'] ?? ''));
 
 $configured = HisDatabase::databaseName();
@@ -46,7 +48,7 @@ if (HisDatabase::isForbiddenName($target) || HisDatabase::isForbiddenName($confi
     exit(2);
 }
 
-$readOnly = $dryRun || $identityOnly || $verifyOnly;
+$readOnly = $dryRun || $identityOnly || $verifyOnly || $statusOnly;
 $env = strtolower(trim((string) (getenv('RATEB_ENV') ?: getenv('APP_ENV') ?: '')));
 if (!$readOnly && $env === 'production' && getenv('RATEB_HIS_MIGRATE_ALLOW_PRODUCTION') !== '1') {
     fwrite(STDERR, "Refusing: production environment. Set RATEB_HIS_MIGRATE_ALLOW_PRODUCTION=1 for an approved run.\n");
@@ -54,6 +56,10 @@ if (!$readOnly && $env === 'production' && getenv('RATEB_HIS_MIGRATE_ALLOW_PRODU
 }
 if ($verifyOnly && $only === '') {
     fwrite(STDERR, "Refusing: --verify requires --only with the selected HIS migration.\n");
+    exit(2);
+}
+if ($statusOnly && $only === '') {
+    fwrite(STDERR, "Refusing: --status requires --only with the selected HIS migration.\n");
     exit(2);
 }
 
@@ -78,6 +84,11 @@ try {
             echo $line . PHP_EOL;
         }
         echo "HIS migration verification: ready\n";
+        exit(0);
+    }
+    if ($statusOnly) {
+        $state = $runner->selectionState($only);
+        echo 'HIS migration status: ' . $state . PHP_EOL;
         exit(0);
     }
     foreach ($runner->run($dryRun, $only !== '' ? $only : null) as $line) {
