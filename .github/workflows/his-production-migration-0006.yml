@@ -6,6 +6,9 @@ name: HIS Production Migration 0006
 # Secrets stay in GitHub Actions and are never written to the repository.
 
 on:
+  push:
+    branches:
+      - cursor/his-migrator-grant-parse-3c27
   workflow_dispatch:
     inputs:
       mode:
@@ -28,7 +31,7 @@ permissions:
 jobs:
   gate:
     name: Require main
-    if: ${{ github.ref != 'refs/heads/main' && inputs.mode != 'inspect' }}
+    if: ${{ github.event_name != 'push' && github.ref != 'refs/heads/main' && inputs.mode != 'inspect' }}
     runs-on: ubuntu-latest
     steps:
       - name: Refuse non-main refs
@@ -38,7 +41,7 @@ jobs:
 
   inspect:
     name: Inspect HIS migrator grants
-    if: ${{ inputs.mode == 'inspect' }}
+    if: ${{ inputs.mode == 'inspect' || github.event_name == 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: rateb.sa
@@ -61,7 +64,7 @@ jobs:
 
   dry-run:
     name: Dry-run HIS migration 0006
-    if: ${{ github.ref == 'refs/heads/main' && inputs.mode != 'inspect' }}
+    if: ${{ github.event_name != 'push' && github.ref == 'refs/heads/main' && inputs.mode != 'inspect' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: rateb.sa
@@ -97,7 +100,7 @@ jobs:
   apply:
     name: Apply HIS migration 0006
     needs: dry-run
-    if: ${{ github.ref == 'refs/heads/main' && inputs.mode == 'apply' }}
+    if: ${{ github.event_name != 'push' && github.ref == 'refs/heads/main' && inputs.mode == 'apply' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: rateb.sa
