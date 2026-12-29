@@ -20,7 +20,8 @@ $check = static function (bool $ok, string $label) use (&$failed, &$passed): voi
     echo "FAIL  {$label}\n";
 };
 
-$workflow = (string) file_get_contents($repo . '/.github/workflows/his-production-migrations.yml');
+$workflow = (string) file_get_contents($repo . '/.github/workflows/his-production-migration-0006.yml');
+$stopped = (string) file_get_contents($repo . '/.github/workflows/his-production-migrations.yml');
 $ssh = (string) file_get_contents($repo . '/scripts/his-production-migrate-ssh.sh');
 $remote = (string) file_get_contents($repo . '/scripts/his-production-migrate-remote.sh');
 $cli = (string) file_get_contents($root . '/bin/his-migrate.php');
@@ -34,15 +35,16 @@ $check(!str_contains($migration, 'rateb_') && !str_contains($migration, 'admin_r
 $check(str_contains($migration, 'uq_his_service_code') && str_contains($migration, 'uq_his_price') && str_contains($migration, 'chk_his_price_currency'), '0006 declares the required unique keys and currency check');
 $check(is_file($root . '/migrations-his/0006_his_service_catalog_price_list.php'), '0006 migration file remains in the repository');
 
-$check(!is_file($repo . '/.github/workflows/his-production-migration-0006.yml'), 'the later 0006 GitHub-hosted database workflow is removed');
-$check(!is_file($repo . '/scripts/his-production-migrate-0006-actions.sh'), 'the later 0006 Actions helper is removed');
-$check(str_contains($workflow, 'workflow_dispatch:'), 'historical HIS migration workflow is manually triggered');
-$check(str_contains($workflow, 'secrets.HIS_MIGRATE_SSH_PRIVATE_KEY') && str_contains($workflow, 'his-production-migrate-ssh.sh'), 'historical workflow uses the existing server SSH connection');
-$check(str_contains($ssh, 'HIS_MIGRATE_SSH_HOST') && str_contains($remote, 'bin/his-migrate.php'), 'historical helpers SSH to the server and run the existing HIS runner');
+$check(is_file($repo . '/.github/workflows/his-production-migration-0006.yml'), 'the 0006 migration workflow is present');
+$check(!is_file($repo . '/scripts/his-production-migrate-0006-actions.sh'), 'the later 0006 GitHub-hosted database helper stays removed');
+$check(str_contains($stopped, 'HIS_MIGRATE_SSH_* is stopped'), 'the HIS_MIGRATE_SSH production migration path is stopped');
+$check(str_contains($workflow, 'workflow_dispatch:'), '0006 migration workflow is manually triggered');
+$check(str_contains($workflow, 'secrets.DEPLOY_SSH_PRIVATE_KEY') && str_contains($workflow, 'his-production-migrate-ssh.sh'), '0006 workflow uses the deploy SSH connection');
+$check(str_contains($ssh, 'DEPLOY_SSH_HOST') && str_contains($remote, 'bin/his-migrate.php'), 'helpers SSH with deploy secrets and run the existing HIS runner');
 $check(str_contains($cli, '--status') && str_contains($cli, 'selectionState'), 'runner exposes a read-only migration status check');
 $check(str_contains($runner, '0006_his_service_catalog_price_list.php') && str_contains($runner, 'uq_his_price'), 'runner verifies 0006 tables and indexes');
-$check(str_contains($runbook, 'his-production-migrations.yml') && str_contains($runbook, 'HIS_MIGRATE_SSH_PRIVATE_KEY'), 'runbook documents the historical SSH migration workflow');
-$check(!str_contains($runbook, 'his-production-migration-0006.yml') && !str_contains($runbook, 'RATEB_HIS_DB_HOST'), 'runbook no longer documents the later direct database workflow');
+$check(str_contains($runbook, 'his-production-migration-0006.yml') && str_contains($runbook, 'DEPLOY_SSH_HOST'), 'runbook documents the 0006 workflow and deploy SSH secrets');
+$check(!str_contains($runbook, 'RATEB_HIS_DB_HOST'), 'runbook does not document a direct database workflow');
 $check(str_contains($deploy, 'name: Deploy PHP App (DirectAdmin rsync / cPanel)'), 'application deploy still uses the historical DirectAdmin workflow');
 $check(str_contains($deploy, 'branches:') && str_contains($deploy, '- main'), 'application deploy still runs when main is updated');
 $check(!str_contains($deploy, 'self-hosted') && !str_contains($workflow, 'self-hosted'), 'deploy and HIS migration workflows do not use a self-hosted runner');

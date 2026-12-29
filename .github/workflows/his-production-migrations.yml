@@ -1,148 +1,20 @@
 name: HIS Production Migrations
 
-# Manual HIS schema changes only. This workflow never deploys application code.
-# Dry-run is unattended. Apply waits for the his-production-migrations environment.
-# Secrets stay in GitHub Actions and are never written to the repository.
+# Stopped. This workflow no longer connects with HIS_MIGRATE_SSH_* secrets.
+# HIS 0006 dry-run uses the deploy SSH secrets in HIS Production Migration 0006.
 
 on:
   workflow_dispatch:
-    inputs:
-      target:
-        description: "HIS database target. Must be admin_his."
-        required: true
-        default: "admin_his"
-        type: string
-      migration:
-        description: "Pending HIS migration file or version, for example 0005_his_specialized_unit_types.php"
-        required: true
-        type: string
-      mode:
-        description: "dry-run inspects only. apply runs dry-run first, then waits for environment approval."
-        required: true
-        default: "dry-run"
-        type: choice
-        options:
-          - dry-run
-          - apply
-
-concurrency:
-  group: his-production-migrations
-  cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
-  gate:
-    name: Require main
-    if: ${{ github.ref != 'refs/heads/main' }}
+  stopped:
+    name: HIS_MIGRATE_SSH path stopped
     runs-on: ubuntu-latest
     steps:
-      - name: Refuse non-main refs
+      - name: Refuse the retired SSH migration path
         run: |
-          echo "::error::HIS production migrations run only from main."
+          echo "::error::HIS Production Migrations over HIS_MIGRATE_SSH_* is stopped. Use HIS Production Migration 0006."
           exit 2
-
-  dry-run:
-    name: Dry-run selected HIS migration
-    if: ${{ github.ref == 'refs/heads/main' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    outputs:
-      target: ${{ steps.plan.outputs.target }}
-      migration: ${{ steps.plan.outputs.migration }}
-      dry_run: ${{ steps.migrate.outputs.result }}
-    steps:
-      - name: Validate target and migration selection
-        id: plan
-        env:
-          TARGET: ${{ inputs.target }}
-          MIGRATION: ${{ inputs.migration }}
-        run: |
-          set -euo pipefail
-          if [ "$TARGET" != "admin_his" ]; then
-            echo "::error::HIS migration target must be admin_his."
-            exit 2
-          fi
-          case "$TARGET" in
-            admin_rateb-erp|admin_rateb_erp|admin_rateb|admin_control_panel_db)
-              echo "::error::ERP database names are refused."
-              exit 2
-              ;;
-          esac
-          if ! printf '%s' "$MIGRATION" | grep -Eq '^[0-9]{4}(_[a-z0-9_]+\.php)?$'; then
-            echo "::error::Select one HIS migration file or four-digit version."
-            exit 2
-          fi
-          echo "target=admin_his" >> "$GITHUB_OUTPUT"
-          echo "migration=${MIGRATION}" >> "$GITHUB_OUTPUT"
-          {
-            echo "## HIS production migration dry-run"
-            echo "- Target database: admin_his"
-            echo "- Selected migration: ${MIGRATION}"
-            echo "- Mode: dry-run"
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Checkout
-        uses: actions/checkout@v5
-
-      - name: Dry-run on production through the existing runner
-        id: migrate
-        env:
-          HIS_MIGRATE_SSH_HOST: ${{ secrets.HIS_MIGRATE_SSH_HOST }}
-          HIS_MIGRATE_SSH_USER: ${{ secrets.HIS_MIGRATE_SSH_USER }}
-          HIS_MIGRATE_SSH_PRIVATE_KEY: ${{ secrets.HIS_MIGRATE_SSH_PRIVATE_KEY }}
-          HIS_MIGRATE_SSH_PORT: ${{ secrets.HIS_MIGRATE_SSH_PORT || '22' }}
-          HIS_MIGRATE_REMOTE_BASE: ${{ secrets.HIS_MIGRATE_REMOTE_BASE || '/home/admin/domains/rateb.sa/public_html' }}
-          RATEB_HIS_MIGRATOR_USER: ${{ secrets.RATEB_HIS_MIGRATOR_USER }}
-          RATEB_HIS_MIGRATOR_PASS: ${{ secrets.RATEB_HIS_MIGRATOR_PASS }}
-          SELECTED: ${{ steps.plan.outputs.migration }}
-        run: |
-          set -euo pipefail
-          bash scripts/his-production-migrate-ssh.sh dry-run "$SELECTED"
-          echo "result=success" >> "$GITHUB_OUTPUT"
-          {
-            echo "- Dry-run result: success"
-            echo "- Verification result: checksums and selected pending migration accepted"
-            echo "- Apply result: not requested in this job"
-          } >> "$GITHUB_STEP_SUMMARY"
-
-  apply:
-    name: Apply selected HIS migration
-    needs: dry-run
-    if: ${{ github.ref == 'refs/heads/main' && inputs.mode == 'apply' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    environment: his-production-migrations
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-
-      - name: Apply after successful dry-run
-        id: apply
-        env:
-          HIS_MIGRATE_SSH_HOST: ${{ secrets.HIS_MIGRATE_SSH_HOST }}
-          HIS_MIGRATE_SSH_USER: ${{ secrets.HIS_MIGRATE_SSH_USER }}
-          HIS_MIGRATE_SSH_PRIVATE_KEY: ${{ secrets.HIS_MIGRATE_SSH_PRIVATE_KEY }}
-          HIS_MIGRATE_SSH_PORT: ${{ secrets.HIS_MIGRATE_SSH_PORT || '22' }}
-          HIS_MIGRATE_REMOTE_BASE: ${{ secrets.HIS_MIGRATE_REMOTE_BASE || '/home/admin/domains/rateb.sa/public_html' }}
-          RATEB_HIS_MIGRATOR_USER: ${{ secrets.RATEB_HIS_MIGRATOR_USER }}
-          RATEB_HIS_MIGRATOR_PASS: ${{ secrets.RATEB_HIS_MIGRATOR_PASS }}
-          SELECTED: ${{ needs.dry-run.outputs.migration }}
-          TARGET: ${{ needs.dry-run.outputs.target }}
-        run: |
-          set -euo pipefail
-          if [ "$TARGET" != "admin_his" ]; then
-            echo "::error::HIS migration target must be admin_his."
-            exit 2
-          fi
-          bash scripts/his-production-migrate-ssh.sh apply "$SELECTED"
-          echo "result=success" >> "$GITHUB_OUTPUT"
-          {
-            echo "## HIS production migration apply"
-            echo "- Target database: admin_his"
-            echo "- Selected migration: ${SELECTED}"
-            echo "- Dry-run result: success"
-            echo "- Apply result: success"
-            echo "- Verification result: success"
-          } >> "$GITHUB_STEP_SUMMARY"
