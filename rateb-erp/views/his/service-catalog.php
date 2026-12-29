@@ -7,6 +7,7 @@ $selectedCompanyId = (int) ($selectedCompanyId ?? 0);
 $filters = is_array($filters ?? null) ? $filters : [];
 $rows = is_array($rows ?? null) ? $rows : [];
 $categories = is_array($categories ?? null) ? $categories : [];
+$detail = is_array($detail ?? null) ? $detail : null;
 $canManage = !empty($canManage);
 $blocked = isset($blocked) && is_string($blocked) ? $blocked : null;
 $error = isset($error) && is_string($error) ? $error : null;
@@ -133,6 +134,7 @@ $label = static function (array $row) use ($isAr): string {
                                     <td><?php echo $esc(__('his_catalog_status_' . (string) ($row['status'] ?? 'active'))); ?></td>
                                     <?php if ($canManage) { ?>
                                     <td>
+                                        <a href="<?php echo $esc($join($base, ['id' => (int) ($row['id'] ?? 0)])); ?>"><?php echo $esc(__('his_catalog_edit')); ?></a>
                                         <form method="post" action="<?php echo $esc(rateb_app_url('his/service-catalog/status')); ?>" class="d-inline">
                                             <input type="hidden" name="_csrf" value="<?php echo $esc($csrf); ?>">
                                             <?php if ($platform) { ?><input type="hidden" name="company_id" value="<?php echo $selectedCompanyId; ?>"><?php } ?>
@@ -152,5 +154,39 @@ $label = static function (array $row) use ($isAr): string {
                 <p class="mt-3 mb-0"><a href="<?php echo $esc($join(rateb_app_url('his/price-list'), [])); ?>"><?php echo $esc(__('his_nav_price_list')); ?></a></p>
             </div>
         </div>
+        <?php if ($canManage && $detail !== null) { ?>
+            <div class="rateb-card mb-3">
+                <div class="rateb-card-body">
+                    <h2 class="h6 mb-2"><?php echo $esc(__('his_catalog_edit')); ?></h2>
+                    <p class="mb-2"><?php echo $esc(__('his_catalog_code')); ?>: <?php echo $esc((string) ($detail['code'] ?? '')); ?></p>
+                    <form method="post" action="<?php echo $esc(rateb_app_url('his/service-catalog/save')); ?>" class="row g-2 align-items-end">
+                        <input type="hidden" name="_csrf" value="<?php echo $esc($csrf); ?>">
+                        <?php if ($platform) { ?><input type="hidden" name="company_id" value="<?php echo $selectedCompanyId; ?>"><?php } ?>
+                        <input type="hidden" name="id" value="<?php echo (int) ($detail['id'] ?? 0); ?>">
+                        <div class="col-md-3">
+                            <label class="form-label"><?php echo $esc(__('his_catalog_name')); ?></label>
+                            <input class="form-control" name="name" maxlength="150" required value="<?php echo $esc((string) ($detail['name'] ?? '')); ?>">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label"><?php echo $esc(__('his_catalog_name_ar')); ?></label>
+                            <input class="form-control" name="name_ar" maxlength="150" value="<?php echo $esc((string) ($detail['name_ar'] ?? '')); ?>">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label"><?php echo $esc(__('his_catalog_category')); ?></label>
+                            <select class="form-select" name="category_code">
+                                <option value=""><?php echo $esc(__('his_catalog_none')); ?></option>
+                                <?php foreach ($categories as $category) { ?>
+                                    <option value="<?php echo $esc((string) ($category['code'] ?? '')); ?>"<?php echo ((string) ($detail['category_code'] ?? '') === (string) ($category['code'] ?? '')) ? ' selected' : ''; ?>><?php echo $esc($label($category)); ?></option>
+                                <?php } ?>
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <button class="btn btn-primary" type="submit"><?php echo $esc(__('his_catalog_save')); ?></button>
+                        </div>
+                    </form>
+                    <p class="text-muted mt-2 mb-0"><?php echo $esc(__('his_catalog_code_locked')); ?></p>
+                </div>
+            </div>
+        <?php } ?>
     <?php } ?>
 </div>

@@ -1103,18 +1103,20 @@ return [
                 'keywords' => ['دليل الخدمات', 'خدمة صحية', 'service catalog', 'healthcare service', 'service code'],
                 'icon' => 'fa-list',
                 'sections' => [
-                    'what_ar' => 'دليل الخدمات يحفظ خدمات الشركة برمز واسم وتصنيف اختياري من البيانات الرئيسية. الدليل مشترك لاحقاً للجدولة والأوامر والفوترة. هذه الشاشة لا تلتقط رسوماً ولا تنشئ فاتورة ولا تفتح ملف مريض. الإدارة تحتاج صلاحية إدارة الأساس. يختار مسؤول المنصة شركة واحدة أولاً.',
-                    'what_en' => 'The service catalog stores company services with a code, a name, and an optional category from master data. Scheduling, ordering, and billing will share these services later. This screen does not capture charges, create an invoice, or open a patient chart. Management needs foundation administration permission. The platform administrator chooses one company first.',
+                    'what_ar' => 'دليل الخدمات يحفظ خدمات الشركة برمز واسم وتصنيف اختياري من البيانات الرئيسية. الدليل مشترك لاحقاً للجدولة والأوامر والفوترة. هذه الشاشة لا تلتقط رسوماً ولا تنشئ فاتورة ولا تفتح ملف مريض. الإدارة تحتاج صلاحية إدارة الأساس. يختار مسؤول المنصة شركة واحدة أولاً. يمكن فتح خدمة قائمة لتصحيح الاسم أو التصنيف. يبقى الرمز كما هو.',
+                    'what_en' => 'The service catalog stores company services with a code, a name, and an optional category from master data. Scheduling, ordering, and billing will share these services later. This screen does not capture charges, create an invoice, or open a patient chart. Management needs foundation administration permission. The platform administrator chooses one company first. An existing service can be opened to correct its name or category. The code stays the same.',
                     'when_ar' => 'استخدم الدليل قبل تسعير الخدمات في قائمة الأسعار.',
                     'when_en' => 'Use the catalog before pricing services on the price list.',
                     'steps_ar' => [
                         'افتح النظام الصحي ثم دليل الخدمات.',
                         'أضف رمزاً واسماً وتصنيفاً اختيارياً.',
+                        'افتح خدمة قائمة لتصحيح الاسم أو التصنيف. يبقى الرمز كما هو.',
                         'احفظ الخدمة أو عطّلها عند الحاجة.',
                     ],
                     'steps_en' => [
                         'Open the healthcare system, then Service catalog.',
                         'Add a code, a name, and an optional category.',
+                        'Open an existing service to correct its name or category. The code stays the same.',
                         'Save the service, or deactivate it when needed.',
                     ],
                     'example_ar' => 'مثال: يضيف مسؤول النظام خدمة الاستشارة CONSULT ثم يسعّرها في قائمة الأسعار.',

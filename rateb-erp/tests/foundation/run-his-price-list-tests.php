@@ -147,6 +147,7 @@ $check('price list module is registered', HisModuleCatalog::module('price-list')
 $check('navigation links the catalog and the price list', in_array('his/service-catalog', HisNavigationCatalog::linkedHrefs(), true) && in_array('his/price-list', HisNavigationCatalog::linkedHrefs(), true));
 $check('routes expose save and status and no delete', str_contains($routes, 'service-catalog/save') && str_contains($routes, 'price-list/save') && !str_contains($routes, 'price-list/delete') && !str_contains($routes, 'service-catalog/delete'));
 $check('screens ask the platform administrator for one company', str_contains($catalogView, 'platform-company.php') && str_contains($priceView, 'platform-company.php'));
+$check('catalog screen can correct a service name without changing the code', str_contains($catalogView, 'his_catalog_edit') && str_contains($catalogView, 'name="id"') && str_contains($catalogView, 'his_catalog_code_locked'));
 $check('clinical charts stay closed', HisAccess::clinicalOpen() === false);
 
 $authz = new HisAuthorizationService(
@@ -187,6 +188,8 @@ $service = $catalog->create(1, 7, [
 $check('catalog stores the service code in uppercase', ($service['code'] ?? '') === 'CONSULT' && (int) ($service['company_id'] ?? 0) === 1);
 $check('duplicate service code is rejected', $throws(static fn () => $catalog->create(1, 7, ['code' => 'CONSULT', 'name' => 'Again']), 'duplicate_code'));
 $check('sensitive service name is rejected', $throws(static fn () => $catalog->create(1, 7, ['code' => 'SECRET1', 'name' => 'patient chart']), 'sensitive_text'));
+$outpatient = $catalog->create(1, 7, ['code' => 'OPD1', 'name' => 'Outpatient consultation']);
+$check('a service name may contain outpatient', ($outpatient['name'] ?? '') === 'Outpatient consultation');
 $check('unknown category is rejected', $throws(static fn () => $catalog->create(1, 7, ['code' => 'LAB1', 'name' => 'Lab', 'category_code' => 'MISSING']), 'invalid_category'));
 $check('other company cannot read this service', $catalog->find(2, (int) $service['id']) === null);
 

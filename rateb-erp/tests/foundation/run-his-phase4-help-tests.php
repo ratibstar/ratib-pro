@@ -170,7 +170,7 @@ $check('chat board and seed cover the cost center budget', str_contains($chat, '
 $check('RATEB AI instructions describe the cost center budget', str_contains($agent, 'The healthcare cost center budget sets an amount') && str_contains($agent, 'accounting post permission'));
 $catalog = $articles['his-service-catalog'] ?? null;
 $catalogWhat = (string) ($catalog['sections']['what']['en'] ?? '');
-$check('help center publishes the service catalog guide', is_array($catalog) && str_contains($catalogWhat, 'company services') && str_contains($catalogWhat, 'does not capture charges') && str_contains($catalogWhat, 'foundation administration permission'));
+$check('help center publishes the service catalog guide', is_array($catalog) && str_contains($catalogWhat, 'company services') && str_contains($catalogWhat, 'does not capture charges') && str_contains($catalogWhat, 'foundation administration permission') && str_contains($catalogWhat, 'correct its name or category'));
 $check('help center FAQ covers the service catalog', in_array('faq-his-service-catalog', $faqIds, true));
 foreach (['admin/his/service-catalog', 'admin/ops/his/service-catalog', 'his/service-catalog'] as $catalogRoute) {
     $catalogContext = $context->forRoute($catalogRoute);
@@ -196,8 +196,8 @@ $check('intelligent assistant answers the price list in English', ($priceAnswer[
 $priceQuestionAr = 'كيف أحدد سعر خدمة في منشأة؟';
 $priceAnswerAr = $assistant->ask($priceQuestionAr, ['locale' => 'ar', 'route' => 'admin/his/price-list']);
 $check('intelligent assistant answers the price list in Arabic', ($priceAnswerAr['has_answer'] ?? false) === true && (string) ($priceAnswerAr['article']['slug'] ?? '') === 'his-price-list' && in_array($priceQuestionAr, $bootAr['quick'] ?? [], true));
-$check('chat board and seed cover the service catalog and price list', str_contains($chat, 'builtin-healthcare-practitioners-13') && str_contains($chat, 'Healthcare service catalog in RATEB ERP') && str_contains($chat, 'builtin-healthcare-practitioners-14') && str_contains($chat, 'Facility price list in RATEB ERP') && str_contains($widget, "id: 'his_service_catalog'") && str_contains($widget, "id: 'his_price_list'") && str_contains($seed, 'healthcare-his-service-catalog') && str_contains($seed, 'healthcare-his-price-list'));
-$check('RATEB AI instructions describe the service catalog and price list', str_contains($agent, 'The healthcare service catalog stores company services') && str_contains($agent, 'The facility price list sets a facility price'));
+$check('chat board and seed cover the service catalog and price list', str_contains($chat, 'builtin-healthcare-practitioners-13') && str_contains($chat, 'Healthcare service catalog in RATEB ERP') && str_contains($chat, 'correct its name or category') && str_contains($chat, 'builtin-healthcare-practitioners-14') && str_contains($chat, 'Facility price list in RATEB ERP') && str_contains($widget, "id: 'his_service_catalog'") && str_contains($widget, "id: 'his_price_list'") && str_contains($seed, 'healthcare-his-service-catalog') && str_contains($seed, 'correct its name or category') && str_contains($seed, 'healthcare-his-price-list'));
+$check('RATEB AI instructions describe the service catalog and price list', str_contains($agent, 'The healthcare service catalog stores company services') && str_contains($agent, 'correct its name or category') && str_contains($agent, 'The facility price list sets a facility price'));
 $check('clinical charts stay closed', HisAccess::clinicalOpen() === false);
 
 echo $failed === 0 ? "ALL PASSED ({$passed})\n" : "FAILED {$failed} / " . ($passed + $failed) . "\n";

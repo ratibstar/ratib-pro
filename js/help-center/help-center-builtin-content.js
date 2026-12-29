@@ -2496,15 +2496,15 @@ window.HELP_CENTER_BUILTIN_BY_SLUG = {
             overview: 'How to add a company service before pricing it. Patient charts stay closed.',
             content:
             '<h2>What this screen does</h2>' +
-            '<p>The service catalog stores company services with a code, a name, and an optional category from master data. Scheduling, ordering, and billing will share these services later. This screen does not capture charges or create an invoice.</p>' +
+            '<p>The service catalog stores company services with a code, a name, and an optional category from master data. Scheduling, ordering, and billing will share these services later. This screen does not capture charges or create an invoice. An existing service can be opened to correct its name or category. The code stays the same.</p>' +
             '<h2>Who can open it</h2>' +
             '<p>Open the healthcare system, then Service catalog. Management needs foundation administration permission. The platform administrator chooses one company first.</p>' +
             '<h2>Steps</h2>' +
-            '<ol><li>Open the healthcare system, then Service catalog.</li><li>Add a code, a name, and an optional category.</li><li>Save the service, or deactivate it when needed.</li></ol>' +
+            '<ol><li>Open the healthcare system, then Service catalog.</li><li>Add a code, a name, and an optional category.</li><li>Open an existing service to correct its name or category. The code stays the same.</li><li>Save the service, or deactivate it when needed.</li></ol>' +
             '<h2>بالعربية</h2>' +
-            '<p>دليل الخدمات يحفظ خدمات الشركة برمز واسم وتصنيف اختياري. لا يلتقط رسوماً ولا ينشئ فاتورة.</p>' +
+            '<p>دليل الخدمات يحفظ خدمات الشركة برمز واسم وتصنيف اختياري. لا يلتقط رسوماً ولا ينشئ فاتورة. يمكن فتح خدمة قائمة لتصحيح الاسم أو التصنيف، ويبقى الرمز كما هو.</p>' +
             '<p>افتح النظام الصحي ثم دليل الخدمات. الإدارة تحتاج صلاحية إدارة الأساس.</p>' +
-            '<ol><li>افتح النظام الصحي ثم دليل الخدمات.</li><li>أضف رمزاً واسماً وتصنيفاً اختيارياً.</li><li>احفظ الخدمة أو عطّلها عند الحاجة.</li></ol>',
+            '<ol><li>افتح النظام الصحي ثم دليل الخدمات.</li><li>أضف رمزاً واسماً وتصنيفاً اختيارياً.</li><li>افتح خدمة قائمة لتصحيح الاسم أو التصنيف. يبقى الرمز كما هو.</li><li>احفظ الخدمة أو عطّلها عند الحاجة.</li></ol>',
             estimated_time: 4,
             difficulty_level: 'beginner',
             views_count: 0,
