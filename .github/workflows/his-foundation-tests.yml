@@ -236,6 +236,10 @@ jobs:
         working-directory: rateb-erp
         run: php tests/foundation/run-his-interdepartment-tests.php
 
+      - name: HIS interdepartmental route registration
+        working-directory: rateb-erp
+        run: php tests/foundation/run-his-interdepartment-route-tests.php
+
       - name: HIS cost center budget (isolated test databases)
         working-directory: rateb-erp
         run: php tests/foundation/run-his-cost-center-budget-tests.php
@@ -399,6 +403,10 @@ jobs:
       - name: HIS interdepartmental entries on MariaDB 10.11.18
         working-directory: rateb-erp
         run: php tests/foundation/run-his-interdepartment-tests.php
+
+      - name: HIS interdepartmental route registration on MariaDB 10.11.18
+        working-directory: rateb-erp
+        run: php tests/foundation/run-his-interdepartment-route-tests.php
 
       - name: HIS cost center budget on MariaDB 10.11.18
         working-directory: rateb-erp

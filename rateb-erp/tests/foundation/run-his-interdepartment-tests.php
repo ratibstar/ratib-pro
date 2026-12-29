@@ -254,7 +254,7 @@ if (!is_resource($process)) {
 $base = 'http://' . $listen;
 $ready = false;
 for ($i = 0; $i < 40; $i++) {
-    $ch = curl_init($base . '/admin/accounting/his-interdepartment');
+    $ch = curl_init($base . '/admin/ops/accounting/his-interdepartment');
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 2]);
     $probeBody = curl_exec($ch);
     $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
@@ -301,7 +301,7 @@ $login = static function (int $userId) use ($request): string {
     return is_array($payload) ? (string) ($payload['csrf'] ?? '') : '';
 };
 
-$path = '/admin/accounting/his-interdepartment';
+$path = '/admin/ops/accounting/his-interdepartment';
 $check('guest cannot open interdepartmental entries', $request('GET', $path)['status'] === 404);
 $login(4);
 $picker = $request('GET', $path . '?company_id=0');
