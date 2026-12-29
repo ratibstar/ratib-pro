@@ -104,15 +104,16 @@ if ($method === 'GET' && preg_match('#/accounting/his-cost-center-report(/export
     return true;
 }
 
-if (preg_match('#/accounting/his-cost-center-budget(?:/(save))?$#', $path, $budgetMatch) === 1) {
+if (preg_match('#/accounting/his-cost-center-budget(?:/(save|submit|approve|reject|reopen))?$#', $path, $budgetMatch) === 1) {
     \Rateb\App\Controllers\Company\HisCostCenterBudgetController::enableHttpTestSeam($his);
     $budget = new \Rateb\App\Controllers\Company\HisCostCenterBudgetController();
-    if (($budgetMatch[1] ?? '') === '' && $method === 'GET') {
+    $action = $budgetMatch[1] ?? '';
+    if ($action === '' && $method === 'GET') {
         $budget->show();
         return true;
     }
-    if (($budgetMatch[1] ?? '') === 'save' && $method === 'POST') {
-        $budget->save();
+    if ($action !== '' && $method === 'POST') {
+        $budget->$action();
         return true;
     }
 }

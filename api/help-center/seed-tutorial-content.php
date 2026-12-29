@@ -411,7 +411,7 @@ function help_center_healthcare_facility_tutorials() {
             'overview' => 'How to set a yearly budget for a mapped healthcare cost center and compare it with posted amounts. Patient charts stay closed.',
             'minutes' => 5,
             'content' => '<h2>What this screen does</h2>
-            <p>The healthcare cost center budget sets a yearly amount for each cost center mapped to a medical unit in one facility, and compares it with posted revenue and expenses. The existing account budget stays at account and year level and is unchanged.</p>
+            <p>The healthcare cost center budget sets an amount for each cost center mapped to a medical unit in one facility and one fiscal period, then compares the approved amount with posted revenue and expenses. Comparison reports cover the facility, the medical unit, and the cost center. The existing account budget stays unchanged.</p>
             <h2>Who can open it</h2>
             <p>Open Accounting, then Healthcare cost center budget. Viewing needs accounting view permission. Saving needs accounting manage permission. Company users stay in their own company and their allowed facilities. The platform administrator chooses one company first.</p>
             <h2>Steps</h2>

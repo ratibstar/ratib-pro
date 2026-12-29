@@ -165,8 +165,8 @@ return [
         'module' => 'his',
         'q_ar' => 'كيف أضع ميزانية لمركز تكلفة صحي؟',
         'q_en' => 'How do I set a yearly healthcare budget?',
-        'a_ar' => 'افتح المحاسبة ثم ميزانية مراكز التكلفة الصحية. اختر المنشأة والسنة، وأدخل مركز التكلفة المرتبط والحساب والمبلغ، ثم احفظ. تقارن الشاشة الميزانية بالمبالغ المرحّلة. ميزانية الحساب الحالية تبقى كما هي.',
-        'a_en' => 'Open Accounting, then Healthcare cost center budget. Choose the facility and year, enter the mapped cost center, account, and amount, then save. The screen compares the budget with posted amounts. The existing account budget stays unchanged.',
+        'a_ar' => 'افتح المحاسبة ثم ميزانية مراكز التكلفة الصحية. اختر المنشأة والفترة المالية، وأدخل مركز التكلفة المرتبط والحساب والمبلغ، ثم احفظ وأرسل واعتمد. تقارن الشاشة الميزانية المعتمدة بالمبالغ المرحّلة حسب المنشأة والوحدة الطبية ومركز التكلفة. ميزانية الحساب الحالية تبقى كما هي.',
+        'a_en' => 'Open Accounting, then Healthcare cost center budget. Choose the facility and fiscal period, enter the mapped cost center, account, and amount, save, submit, and approve. The screen compares the approved budget with posted amounts by facility, medical unit, and cost center. The existing account budget stays unchanged.',
         'keywords' => ['ميزانية مراكز التكلفة', 'healthcare cost center budget', 'cost center budget'],
     ],
 ];

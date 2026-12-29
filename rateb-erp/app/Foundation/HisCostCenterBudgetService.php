@@ -8,14 +8,14 @@ use RuntimeException;
 use Throwable;
 
 /**
- * Budgets for mapped healthcare cost centers.
- * Existing account budgets stay in rateb_budget_lines. Actuals come from posted ERP journals.
+ * Fiscal-period budgets for mapped healthcare cost centers.
+ * Approved amounts are compared with posted ERP journal lines. No second ledger.
  */
 final class HisCostCenterBudgetService
 {
     public const ERRORS = [
-        'csrf_invalid', 'unavailable', 'facility_denied', 'year_denied', 'center_denied',
-        'account_denied', 'invalid_amount', 'busy',
+        'csrf_invalid', 'unavailable', 'facility_denied', 'period_denied', 'center_denied',
+        'account_denied', 'invalid_amount', 'budget_locked', 'budget_empty', 'budget_denied', 'busy',
     ];
 
     /** @var array<string, bool> */
@@ -27,14 +27,16 @@ final class HisCostCenterBudgetService
 
     public function ready(): bool
     {
-        return $this->hasColumn('rateb_his_cost_center_budgets', 'id')
-            && $this->hasColumn('rateb_his_cost_center_maps', 'id');
+        return $this->hasColumn('rateb_his_cost_center_budgets', 'fiscal_period_id')
+            && $this->hasColumn('rateb_his_cost_center_budget_docs', 'id')
+            && $this->hasColumn('rateb_his_cost_center_maps', 'id')
+            && $this->hasColumn('rateb_fiscal_periods', 'id');
     }
 
     public static function installed(PDO $erp): bool
     {
         try {
-            $stmt = $erp->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'rateb_his_cost_center_budgets' AND COLUMN_NAME = 'id'");
+            $stmt = $erp->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'rateb_his_cost_center_budgets' AND COLUMN_NAME = 'fiscal_period_id'");
 
             return $stmt !== false && (int) $stmt->fetchColumn() > 0;
         } catch (Throwable) {
@@ -54,6 +56,12 @@ final class HisCostCenterBudgetService
         }
 
         return $out;
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function periods(int $companyId): array
+    {
+        return array_column($this->all('SELECT id, name, start_date, end_date, status FROM rateb_fiscal_periods WHERE company_id = :c ORDER BY start_date, id', ['c' => $companyId]), null, 'id');
     }
 
     /** @return array<int, array<string, mixed>> */
@@ -82,14 +90,32 @@ final class HisCostCenterBudgetService
         return $out;
     }
 
+    /** @return array<string, mixed> */
+    public function document(int $companyId, int $branchId, int $periodId, ?array $allowed): array
+    {
+        $period = $this->period($companyId, $branchId, $periodId, $allowed);
+        $row = $this->one('SELECT * FROM rateb_his_cost_center_budget_docs WHERE company_id = :c AND branch_id = :b AND fiscal_period_id = :p', ['c' => $companyId, 'b' => $branchId, 'p' => $periodId]);
+
+        return [
+            'id' => (int) ($row['id'] ?? 0),
+            'status' => (string) ($row['status'] ?? 'draft'),
+            'period' => $period,
+            'editable' => in_array((string) ($row['status'] ?? 'draft'), ['draft', 'rejected'], true),
+        ];
+    }
+
     /**
      * @param array<int, array{cost_center_id:int, account_id:int, amount:string}> $lines
      * @return list<array<string, mixed>>
      */
-    public function save(int $companyId, int $userId, int $branchId, int $year, array $lines, ?array $allowed): array
+    public function save(int $companyId, int $userId, int $branchId, int $periodId, array $lines, ?array $allowed): array
     {
-        return $this->locked($companyId, function () use ($companyId, $userId, $branchId, $year, $lines, $allowed): array {
-            $this->assertScope($companyId, $branchId, $year, $allowed);
+        return $this->locked($companyId, function () use ($companyId, $userId, $branchId, $periodId, $lines, $allowed): array {
+            $period = $this->period($companyId, $branchId, $periodId, $allowed);
+            $doc = $this->ensureDoc($companyId, $userId, $branchId, $periodId);
+            if (!in_array($doc['status'], ['draft', 'rejected'], true)) {
+                throw new RuntimeException('budget_locked');
+            }
             $centers = $this->centers($companyId, $branchId);
             $accounts = $this->accounts($companyId);
             $clean = [];
@@ -103,28 +129,25 @@ final class HisCostCenterBudgetService
                     throw new RuntimeException('account_denied');
                 }
                 $amount = $this->cents($line['amount'] ?? '0', true);
-                $key = $centerId . ':' . $accountId;
-                $clean[$key] = ['cost_center_id' => $centerId, 'account_id' => $accountId, 'amount' => $amount];
+                $clean[$centerId . ':' . $accountId] = ['cost_center_id' => $centerId, 'account_id' => $accountId, 'amount' => $amount];
             }
+            $year = (int) substr((string) $period['start_date'], 0, 4);
             $this->erp->beginTransaction();
             try {
-                $this->erp->prepare('DELETE FROM rateb_his_cost_center_budgets WHERE company_id = :c AND branch_id = :b AND fiscal_year = :y')
-                    ->execute(['c' => $companyId, 'b' => $branchId, 'y' => $year]);
-                $insert = $this->erp->prepare('INSERT INTO rateb_his_cost_center_budgets (company_id, branch_id, cost_center_id, account_id, fiscal_year, amount, created_by_user_id) VALUES (:c, :b, :cc, :a, :y, :amt, :u)');
+                $this->erp->prepare('DELETE FROM rateb_his_cost_center_budgets WHERE company_id = :c AND branch_id = :b AND fiscal_period_id = :p')
+                    ->execute(['c' => $companyId, 'b' => $branchId, 'p' => $periodId]);
+                $insert = $this->erp->prepare('INSERT INTO rateb_his_cost_center_budgets (company_id, branch_id, cost_center_id, account_id, fiscal_year, fiscal_period_id, doc_id, amount, created_by_user_id) VALUES (:c, :b, :cc, :a, :y, :p, :d, :amt, :u)');
                 foreach ($clean as $line) {
                     if ($line['amount'] === 0) {
                         continue;
                     }
                     $insert->execute([
-                        'c' => $companyId,
-                        'b' => $branchId,
-                        'cc' => $line['cost_center_id'],
-                        'a' => $line['account_id'],
-                        'y' => $year,
-                        'amt' => $this->decimal($line['amount']),
-                        'u' => $userId,
+                        'c' => $companyId, 'b' => $branchId, 'cc' => $line['cost_center_id'], 'a' => $line['account_id'],
+                        'y' => $year, 'p' => $periodId, 'd' => $doc['id'], 'amt' => $this->decimal($line['amount']), 'u' => $userId,
                     ]);
                 }
+                $this->erp->prepare("UPDATE rateb_his_cost_center_budget_docs SET status = 'draft', approved_by_user_id = NULL, approved_at = NULL WHERE id = :id AND company_id = :c")
+                    ->execute(['id' => $doc['id'], 'c' => $companyId]);
                 $this->erp->commit();
             } catch (Throwable $e) {
                 if ($this->erp->inTransaction()) {
@@ -133,18 +156,52 @@ final class HisCostCenterBudgetService
                 throw $e;
             }
 
-            return $this->report($companyId, $branchId, $year, $allowed);
+            return $this->report($companyId, $branchId, $periodId, $allowed);
         });
     }
 
-    /** @return list<array<string, mixed>> */
-    public function report(int $companyId, int $branchId, int $year, ?array $allowed): array
+    public function submit(int $companyId, int $userId, int $branchId, int $periodId, ?array $allowed): void
     {
-        $this->assertScope($companyId, $branchId, $year, $allowed);
+        $this->locked($companyId, function () use ($companyId, $userId, $branchId, $periodId, $allowed): void {
+            $this->period($companyId, $branchId, $periodId, $allowed);
+            $doc = $this->ensureDoc($companyId, $userId, $branchId, $periodId);
+            if (!in_array($doc['status'], ['draft', 'rejected'], true)) {
+                throw new RuntimeException('budget_locked');
+            }
+            $count = $this->one('SELECT COUNT(*) AS n FROM rateb_his_cost_center_budgets WHERE company_id = :c AND doc_id = :d', ['c' => $companyId, 'd' => $doc['id']]);
+            if ((int) ($count['n'] ?? 0) < 1) {
+                throw new RuntimeException('budget_empty');
+            }
+            $this->erp->prepare("UPDATE rateb_his_cost_center_budget_docs SET status = 'submitted', submitted_by_user_id = :u, submitted_at = NOW() WHERE id = :id AND company_id = :c")
+                ->execute(['u' => $userId, 'id' => $doc['id'], 'c' => $companyId]);
+        });
+    }
+
+    public function approve(int $companyId, int $userId, int $branchId, int $periodId, ?array $allowed): void
+    {
+        $this->transition($companyId, $branchId, $periodId, $allowed, 'submitted', 'approved', $userId);
+    }
+
+    public function reject(int $companyId, int $userId, int $branchId, int $periodId, ?array $allowed): void
+    {
+        $this->transition($companyId, $branchId, $periodId, $allowed, 'submitted', 'rejected', $userId);
+    }
+
+    public function reopen(int $companyId, int $userId, int $branchId, int $periodId, ?array $allowed): void
+    {
+        $this->transition($companyId, $branchId, $periodId, $allowed, 'approved', 'draft', $userId);
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function report(int $companyId, int $branchId, int $periodId, ?array $allowed): array
+    {
+        $period = $this->period($companyId, $branchId, $periodId, $allowed);
         $centers = $this->centers($companyId, $branchId);
         $accounts = $this->accounts($companyId);
+        $doc = $this->document($companyId, $branchId, $periodId, $allowed);
+        $approved = $doc['status'] === 'approved';
         $rows = [];
-        foreach ($this->all('SELECT cost_center_id, account_id, amount FROM rateb_his_cost_center_budgets WHERE company_id = :c AND branch_id = :b AND fiscal_year = :y', ['c' => $companyId, 'b' => $branchId, 'y' => $year]) as $row) {
+        foreach ($this->all('SELECT cost_center_id, account_id, amount FROM rateb_his_cost_center_budgets WHERE company_id = :c AND branch_id = :b AND fiscal_period_id = :p', ['c' => $companyId, 'b' => $branchId, 'p' => $periodId]) as $row) {
             $centerId = (int) $row['cost_center_id'];
             $accountId = (int) $row['account_id'];
             if (!isset($centers[$centerId], $accounts[$accountId])) {
@@ -154,11 +211,12 @@ final class HisCostCenterBudgetService
                 'cost_center_id' => $centerId,
                 'account_id' => $accountId,
                 'account_type' => (string) $accounts[$accountId]['account_type'],
-                'budget' => HisCostCenterReportService::cents($row['amount']),
+                'draft' => HisCostCenterReportService::cents($row['amount']),
+                'budget' => $approved ? HisCostCenterReportService::cents($row['amount']) : 0,
                 'actual' => 0,
             ];
         }
-        foreach ($this->actuals($companyId, $branchId, $year) as $actual) {
+        foreach ($this->actuals($companyId, $branchId, (string) $period['start_date'], (string) $period['end_date']) as $actual) {
             $centerId = (int) $actual['cost_center_id'];
             $accountId = (int) $actual['account_id'];
             if (!isset($centers[$centerId], $accounts[$accountId])) {
@@ -169,6 +227,7 @@ final class HisCostCenterBudgetService
                 'cost_center_id' => $centerId,
                 'account_id' => $accountId,
                 'account_type' => (string) $accounts[$accountId]['account_type'],
+                'draft' => 0,
                 'budget' => 0,
                 'actual' => 0,
             ];
@@ -183,25 +242,132 @@ final class HisCostCenterBudgetService
         return array_values($rows);
     }
 
+    /**
+     * @return array{facilities: list<array<string, mixed>>, units: list<array<string, mixed>>, centers: list<array<string, mixed>>}
+     */
+    public function compare(int $companyId, int $periodId, ?array $allowed, int $branchId = 0): array
+    {
+        $facilities = $this->facilities($companyId, $allowed);
+        if ($branchId > 0 && !isset($facilities[$branchId])) {
+            throw new RuntimeException('facility_denied');
+        }
+        $scope = $branchId > 0 ? [$branchId => $facilities[$branchId]] : $facilities;
+        $facilityRows = [];
+        $unitRows = [];
+        $centerRows = [];
+        foreach ($scope as $id => $facility) {
+            $lines = $this->report($companyId, (int) $id, $periodId, $allowed);
+            $centers = $this->centers($companyId, (int) $id);
+            $budget = 0;
+            $actual = 0;
+            $byCenter = [];
+            foreach ($lines as $line) {
+                $budget += (int) $line['budget'];
+                $actual += (int) $line['actual'];
+                $centerId = (int) $line['cost_center_id'];
+                $byCenter[$centerId] ??= ['budget' => 0, 'actual' => 0];
+                $byCenter[$centerId]['budget'] += (int) $line['budget'];
+                $byCenter[$centerId]['actual'] += (int) $line['actual'];
+            }
+            $facilityRows[] = [
+                'branch_id' => (int) $id,
+                'name' => (string) $facility['name'],
+                'budget' => $budget,
+                'actual' => $actual,
+                'variance' => $budget - $actual,
+            ];
+            foreach ($byCenter as $centerId => $totals) {
+                $center = $centers[$centerId] ?? ['code' => (string) $centerId, 'name' => '', 'units' => []];
+                $centerRows[] = [
+                    'branch_id' => (int) $id,
+                    'facility' => (string) $facility['name'],
+                    'cost_center_id' => (int) $centerId,
+                    'code' => (string) ($center['code'] ?? ''),
+                    'name' => (string) ($center['name'] ?? ''),
+                    'name_ar' => (string) ($center['name_ar'] ?? ''),
+                    'budget' => $totals['budget'],
+                    'actual' => $totals['actual'],
+                    'variance' => $totals['budget'] - $totals['actual'],
+                ];
+                $units = $center['units'] ?? [];
+                $shared = count($units) > 1;
+                foreach ($units as $unit) {
+                    $unitRows[] = [
+                        'branch_id' => (int) $id,
+                        'facility' => (string) $facility['name'],
+                        'unit_id' => (int) $unit['id'],
+                        'unit' => (string) ($unit['name'] ?? ''),
+                        'department' => (string) ($unit['department'] ?? ''),
+                        'cost_center_id' => (int) $centerId,
+                        'shared' => $shared,
+                        'budget' => $totals['budget'],
+                        'actual' => $totals['actual'],
+                        'variance' => $totals['budget'] - $totals['actual'],
+                    ];
+                }
+            }
+        }
+
+        return ['facilities' => $facilityRows, 'units' => $unitRows, 'centers' => $centerRows];
+    }
+
     public function accountBudgetUntouched(int $companyId, int $year): int
     {
+        if (!$this->hasColumn('rateb_budget_lines', 'id')) {
+            return 0;
+        }
         $row = $this->one('SELECT COUNT(*) AS n FROM rateb_budget_lines WHERE company_id = :c AND fiscal_year = :y', ['c' => $companyId, 'y' => $year]);
 
         return (int) ($row['n'] ?? 0);
     }
 
-    private function assertScope(int $companyId, int $branchId, int $year, ?array $allowed): void
+    private function transition(int $companyId, int $branchId, int $periodId, ?array $allowed, string $from, string $to, int $userId): void
     {
-        if ($year < 2000 || $year > 2100) {
-            throw new RuntimeException('year_denied');
-        }
+        $this->locked($companyId, function () use ($companyId, $branchId, $periodId, $allowed, $from, $to, $userId): void {
+            $this->period($companyId, $branchId, $periodId, $allowed);
+            $doc = $this->one('SELECT id, status FROM rateb_his_cost_center_budget_docs WHERE company_id = :c AND branch_id = :b AND fiscal_period_id = :p', ['c' => $companyId, 'b' => $branchId, 'p' => $periodId]);
+            if ($doc === null || (string) $doc['status'] !== $from) {
+                throw new RuntimeException('budget_denied');
+            }
+            if ($to === 'approved') {
+                $this->erp->prepare("UPDATE rateb_his_cost_center_budget_docs SET status = 'approved', approved_by_user_id = :u, approved_at = NOW() WHERE id = :id AND company_id = :c")
+                    ->execute(['u' => $userId, 'id' => $doc['id'], 'c' => $companyId]);
+                return;
+            }
+            $this->erp->prepare('UPDATE rateb_his_cost_center_budget_docs SET status = :s, approved_by_user_id = NULL, approved_at = NULL WHERE id = :id AND company_id = :c')
+                ->execute(['s' => $to, 'id' => $doc['id'], 'c' => $companyId]);
+        });
+    }
+
+    /** @return array<string, mixed> */
+    private function period(int $companyId, int $branchId, int $periodId, ?array $allowed): array
+    {
         if (!isset($this->facilities($companyId, $allowed)[$branchId])) {
             throw new RuntimeException('facility_denied');
         }
+        $period = $this->periods($companyId)[$periodId] ?? null;
+        if ($period === null) {
+            throw new RuntimeException('period_denied');
+        }
+
+        return $period;
+    }
+
+    /** @return array{id:int, status:string} */
+    private function ensureDoc(int $companyId, int $userId, int $branchId, int $periodId): array
+    {
+        $row = $this->one('SELECT id, status FROM rateb_his_cost_center_budget_docs WHERE company_id = :c AND branch_id = :b AND fiscal_period_id = :p', ['c' => $companyId, 'b' => $branchId, 'p' => $periodId]);
+        if ($row !== null) {
+            return ['id' => (int) $row['id'], 'status' => (string) $row['status']];
+        }
+        $this->erp->prepare('INSERT INTO rateb_his_cost_center_budget_docs (company_id, branch_id, fiscal_period_id, status, created_by_user_id) VALUES (:c, :b, :p, \'draft\', :u)')
+            ->execute(['c' => $companyId, 'b' => $branchId, 'p' => $periodId, 'u' => $userId]);
+
+        return ['id' => (int) $this->erp->lastInsertId(), 'status' => 'draft'];
     }
 
     /** @return list<array<string, mixed>> */
-    private function actuals(int $companyId, int $branchId, int $year): array
+    private function actuals(int $companyId, int $branchId, string $from, string $to): array
     {
         $parts = [];
         if ($this->hasColumn('rateb_journal_lines', 'branch_id')) {
@@ -229,7 +395,7 @@ final class HisCostCenterBudgetService
             $sql .= ' AND e.deleted_at IS NULL';
         }
         $sql .= ' GROUP BY l.cost_center_id, l.account_id, a.account_type';
-        $rows = $this->all($sql, ['c1' => $companyId, 'c2' => $companyId, 'c3' => $companyId, 'f' => $year . '-01-01', 't' => $year . '-12-31', 'b' => $branchId]);
+        $rows = $this->all($sql, ['c1' => $companyId, 'c2' => $companyId, 'c3' => $companyId, 'f' => $from, 't' => $to, 'b' => $branchId]);
 
         return array_map(static fn (array $row): array => [
             'cost_center_id' => (int) $row['cost_center_id'],
@@ -247,12 +413,8 @@ final class HisCostCenterBudgetService
         if (!preg_match('/^(\d{1,10})(?:\.(\d{1,2}))?$/', $value, $m)) {
             throw new RuntimeException('invalid_amount');
         }
-        $cents = (int) $m[1] * 100 + (int) str_pad($m[2] ?? '', 2, '0');
-        if ($cents < 0 || (!$allowZero && $cents === 0)) {
-            throw new RuntimeException('invalid_amount');
-        }
 
-        return $cents;
+        return (int) $m[1] * 100 + (int) str_pad($m[2] ?? '', 2, '0');
     }
 
     private function decimal(int $cents): string

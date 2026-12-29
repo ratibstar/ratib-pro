@@ -40,28 +40,28 @@ final class HisCostCenterBudgetController extends Controller
             $this->notFound();
             return;
         }
-        $year = self::int($_GET['year'] ?? '');
-        if ($year < 2000 || $year > 2100) {
-            $year = (int) date('Y');
-        }
         $data = [
             'title' => __('his_ccb_title'),
             'platform' => $scope['platform'],
             'companies' => $scope['companies'],
             'selectedCompanyId' => $scope['company_id'],
             'canManage' => $scope['can_manage'],
+            'canApprove' => $scope['platform'] || (function_exists('rateb_can') && rateb_can('accounting.post')),
             'csrf' => Csrf::token(),
             'basePath' => self::PATH,
             'showNav' => self::$testHis === null,
             'error' => in_array($_GET['error'] ?? null, Service::ERRORS, true) ? $_GET['error'] : null,
             'saved' => ($_GET['saved'] ?? '') === '1',
             'ready' => false,
-            'year' => $year,
+            'periodId' => 0,
+            'periods' => [],
             'facilityId' => 0,
             'facilities' => [],
             'centers' => [],
             'accounts' => [],
             'rows' => [],
+            'document' => ['status' => 'draft', 'editable' => true],
+            'compare' => ['facilities' => [], 'units' => [], 'centers' => []],
         ];
         $companyId = $scope['company_id'];
         if ($companyId > 0) {
@@ -70,18 +70,29 @@ final class HisCostCenterBudgetController extends Controller
                 if ($service->ready()) {
                     $this->audit($scope, 'his_cost_center_budget_viewed', 'list', null);
                     $facilities = $service->facilities($companyId, $scope['allowed']);
+                    $periods = $service->periods($companyId);
                     $data['facilities'] = $facilities;
+                    $data['periods'] = $periods;
                     $data['accounts'] = $service->accounts($companyId);
                     $data['ready'] = true;
+                    $periodId = self::int($_GET['period_id'] ?? '');
+                    if ($periodId === 0 && $periods !== []) {
+                        $periodId = (int) array_key_first($periods);
+                    }
+                    $data['periodId'] = isset($periods[$periodId]) ? $periodId : 0;
                     $branchId = self::int($_GET['facility_id'] ?? '');
                     if ($branchId === 0 && count($facilities) === 1) {
                         $branchId = (int) array_key_first($facilities);
                     }
                     $data['facilityId'] = isset($facilities[$branchId]) ? $branchId : 0;
-                    if ($data['facilityId'] > 0) {
-                        $data['centers'] = $service->centers($companyId, $branchId);
+                    if ($data['periodId'] > 0) {
                         try {
-                            $data['rows'] = $service->report($companyId, $branchId, $year, $scope['allowed']);
+                            $data['compare'] = $service->compare($companyId, $data['periodId'], $scope['allowed'], $data['facilityId']);
+                            if ($data['facilityId'] > 0) {
+                                $data['centers'] = $service->centers($companyId, $data['facilityId']);
+                                $data['document'] = $service->document($companyId, $data['facilityId'], $data['periodId'], $scope['allowed']);
+                                $data['rows'] = $service->report($companyId, $data['facilityId'], $data['periodId'], $scope['allowed']);
+                            }
                         } catch (RuntimeException $e) {
                             if (!in_array($e->getMessage(), Service::ERRORS, true)) {
                                 throw $e;
@@ -107,8 +118,8 @@ final class HisCostCenterBudgetController extends Controller
             return;
         }
         $branchId = self::int($_POST['facility_id'] ?? '');
-        $year = self::int($_POST['year'] ?? '');
-        $back = ['facility_id' => $branchId, 'year' => $year];
+        $periodId = self::int($_POST['period_id'] ?? '');
+        $back = ['facility_id' => $branchId, 'period_id' => $periodId];
         if (!is_string($_POST['_csrf'] ?? null) || !$this->validateCsrf()) {
             $this->back($scope, $back + ['error' => 'csrf_invalid']);
             return;
@@ -140,12 +151,66 @@ final class HisCostCenterBudgetController extends Controller
                     'amount' => is_string($amount) ? $amount : '',
                 ];
             }
-            $service->save($scope['company_id'], $scope['user_id'], $branchId, $year, $lines, $scope['allowed']);
-            $this->audit($scope, 'his_cost_center_budget_saved', 'facility', $branchId, ['year' => $year, 'lines' => count($lines)]);
+            $service->save($scope['company_id'], $scope['user_id'], $branchId, $periodId, $lines, $scope['allowed']);
+            $this->audit($scope, 'his_cost_center_budget_saved', 'facility', $branchId, ['period_id' => $periodId, 'lines' => count($lines)]);
         } catch (Throwable $e) {
             $code = $e->getMessage();
             if (!in_array($code, Service::ERRORS, true)) {
                 error_log('HIS cost center budget save failed: ' . $code);
+                $code = 'unavailable';
+            }
+            $this->back($scope, $back + ['error' => $code]);
+            return;
+        }
+        $this->back($scope, $back + ['saved' => '1']);
+    }
+
+    public function submit(): void
+    {
+        $this->decide('submit', true);
+    }
+
+    public function approve(): void
+    {
+        $this->decide('approve', false);
+    }
+
+    public function reject(): void
+    {
+        $this->decide('reject', false);
+    }
+
+    public function reopen(): void
+    {
+        $this->decide('reopen', false);
+    }
+
+    private function decide(string $action, bool $manage): void
+    {
+        $scope = $this->scope($manage);
+        $canApprove = $scope !== null && ($scope['platform'] || (function_exists('rateb_can') && rateb_can('accounting.post')));
+        if ($scope === null || ($manage && !$scope['can_manage']) || (!$manage && !$canApprove)) {
+            $this->notFound();
+            return;
+        }
+        $branchId = self::int($_POST['facility_id'] ?? '');
+        $periodId = self::int($_POST['period_id'] ?? '');
+        $back = ['facility_id' => $branchId, 'period_id' => $periodId];
+        if (!is_string($_POST['_csrf'] ?? null) || !$this->validateCsrf()) {
+            $this->back($scope, $back + ['error' => 'csrf_invalid']);
+            return;
+        }
+        try {
+            $service = $this->service();
+            if (!$service->ready()) {
+                throw new RuntimeException('unavailable');
+            }
+            $service->$action($scope['company_id'], $scope['user_id'], $branchId, $periodId, $scope['allowed']);
+            $this->audit($scope, 'his_cost_center_budget_' . $action, 'facility', $branchId, ['period_id' => $periodId]);
+        } catch (Throwable $e) {
+            $code = $e->getMessage();
+            if (!in_array($code, Service::ERRORS, true)) {
+                error_log('HIS cost center budget decision failed: ' . $code);
                 $code = 'unavailable';
             }
             $this->back($scope, $back + ['error' => $code]);

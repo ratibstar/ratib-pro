@@ -63,6 +63,7 @@ final class ProductionResetRunner
     /** @var list<string> Preferred wipe order (children before parents) */
     private const WIPE_ORDER = [
         'rateb_his_cost_center_budgets',
+        'rateb_his_cost_center_budget_docs',
         'rateb_his_interdept_entries',
         'rateb_his_cost_alloc_sources',
         'rateb_his_cost_alloc_run_lines',

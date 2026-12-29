@@ -154,7 +154,7 @@ $check('chat board and seed cover interdepartmental entries', str_contains($chat
 $check('RATEB AI instructions describe interdepartmental entries', str_contains($agent, 'Interdepartmental healthcare entries move an amount'));
 $budget = $articles['his-cost-center-budget'] ?? null;
 $budgetWhat = (string) ($budget['sections']['what']['en'] ?? '');
-$check('help center publishes the cost center budget guide', is_array($budget) && str_contains($budgetWhat, 'mapped to a medical unit') && str_contains($budgetWhat, 'account budget stays') && str_contains($budgetWhat, 'accounting manage permission'));
+$check('help center publishes the cost center budget guide', is_array($budget) && str_contains($budgetWhat, 'mapped to a medical unit') && str_contains($budgetWhat, 'fiscal period') && str_contains($budgetWhat, 'accounting post permission') && str_contains($budgetWhat, 'account budget stays'));
 $check('help center FAQ covers the cost center budget', in_array('faq-his-cost-center-budget', $faqIds, true));
 foreach (['admin/ops/accounting/his-cost-center-budget', 'admin/accounting/his-cost-center-budget', 'accounting/his-cost-center-budget'] as $budgetRoute) {
     $budgetContext = $context->forRoute($budgetRoute);
@@ -167,7 +167,7 @@ $budgetQuestionAr = 'كيف أضع ميزانية لمركز تكلفة صحي؟
 $budgetAnswerAr = $assistant->ask($budgetQuestionAr, ['locale' => 'ar', 'route' => 'admin/ops/accounting/his-cost-center-budget']);
 $check('intelligent assistant answers the cost center budget in Arabic', ($budgetAnswerAr['has_answer'] ?? false) === true && (string) ($budgetAnswerAr['article']['slug'] ?? '') === 'his-cost-center-budget' && in_array($budgetQuestionAr, $bootAr['quick'] ?? [], true));
 $check('chat board and seed cover the cost center budget', str_contains($chat, 'builtin-healthcare-practitioners-12') && str_contains($chat, 'Healthcare cost center budget in RATEB ERP') && str_contains($widget, "id: 'his_cost_center_budget'") && str_contains($seed, 'healthcare-his-cost-center-budget'));
-$check('RATEB AI instructions describe the cost center budget', str_contains($agent, 'The healthcare cost center budget sets a yearly amount'));
+$check('RATEB AI instructions describe the cost center budget', str_contains($agent, 'The healthcare cost center budget sets an amount') && str_contains($agent, 'accounting post permission'));
 $check('clinical charts stay closed', HisAccess::clinicalOpen() === false);
 
 echo $failed === 0 ? "ALL PASSED ({$passed})\n" : "FAILED {$failed} / " . ($passed + $failed) . "\n";

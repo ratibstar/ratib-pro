@@ -7,15 +7,21 @@ $platform = !empty($platform);
 $companies = $companies ?? [];
 $companyId = (int) ($selectedCompanyId ?? 0);
 $canManage = !empty($canManage);
+$canApprove = !empty($canApprove);
 $csrf = (string) ($csrf ?? '');
 $error = $error ?? null;
 $basePath = (string) ($basePath ?? 'accounting/his-cost-center-budget');
-$year = (int) ($year ?? date('Y'));
+$periodId = (int) ($periodId ?? 0);
+$periods = $periods ?? [];
 $facilityId = (int) ($facilityId ?? 0);
 $facilities = $facilities ?? [];
 $centers = $centers ?? [];
 $accounts = $accounts ?? [];
 $rows = $rows ?? [];
+$document = is_array($document ?? null) ? $document : ['status' => 'draft', 'editable' => true];
+$compare = is_array($compare ?? null) ? $compare : ['facilities' => [], 'units' => [], 'centers' => []];
+$status = (string) ($document['status'] ?? 'draft');
+$editable = !empty($document['editable']);
 $esc = static fn (mixed $v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
 $path = static fn (string $p): string => (string) strtok(rateb_app_url($p), '?');
 $url = static function (array $q = []) use ($path, $basePath, $platform, $companyId): string {
@@ -41,7 +47,7 @@ $label = static function (array $row) use ($ar): string {
 
     return trim((string) ($row['code'] ?? '') . ' ' . $name);
 };
-$budgetRows = array_values(array_filter($rows, static fn (array $row): bool => (int) $row['budget'] > 0));
+$budgetRows = array_values(array_filter($rows, static fn (array $row): bool => (int) ($row['draft'] ?? 0) > 0));
 ?>
 <style>
 #his-ccb-page .rateb-matrix-table { width: 100%; }
@@ -97,26 +103,66 @@ $budgetRows = array_values(array_filter($rows, static fn (array $row): bool => (
                     </select>
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label" for="his-ccb-year"><?php echo $esc(__('his_ccb_year')); ?></label>
-                    <input class="form-control" id="his-ccb-year" type="number" name="year" min="2000" max="2100" value="<?php echo $year; ?>">
+                    <label class="form-label" for="his-ccb-period"><?php echo $esc(__('his_ccb_period')); ?></label>
+                    <select class="form-select" id="his-ccb-period" name="period_id">
+                        <?php foreach ($periods as $period) { ?>
+                            <option value="<?php echo (int) $period['id']; ?>"<?php echo (int) $period['id'] === $periodId ? ' selected' : ''; ?>><?php echo $esc($period['name']); ?></option>
+                        <?php } ?>
+                    </select>
                 </div>
                 <div class="col-md-2"><button class="btn btn-outline-primary" type="submit"><?php echo $esc(__('his_ccb_show')); ?></button></div>
             </form>
         </div></div>
 
-        <?php if ($facilityId > 0 && $canManage) { ?>
+        <?php if ($periodId > 0) { ?>
+        <div class="rateb-card mb-3" id="his-ccb-compare"><div class="rateb-card-body table-responsive">
+            <h2 class="h6"><?php echo $esc(__('his_ccb_compare_facility')); ?></h2>
+            <table class="rateb-matrix-table">
+                <thead><tr><th><?php echo $esc(__('his_ccb_facility')); ?></th><th><?php echo $esc(__('his_ccb_budget')); ?></th><th><?php echo $esc(__('his_ccb_actual')); ?></th><th><?php echo $esc(__('his_ccb_variance')); ?></th></tr></thead>
+                <tbody>
+                <?php foreach ($compare['facilities'] as $row) { ?>
+                    <tr><td><?php echo $esc($row['name']); ?></td><td><?php echo $money((int) $row['budget']); ?></td><td><?php echo $money((int) $row['actual']); ?></td><td><?php echo $money((int) $row['variance']); ?></td></tr>
+                <?php } ?>
+                </tbody>
+            </table>
+            <h2 class="h6 mt-3"><?php echo $esc(__('his_ccb_compare_center')); ?></h2>
+            <table class="rateb-matrix-table">
+                <thead><tr><th><?php echo $esc(__('his_ccb_facility')); ?></th><th><?php echo $esc(__('his_ccb_center')); ?></th><th><?php echo $esc(__('his_ccb_budget')); ?></th><th><?php echo $esc(__('his_ccb_actual')); ?></th><th><?php echo $esc(__('his_ccb_variance')); ?></th></tr></thead>
+                <tbody>
+                <?php foreach ($compare['centers'] as $row) { ?>
+                    <tr><td><?php echo $esc($row['facility']); ?></td><td><?php echo $esc($label($row)); ?></td><td><?php echo $money((int) $row['budget']); ?></td><td><?php echo $money((int) $row['actual']); ?></td><td><?php echo $money((int) $row['variance']); ?></td></tr>
+                <?php } ?>
+                </tbody>
+            </table>
+            <h2 class="h6 mt-3"><?php echo $esc(__('his_ccb_compare_unit')); ?></h2>
+            <table class="rateb-matrix-table">
+                <thead><tr><th><?php echo $esc(__('his_ccb_facility')); ?></th><th><?php echo $esc(__('his_ccb_unit')); ?></th><th><?php echo $esc(__('his_ccb_center')); ?></th><th><?php echo $esc(__('his_ccb_budget')); ?></th><th><?php echo $esc(__('his_ccb_actual')); ?></th><th><?php echo $esc(__('his_ccb_variance')); ?></th></tr></thead>
+                <tbody>
+                <?php foreach ($compare['units'] as $row) { ?>
+                    <tr><td><?php echo $esc($row['facility']); ?></td><td><?php echo $esc($row['unit'] . (!empty($row['shared']) ? ' — ' . __('his_ccb_shared') : '')); ?></td><td><?php echo (int) $row['cost_center_id']; ?></td><td><?php echo $money((int) $row['budget']); ?></td><td><?php echo $money((int) $row['actual']); ?></td><td><?php echo $money((int) $row['variance']); ?></td></tr>
+                <?php } ?>
+                </tbody>
+            </table>
+        </div></div>
+        <?php } ?>
+
+        <?php if ($facilityId > 0 && $periodId > 0) { ?>
+            <p id="his-ccb-status"><?php echo $esc(__('his_ccb_status_' . $status)); ?></p>
+        <?php } ?>
+
+        <?php if ($facilityId > 0 && $periodId > 0 && $canManage && $editable) { ?>
         <div class="rateb-card mb-3" id="his-ccb-form"><div class="rateb-card-body">
             <h2 class="h6"><?php echo $esc(__('his_ccb_set')); ?></h2>
             <p class="text-muted small"><?php echo $esc(__('his_ccb_hint')); ?></p>
             <form method="post" action="<?php echo $esc($path($basePath . '/save')); ?>">
-                <?php echo $hidden(['facility_id' => $facilityId, 'year' => $year]); ?>
+                <?php echo $hidden(['facility_id' => $facilityId, 'period_id' => $periodId]); ?>
                 <?php
                 $formRows = $budgetRows;
                 for ($i = 0; $i < 3; $i++) {
                     $formRows[] = ['cost_center_id' => 0, 'account_id' => 0, 'budget' => 0];
                 }
                 foreach ($formRows as $formRow) {
-                    $amount = (int) $formRow['budget'] > 0 ? R::money((int) $formRow['budget']) : '';
+                    $amount = (int) ($formRow['draft'] ?? 0) > 0 ? R::money((int) $formRow['draft']) : '';
                     ?>
                 <div class="row g-2 mb-2">
                     <div class="col-md-4">
@@ -142,10 +188,35 @@ $budgetRows = array_values(array_filter($rows, static fn (array $row): bool => (
                 <?php } ?>
                 <button class="btn btn-primary" type="submit"><?php echo $esc(__('his_ccb_save')); ?></button>
             </form>
+            <?php if ($canManage && in_array($status, ['draft', 'rejected'], true)) { ?>
+            <form method="post" action="<?php echo $esc($path($basePath . '/submit')); ?>" class="mt-2">
+                <?php echo $hidden(['facility_id' => $facilityId, 'period_id' => $periodId]); ?>
+                <button class="btn btn-outline-primary" type="submit" id="his-ccb-submit"><?php echo $esc(__('his_ccb_submit')); ?></button>
+            </form>
+            <?php } ?>
         </div></div>
         <?php } ?>
 
-        <?php if ($facilityId > 0) { ?>
+        <?php if ($facilityId > 0 && $periodId > 0 && $canApprove && $status === 'submitted') { ?>
+        <div class="rateb-card mb-3" id="his-ccb-approve"><div class="rateb-card-body">
+            <form method="post" action="<?php echo $esc($path($basePath . '/approve')); ?>" class="d-inline">
+                <?php echo $hidden(['facility_id' => $facilityId, 'period_id' => $periodId]); ?>
+                <button class="btn btn-primary" type="submit"><?php echo $esc(__('his_ccb_approve')); ?></button>
+            </form>
+            <form method="post" action="<?php echo $esc($path($basePath . '/reject')); ?>" class="d-inline">
+                <?php echo $hidden(['facility_id' => $facilityId, 'period_id' => $periodId]); ?>
+                <button class="btn btn-outline-danger" type="submit"><?php echo $esc(__('his_ccb_reject')); ?></button>
+            </form>
+        </div></div>
+        <?php } ?>
+        <?php if ($facilityId > 0 && $periodId > 0 && $canApprove && $status === 'approved') { ?>
+        <form method="post" action="<?php echo $esc($path($basePath . '/reopen')); ?>" class="mb-3">
+            <?php echo $hidden(['facility_id' => $facilityId, 'period_id' => $periodId]); ?>
+            <button class="btn btn-outline-secondary" type="submit" id="his-ccb-reopen"><?php echo $esc(__('his_ccb_reopen')); ?></button>
+        </form>
+        <?php } ?>
+
+        <?php if ($facilityId > 0 && $periodId > 0) { ?>
         <div class="rateb-card mb-3" id="his-ccb-report"><div class="rateb-card-body table-responsive">
             <h2 class="h6"><?php echo $esc(__('his_ccb_report')); ?></h2>
             <table class="rateb-matrix-table">

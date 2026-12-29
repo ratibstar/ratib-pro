@@ -85,6 +85,7 @@ CREATE TABLE rateb_cost_centers (
     is_active TINYINT(1) NOT NULL DEFAULT 1, deleted_at DATETIME NULL
 ) ENGINE=InnoDB;
 CREATE TABLE rateb_chart_of_accounts (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, company_id INT UNSIGNED NULL, code VARCHAR(20) NOT NULL, name VARCHAR(200) NOT NULL, name_ar VARCHAR(200) NULL, account_type ENUM('asset','liability','equity','revenue','expense') NOT NULL, parent_id INT UNSIGNED NULL, is_active TINYINT(1) NOT NULL DEFAULT 1) ENGINE=InnoDB;
+CREATE TABLE rateb_fiscal_periods (id INT UNSIGNED PRIMARY KEY, company_id INT UNSIGNED NOT NULL, name VARCHAR(120) NOT NULL, start_date DATE NOT NULL, end_date DATE NOT NULL, status ENUM('open','closed') NOT NULL DEFAULT 'open') ENGINE=InnoDB;
 CREATE TABLE rateb_journal_entries (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, company_id INT UNSIGNED NULL, branch_id INT UNSIGNED NULL, entry_no VARCHAR(50) NOT NULL, entry_date DATE NOT NULL, description VARCHAR(500) NOT NULL, source_type ENUM('manual','year_end_close') NOT NULL DEFAULT 'manual', status ENUM('draft','posted','void','rejected') NOT NULL DEFAULT 'draft', deleted_at DATETIME NULL) ENGINE=InnoDB;
 CREATE TABLE rateb_journal_lines (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, journal_entry_id INT UNSIGNED NOT NULL, branch_id INT UNSIGNED NULL, account_id INT UNSIGNED NOT NULL, cost_center_id INT UNSIGNED NULL, debit DECIMAL(14,2) NOT NULL DEFAULT 0, credit DECIMAL(14,2) NOT NULL DEFAULT 0) ENGINE=InnoDB;
 CREATE TABLE rateb_budget_lines (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, company_id INT UNSIGNED NOT NULL, fiscal_year SMALLINT UNSIGNED NOT NULL, account_id INT UNSIGNED NOT NULL, amount DECIMAL(14,2) NOT NULL DEFAULT 0, UNIQUE KEY uq_budget (company_id, fiscal_year, account_id)) ENGINE=InnoDB;
@@ -96,7 +97,8 @@ INSERT INTO rateb_users VALUES
  (8,1,'Viewer A','view@test.invalid',0,'active'),
  (9,1,'North A','north@test.invalid',0,'active'),
  (10,1,'No Access A','none@test.invalid',0,'active'),
- (11,2,'Accountant B','acctb@test.invalid',0,'active');
+ (11,2,'Accountant B','acctb@test.invalid',0,'active'),
+ (12,1,'Poster A','post@test.invalid',0,'active');
 INSERT INTO rateb_user_branches VALUES (9,11);
 INSERT INTO rateb_hr_departments VALUES (1,1,'Internal Medicine','IM','active'),(2,1,'Diagnostics','DX','active'),(3,2,'General Practice','GP','active');
 INSERT INTO rateb_cost_centers (id, company_id, branch_id, code, name, name_ar) VALUES
@@ -110,16 +112,19 @@ INSERT INTO rateb_chart_of_accounts (id, company_id, code, name, name_ar, accoun
  (4,2,'T5000','B expense','مصروف ب','expense'),
  (5,1,'T1000','Cash','النقد','asset');
 INSERT INTO rateb_budget_lines (company_id, fiscal_year, account_id, amount) VALUES (1, 2026, 2, 9000.00);
+INSERT INTO rateb_fiscal_periods VALUES (2,1,'Mar 2026','2026-03-01','2026-03-31','open'),(3,2,'B Mar','2026-03-01','2026-03-31','open'),(4,1,'Apr 2026','2026-04-01','2026-04-30','open');
 SQL);
 $erp->exec((string) file_get_contents($root . '/migrations/300_his_cost_center_mapping.sql'));
 $migration = (string) file_get_contents($root . '/migrations/303_his_cost_center_budgets.sql');
 $erp->exec($migration);
 $erp->exec($migration);
-$check('cost center budget migration is repeatable and stays in the ERP database', !str_contains($migration, 'REFERENCES his_') && $his->query("SHOW TABLES LIKE 'rateb_his_cost_center_budgets'")->fetchColumn() === false);
-$erp->exec("INSERT INTO rateb_permissions (id, name, slug, module) VALUES (1,'View','accounting.view','accounting'),(2,'Manage','accounting.manage','accounting')");
-$erp->exec("INSERT INTO rateb_roles (id, company_id, name, slug) VALUES (1,1,'acct-a','acct-a'),(2,1,'view-a','view-a'),(3,2,'acct-b','acct-b')");
-$erp->exec('INSERT INTO rateb_user_roles VALUES (7,1),(8,2),(9,1),(11,3)');
-$erp->exec('INSERT INTO rateb_role_permissions VALUES (1,1),(1,2),(2,1),(3,1),(3,2)');
+$approval = (string) file_get_contents($root . '/migrations/304_his_cost_center_budget_approval.sql');
+$erp->exec($approval);
+$check('cost center budget migrations stay in the ERP database', !str_contains($migration . $approval, 'REFERENCES his_') && $his->query("SHOW TABLES LIKE 'rateb_his_cost_center_budget%'")->fetchColumn() === false);
+$erp->exec("INSERT INTO rateb_permissions (id, name, slug, module) VALUES (1,'View','accounting.view','accounting'),(2,'Manage','accounting.manage','accounting'),(3,'Post','accounting.post','accounting')");
+$erp->exec("INSERT INTO rateb_roles (id, company_id, name, slug) VALUES (1,1,'acct-a','acct-a'),(2,1,'view-a','view-a'),(3,2,'acct-b','acct-b'),(4,1,'post-a','post-a')");
+$erp->exec('INSERT INTO rateb_user_roles VALUES (7,1),(8,2),(9,1),(11,3),(12,4)');
+$erp->exec('INSERT INTO rateb_role_permissions VALUES (1,1),(1,2),(2,1),(3,1),(3,2),(4,1),(4,3)');
 
 $unit = static function (int $company, int $branch, string $type, string $code, ?int $parent = null, ?int $hr = null, ?string $name = null) use ($his): int {
     $his->prepare('INSERT INTO his_org_units (company_id, branch_id, parent_id, unit_type, hr_department_id, code, name, name_ar) VALUES (?,?,?,?,?,?,?,?)')
@@ -161,35 +166,48 @@ $err = static function (callable $fn): string {
 
     return '';
 };
-$save = static fn (array $lines, ?array $allowed = null, int $company = 1, int $branch = 10, int $year = 2026): array => $svc->save($company, 7, $branch, $year, $lines, $allowed);
+$save = static fn (array $lines, ?array $allowed = null, int $company = 1, int $branch = 10, int $period = 2): array => $svc->save($company, 7, $branch, $period, $lines, $allowed);
 
 $check('unmapped, foreign, and restricted centers are rejected', $err(static fn () => $save([['cost_center_id' => 111, 'account_id' => 2, 'amount' => '10']])) === 'center_denied' && $err(static fn () => $save([['cost_center_id' => 201, 'account_id' => 2, 'amount' => '10']])) === 'center_denied');
 $check('foreign accounts, asset accounts, and bad amounts are rejected', $err(static fn () => $save([['cost_center_id' => 102, 'account_id' => 4, 'amount' => '10']])) === 'account_denied' && $err(static fn () => $save([['cost_center_id' => 102, 'account_id' => 5, 'amount' => '10']])) === 'account_denied' && $err(static fn () => $save([['cost_center_id' => 102, 'account_id' => 2, 'amount' => '1.234']])) === 'invalid_amount' && $err(static fn () => $save([['cost_center_id' => 102, 'account_id' => 2, 'amount' => '-1']])) === 'invalid_amount');
-$check('foreign facilities, restricted facilities, and bad years are rejected', $err(static fn () => $save([['cost_center_id' => 102, 'account_id' => 2, 'amount' => '10']], null, 1, 20)) === 'facility_denied' && $err(static fn () => $save([['cost_center_id' => 102, 'account_id' => 2, 'amount' => '10']], [11])) === 'facility_denied' && $err(static fn () => $save([['cost_center_id' => 102, 'account_id' => 2, 'amount' => '10']], null, 1, 10, 1999)) === 'year_denied');
+$check('foreign facilities, restricted facilities, and foreign periods are rejected', $err(static fn () => $save([['cost_center_id' => 102, 'account_id' => 2, 'amount' => '10']], null, 1, 20)) === 'facility_denied' && $err(static fn () => $save([['cost_center_id' => 102, 'account_id' => 2, 'amount' => '10']], [11])) === 'facility_denied' && $err(static fn () => $save([['cost_center_id' => 102, 'account_id' => 2, 'amount' => '10']], null, 1, 10, 3)) === 'period_denied');
 
-$rows = $save([
+$draftRows = $save([
     ['cost_center_id' => 102, 'account_id' => 2, 'amount' => '1000.00'],
     ['cost_center_id' => 101, 'account_id' => 1, 'amount' => '50'],
 ]);
+$check('a draft budget is not treated as an approved amount', ($draftRows[0]['budget'] ?? null) === 0 && $svc->document(1, 10, 2, null)['status'] === 'draft');
+$svc->submit(1, 7, 10, 2, null);
+$check('a submitted budget stays locked', $err(static fn () => $save([['cost_center_id' => 102, 'account_id' => 2, 'amount' => '10']])) === 'budget_locked' && $svc->document(1, 10, 2, null)['status'] === 'submitted');
+$svc->approve(1, 12, 10, 2, null);
+$rows = $svc->report(1, 10, 2, null);
 $byKey = [];
 foreach ($rows as $row) {
     $byKey[$row['cost_center_id'] . ':' . $row['account_id']] = $row;
 }
-$check('expense budget variance is budget minus posted actual', ($byKey['102:2']['budget'] ?? null) === 100000 && ($byKey['102:2']['actual'] ?? null) === 40000 && ($byKey['102:2']['variance'] ?? null) === 60000);
-$check('revenue budget variance is actual minus budget', ($byKey['101:1']['budget'] ?? null) === 5000 && ($byKey['101:1']['actual'] ?? null) === 8000 && ($byKey['101:1']['variance'] ?? null) === 3000);
+$check('approved expense variance is budget minus posted actual', ($byKey['102:2']['budget'] ?? null) === 100000 && ($byKey['102:2']['actual'] ?? null) === 40000 && ($byKey['102:2']['variance'] ?? null) === 60000);
+$check('approved revenue variance is actual minus budget', ($byKey['101:1']['budget'] ?? null) === 5000 && ($byKey['101:1']['actual'] ?? null) === 8000 && ($byKey['101:1']['variance'] ?? null) === 3000);
 $check('draft journals are excluded from actuals', ($byKey['102:2']['actual'] ?? null) === 40000);
 $check('saving a facility budget leaves the account budget unchanged', $svc->accountBudgetUntouched(1, 2026) === 1 && (string) $erp->query('SELECT amount FROM rateb_budget_lines WHERE company_id = 1 AND fiscal_year = 2026')->fetchColumn() === '9000.00');
+$compare = $svc->compare(1, 2, null, 10);
+$check('comparison covers the facility, cost center, and medical unit', ($compare['facilities'][0]['budget'] ?? null) === 105000 && count($compare['centers']) === 2 && count($compare['units']) >= 2);
 
-$svc->save(1, 7, 11, 2026, [['cost_center_id' => 111, 'account_id' => 2, 'amount' => '70']], null);
-$check('another facility keeps its own budget', count($svc->report(1, 11, 2026, null)) === 1 && (int) $svc->report(1, 10, 2026, null)[0]['budget'] > 0);
-$check('a restricted user cannot read another facility budget', $err(static fn () => $svc->report(1, 10, 2026, [11])) === 'facility_denied');
-$check('company B cannot read company A facilities', $err(static fn () => $svc->report(2, 10, 2026, null)) === 'facility_denied');
-$svc->save(2, 11, 20, 2026, [['cost_center_id' => 201, 'account_id' => 4, 'amount' => '20']], null);
-$bRows = $svc->report(2, 20, 2026, null);
+$svc->save(1, 7, 11, 2, [['cost_center_id' => 111, 'account_id' => 2, 'amount' => '70']], null);
+$svc->submit(1, 7, 11, 2, null);
+$svc->approve(1, 12, 11, 2, null);
+$check('another facility keeps its own approved budget', ($svc->report(1, 11, 2, null)[0]['budget'] ?? null) === 7000 && ($svc->report(1, 10, 2, null)[0]['budget'] ?? null) > 0);
+$check('a restricted user cannot read another facility budget', $err(static fn () => $svc->report(1, 10, 2, [11])) === 'facility_denied');
+$check('company B cannot read company A facilities', $err(static fn () => $svc->report(2, 10, 3, null)) === 'facility_denied');
+$svc->save(2, 11, 20, 3, [['cost_center_id' => 201, 'account_id' => 4, 'amount' => '20']], null);
+$svc->submit(2, 11, 20, 3, null);
+$svc->approve(2, 11, 20, 3, null);
+$bRows = $svc->report(2, 20, 3, null);
 $check('company B budget stays inside company B', count($bRows) === 1 && $bRows[0]['budget'] === 2000 && $bRows[0]['actual'] === 1500);
+$svc->reopen(2, 11, 20, 3, null);
 
+$svc->reopen(1, 12, 10, 2, null);
 $cleared = $save([['cost_center_id' => 102, 'account_id' => 2, 'amount' => '0']]);
-$check('a zero amount removes the budget line and keeps the posted actual', count(array_filter($cleared, static fn (array $row): bool => $row['budget'] > 0)) === 0 && count(array_filter($cleared, static fn (array $row): bool => $row['actual'] > 0)) === 2);
+$check('a zero amount removes the budget line and keeps the posted actual', count(array_filter($cleared, static fn (array $row): bool => $row['draft'] > 0)) === 0 && count(array_filter($cleared, static fn (array $row): bool => $row['actual'] > 0)) === 2);
 
 $en = require $root . '/config/lang/en.php';
 $ar = require $root . '/config/lang/ar.php';
@@ -197,7 +215,7 @@ preg_match_all("/'(his_ccb_[a-z_]+[a-z])'/", (string) file_get_contents($root . 
 $missing = array_filter(array_merge($keys[1], array_map(static fn (string $c): string => 'his_ccb_error_' . $c, HisCostCenterBudgetService::ERRORS)), static fn (string $k): bool => !isset($en[$k], $ar[$k]));
 $check('cost center budget labels exist in Arabic and English', $missing === []);
 $routes = (string) file_get_contents($root . '/routes/modules/ops.php');
-$check('the save route requires accounting manage', str_contains($routes, "rateb_erp_mw('accounting', 'accounting.manage', 'his-cost-center-budget')") && str_contains($routes, "rateb_erp_mw('accounting', 'accounting.view', 'his-cost-center-budget')"));
+$check('save requires manage and approval requires post', str_contains($routes, "rateb_erp_mw('accounting', 'accounting.manage', 'his-cost-center-budget')") && str_contains($routes, "rateb_erp_mw('accounting', 'accounting.post', 'his-cost-center-budget')") && str_contains($routes, "rateb_erp_mw('accounting', 'accounting.view', 'his-cost-center-budget')"));
 
 $probe = stream_socket_server('tcp://127.0.0.1:0', $errno, $errstr);
 if ($probe === false) {
@@ -282,38 +300,44 @@ $check('guest cannot open the cost center budget', $request('GET', $path)['statu
 $login(4);
 $picker = $request('GET', $path . '?company_id=0');
 $check('platform admin chooses a company first', $picker['status'] === 200 && str_contains($picker['body'], 'his-ccb-company') && !str_contains($picker['body'], '70.00'));
-$adminA = $request('GET', $path . '?company_id=1&facility_id=11&year=2026');
-$check('platform admin sees the selected company facility', str_contains($adminA['body'], '70.00') && !str_contains($adminA['body'], '20.00') && !str_contains($adminA['body'], 'B Main'));
+$adminA = $request('GET', $path . '?company_id=1&facility_id=11&period_id=2');
+$check('platform admin sees the selected company facility', str_contains($adminA['body'], '70.00') && !str_contains($adminA['body'], '20.00') && !str_contains($adminA['body'], 'B Main') && str_contains($adminA['body'], 'his-ccb-compare'));
 $csrf = $login(4);
-$adminSave = $request('POST', $path . '/save', ['_csrf' => $csrf, 'company_id' => 2, 'facility_id' => 20, 'year' => 2026, 'budget_center_id' => ['201'], 'budget_account_id' => ['4'], 'budget_amount' => ['22.00']]);
-$check('platform admin can save a budget for a selected company', str_contains($adminSave['headers'], 'saved=1') && $request('POST', $path . '/save', ['_csrf' => $csrf, 'facility_id' => 20, 'year' => 2026, 'budget_center_id' => ['201'], 'budget_account_id' => ['4'], 'budget_amount' => ['22.00']])['status'] === 404);
+$adminSave = $request('POST', $path . '/save', ['_csrf' => $csrf, 'company_id' => 2, 'facility_id' => 20, 'period_id' => 3, 'budget_center_id' => ['201'], 'budget_account_id' => ['4'], 'budget_amount' => ['22.00']]);
+$check('platform admin can save a budget for a selected company', str_contains($adminSave['headers'], 'saved=1') && $request('POST', $path . '/save', ['_csrf' => $csrf, 'facility_id' => 20, 'period_id' => 3, 'budget_center_id' => ['201'], 'budget_account_id' => ['4'], 'budget_amount' => ['22.00']])['status'] === 404);
 
 $csrf = $login(7);
-$page = $request('GET', $path . '?facility_id=10&year=2026');
+$page = $request('GET', $path . '?facility_id=10&period_id=2');
 $check('company accountant sees the budget form', $page['status'] === 200 && str_contains($page['body'], 'his-ccb-form') && !str_contains($page['body'], 'his_ccb_') && !str_contains($page['body'], 'Warning') && !str_contains($page['body'], 'B clinic'));
 $check('company user cannot open another company', $request('GET', $path . '?company_id=2')['status'] === 404);
-$check('writes require CSRF', str_contains($request('POST', $path . '/save', ['facility_id' => 10, 'year' => 2026, 'budget_center_id' => ['102'], 'budget_account_id' => ['2'], 'budget_amount' => ['100.00']])['headers'], 'error=csrf_invalid'));
-$saved = $request('POST', $path . '/save', ['_csrf' => $csrf, 'facility_id' => 10, 'year' => 2026, 'budget_center_id' => ['102'], 'budget_account_id' => ['2'], 'budget_amount' => ['100.00']]);
-$savedPage = $request('GET', $path . '?facility_id=10&year=2026');
-$check('saved budget appears with posted actual', str_contains($saved['headers'], 'saved=1') && str_contains($savedPage['body'], '100.00') && str_contains($savedPage['body'], '400.00') && str_contains($savedPage['body'], 'his-ccb-report'));
+$check('writes require CSRF', str_contains($request('POST', $path . '/save', ['facility_id' => 10, 'period_id' => 2, 'budget_center_id' => ['102'], 'budget_account_id' => ['2'], 'budget_amount' => ['100.00']])['headers'], 'error=csrf_invalid'));
+$saved = $request('POST', $path . '/save', ['_csrf' => $csrf, 'facility_id' => 10, 'period_id' => 2, 'budget_center_id' => ['102'], 'budget_account_id' => ['2'], 'budget_amount' => ['100.00']]);
+$savedPage = $request('GET', $path . '?facility_id=10&period_id=2');
+$check('saved draft appears with posted actual and is not approved yet', str_contains($saved['headers'], 'saved=1') && str_contains($savedPage['body'], '100.00') && str_contains($savedPage['body'], '400.00') && str_contains($savedPage['body'], 'his-ccb-submit') && !str_contains($savedPage['body'], 'his-ccb-approve'));
+$submitted = $request('POST', $path . '/submit', ['_csrf' => $csrf, 'facility_id' => 10, 'period_id' => 2]);
+$check('accountant can submit but cannot approve', str_contains($submitted['headers'], 'saved=1') && $request('POST', $path . '/approve', ['_csrf' => $csrf, 'facility_id' => 10, 'period_id' => 2])['status'] === 404);
+$posterCsrf = $login(12);
+$approved = $request('POST', $path . '/approve', ['_csrf' => $posterCsrf, 'facility_id' => 10, 'period_id' => 2]);
+$approvedPage = $request('GET', $path . '?facility_id=10&period_id=2');
+$check('poster can approve the submitted budget', str_contains($approved['headers'], 'saved=1') && str_contains($approvedPage['body'], 'his-ccb-reopen') && str_contains($approvedPage['body'], '100.00'));
 
 $viewerCsrf = $login(8);
-$viewer = $request('GET', $path . '?facility_id=10&year=2026');
-$check('viewer can read but not write', $viewer['status'] === 200 && str_contains($viewer['body'], 'his-ccb-report') && !str_contains($viewer['body'], 'his-ccb-form') && $request('POST', $path . '/save', ['_csrf' => $viewerCsrf, 'facility_id' => 10, 'year' => 2026, 'budget_center_id' => ['102'], 'budget_account_id' => ['2'], 'budget_amount' => ['1.00']])['status'] === 404);
+$viewer = $request('GET', $path . '?facility_id=10&period_id=2');
+$check('viewer can read but not write', $viewer['status'] === 200 && str_contains($viewer['body'], 'his-ccb-report') && !str_contains($viewer['body'], 'his-ccb-form') && $request('POST', $path . '/save', ['_csrf' => $viewerCsrf, 'facility_id' => 10, 'period_id' => 2, 'budget_center_id' => ['102'], 'budget_account_id' => ['2'], 'budget_amount' => ['1.00']])['status'] === 404);
 $login(9);
-$north = $request('GET', $path . '?year=2026');
+$north = $request('GET', $path . '?period_id=2');
 $check('facility user sees only the allowed facility', str_contains($north['body'], 'A North') && !str_contains($north['body'], 'A Main') && !str_contains($north['body'], '100.00'));
 $northCsrf = $login(9);
-$check('facility user cannot save another facility budget', str_contains($request('POST', $path . '/save', ['_csrf' => $northCsrf, 'facility_id' => 10, 'year' => 2026, 'budget_center_id' => ['102'], 'budget_account_id' => ['2'], 'budget_amount' => ['5.00']])['headers'], 'error=facility_denied'));
+$check('facility user cannot save another facility budget', str_contains($request('POST', $path . '/save', ['_csrf' => $northCsrf, 'facility_id' => 10, 'period_id' => 2, 'budget_center_id' => ['102'], 'budget_account_id' => ['2'], 'budget_amount' => ['5.00']])['headers'], 'error=facility_denied'));
 $login(10);
 $check('user without accounting access is rejected', $request('GET', $path)['status'] === 404);
 $actions = $his->query("SELECT DISTINCT action FROM his_sensitive_audit_log WHERE resource_type = 'his_cost_center_budget'")->fetchAll(PDO::FETCH_COLUMN);
-$check('cost center budget actions are audited', array_diff(['his_cost_center_budget_viewed', 'his_cost_center_budget_saved'], $actions) === []);
+$check('cost center budget actions are audited', array_diff(['his_cost_center_budget_viewed', 'his_cost_center_budget_saved', 'his_cost_center_budget_submit', 'his_cost_center_budget_approve'], $actions) === []);
 $nav = (string) file_get_contents($root . '/views/components/accounting-nav.php');
-$check('accounting navigation shows the cost center budget only after migration 303', str_contains($nav, 'HisCostCenterBudgetService::installed') && str_contains($nav, 'if ($costCenterBudgetReady)'));
+$check('accounting navigation shows the cost center budget only after the approval migration', str_contains($nav, 'HisCostCenterBudgetService::installed') && str_contains($nav, 'if ($costCenterBudgetReady)'));
 $erp->exec('DROP TABLE IF EXISTS rateb_his_cost_center_budgets');
 $login(7);
-$before = $request('GET', $path . '?facility_id=10&year=2026');
+$before = $request('GET', $path . '?facility_id=10&period_id=2');
 $check('the cost center budget stays unavailable before migration 303', str_contains($before['body'], __('his_ccb_error_unavailable')) && !str_contains($before['body'], 'his-ccb-form'));
 $check('clinical charts stay closed', HisAccess::clinicalOpen() === false);
 

@@ -39,13 +39,16 @@ $opsRouter = new \Rateb\App\Core\Router();
 $check('the canonical path loads the ops module', \Rateb\App\Core\RouteModuleLoader::selectModuleIds($canonical) === ['auth', 'ops']);
 $check('the real router registers the canonical page', $opsRouter->hasMatch('GET', $canonical));
 $check('the real router registers save', $opsRouter->hasMatch('POST', $canonical . '/save'));
+foreach (['submit', 'approve', 'reject', 'reopen'] as $action) {
+    $check("the real router registers {$action}", $opsRouter->hasMatch('POST', $canonical . '/' . $action));
+}
 $check('the canonical load does not register the platform accounting dashboard path as the company page', !$opsRouter->hasMatch('GET', $legacy));
 
 $platformRouter = new \Rateb\App\Core\Router();
 \Rateb\App\Core\RouteModuleLoader::loadForPath($platformRouter, $legacy);
 $check('the short accounting path loads the platform module', \Rateb\App\Core\RouteModuleLoader::selectModuleIds($legacy) === ['auth', 'platform', 'payment']);
 $check('the short accounting path redirects to the canonical page', $platformRouter->hasMatch('GET', $legacy));
-$check('the short save path redirects as well', $platformRouter->hasMatch('POST', $legacy . '/save'));
+$check('the short save path redirects as well', $platformRouter->hasMatch('POST', $legacy . '/save') && $platformRouter->hasMatch('POST', $legacy . '/approve'));
 $check('the platform accounting dashboard stays registered', $platformRouter->hasMatch('GET', '/admin/accounting'));
 $check('the short path does not load the company page handler', !$platformRouter->hasMatch('GET', $canonical));
 

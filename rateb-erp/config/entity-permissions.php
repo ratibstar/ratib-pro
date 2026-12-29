@@ -392,6 +392,7 @@ return [
         'module' => 'accounting',
         'view' => 'accounting.view',
         'manage' => 'accounting.manage',
+        'post' => 'accounting.post',
     ],
     'customers' => [
         'module' => 'accounting',
