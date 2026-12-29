@@ -16,6 +16,11 @@ if [ -z "$SELECTED" ]; then
   echo "Refusing: selected HIS migration is required." >&2
   exit 2
 fi
+RATEB_HIS_MIGRATOR_USER="${RATEB_HIS_MIGRATOR_USER-}"
+RATEB_HIS_MIGRATOR_USER="${RATEB_HIS_MIGRATOR_USER//$'\r'/}"
+RATEB_HIS_MIGRATOR_USER="${RATEB_HIS_MIGRATOR_USER#"${RATEB_HIS_MIGRATOR_USER%%[![:space:]]*}"}"
+RATEB_HIS_MIGRATOR_USER="${RATEB_HIS_MIGRATOR_USER%"${RATEB_HIS_MIGRATOR_USER##*[![:space:]]}"}"
+export RATEB_HIS_MIGRATOR_USER
 if [ -z "${RATEB_HIS_MIGRATOR_USER:-}" ] || [ -z "${RATEB_HIS_MIGRATOR_PASS:-}" ]; then
   echo "Refusing: migrator credentials are missing." >&2
   exit 2

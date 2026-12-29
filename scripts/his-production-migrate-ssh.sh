@@ -14,11 +14,30 @@ require_secret() {
   fi
 }
 
+trim_identity() {
+  local name="$1"
+  local value="${!name-}"
+  value="${value//$'\r'/}"
+  value="${value#$'\xEF\xBB\xBF'}"
+  value="${value#"${value%%[![:space:]]*}"}"
+  value="${value%"${value##*[![:space:]]}"}"
+  printf -v "$name" '%s' "$value"
+}
+
 require_secret HIS_MIGRATE_SSH_HOST
 require_secret HIS_MIGRATE_SSH_USER
 require_secret HIS_MIGRATE_SSH_PRIVATE_KEY
 require_secret RATEB_HIS_MIGRATOR_USER
 require_secret RATEB_HIS_MIGRATOR_PASS
+
+trim_identity HIS_MIGRATE_SSH_HOST
+trim_identity HIS_MIGRATE_SSH_USER
+trim_identity RATEB_HIS_MIGRATOR_USER
+
+if [ -z "${RATEB_HIS_MIGRATOR_USER}" ]; then
+  echo "::error::Missing required secret RATEB_HIS_MIGRATOR_USER."
+  exit 2
+fi
 
 if [ "$MODE" != "dry-run" ] && [ "$MODE" != "apply" ]; then
   echo "::error::Mode must be dry-run or apply."
