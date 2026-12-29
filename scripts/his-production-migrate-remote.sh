@@ -5,7 +5,7 @@ set -euo pipefail
 
 MODE="${1:-}"
 SELECTED="${2:-}"
-REMOTE_BASE="${HIS_MIGRATE_REMOTE_BASE:-/home/admin/domains/rateb.sa/public_html}"
+REMOTE_BASE="${HIS_MIGRATE_REMOTE_BASE:-${DEPLOY_REMOTE_BASE:-/home/admin/domains/rateb.sa/public_html}}"
 ERP_ROOT="${REMOTE_BASE}/rateb-erp"
 
 if [ "$MODE" != "identity" ] && [ "$MODE" != "dry-run" ] && [ "$MODE" != "apply" ] && [ "$MODE" != "verify" ]; then
