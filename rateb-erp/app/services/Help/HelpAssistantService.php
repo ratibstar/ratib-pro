@@ -337,6 +337,7 @@ final class HelpAssistantService
             'كيف أعرض تقرير مراكز التكلفة الصحية؟',
             'كيف أوزع التكاليف الصحية على الوحدات الطبية؟',
             'كيف أنقل مبلغاً بين قسمين صحيين؟',
+            'كيف أضع ميزانية لمركز تكلفة صحي؟',
         ];
     }
 
@@ -361,6 +362,7 @@ final class HelpAssistantService
             'How do I view the healthcare cost center report?',
             'How do I allocate healthcare costs to medical units?',
             'How do I create an interdepartmental healthcare entry?',
+            'How do I set a yearly healthcare budget?',
         ];
     }
 }

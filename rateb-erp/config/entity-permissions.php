@@ -388,6 +388,12 @@ return [
         'view' => 'accounting.view',
         'manage' => 'accounting.manage',
     ],
+    'his-cost-center-budget' => [
+        'module' => 'accounting',
+        'view' => 'accounting.view',
+        'manage' => 'accounting.manage',
+        'post' => 'accounting.post',
+    ],
     'customers' => [
         'module' => 'accounting',
         'view' => 'accounting.view',

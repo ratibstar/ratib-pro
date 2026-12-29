@@ -128,6 +128,19 @@ $redirectHisInterdepartment = static function (array $params = []): void {
 $router->get('/admin/accounting/his-interdepartment', $redirectHisInterdepartment, [ErpAuthMiddleware::class]);
 $router->get('/admin/accounting/his-interdepartment/{rest:.+}', $redirectHisInterdepartment, [ErpAuthMiddleware::class]);
 $router->post('/admin/accounting/his-interdepartment/{rest:.+}', $redirectHisInterdepartment, [ErpAuthMiddleware::class]);
+$redirectHisCostCenterBudget = static function (array $params = []): void {
+    $rest = isset($params['rest']) ? '/' . ltrim((string) $params['rest'], '/') : '';
+    $target = rateb_url(rateb_app_route('accounting/his-cost-center-budget') . $rest);
+    $query = (string) ($_SERVER['QUERY_STRING'] ?? '');
+    if ($query !== '') {
+        $target .= (str_contains($target, '?') ? '&' : '?') . $query;
+    }
+    $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+    \Rateb\App\Core\Response::redirect($target, $method === 'GET' ? 301 : 307);
+};
+$router->get('/admin/accounting/his-cost-center-budget', $redirectHisCostCenterBudget, [ErpAuthMiddleware::class]);
+$router->get('/admin/accounting/his-cost-center-budget/{rest:.+}', $redirectHisCostCenterBudget, [ErpAuthMiddleware::class]);
+$router->post('/admin/accounting/his-cost-center-budget/{rest:.+}', $redirectHisCostCenterBudget, [ErpAuthMiddleware::class]);
 
 $router->get('/admin/chart-of-accounts', [ChartOfAccountsController::class, 'index'], rateb_platform_oversight_mw('accounting.view'));
 $router->get('/admin/coa-tree', [ChartOfAccountsController::class, 'coaTree'], rateb_platform_oversight_mw('accounting.view'));
