@@ -135,7 +135,7 @@ $assign(9, $roleId(1, 'nurse'));
 $assign(11, $roleId(2, 'receptionist'));
 
 $migration = (string) file_get_contents($root . '/migrations-his/0007_his_mpi_encounters.php');
-$check('MPI and encounters stay in the HIS database', str_contains($migration, 'his_patients') && str_contains($migration, 'his_encounters') && !str_contains($migration, 'rateb_') && !str_contains($migration, 'rateb_invoices'));
+$check('MPI and encounters stay in the HIS database', str_contains($migration, 'his_patients') && str_contains($migration, 'his_encounters') && str_contains($migration, 'last_issued') && !str_contains($migration, 'last_value') && !str_contains($migration, 'rateb_') && !str_contains($migration, 'rateb_invoices'));
 $check('HIS migration created the patient and encounter tables', $his->query("SHOW TABLES LIKE 'his_patients'")->fetchColumn() === 'his_patients' && $his->query("SHOW TABLES LIKE 'his_encounters'")->fetchColumn() === 'his_encounters');
 $check('ERP test database has no HIS patient tables', $erp->query("SHOW TABLES LIKE 'his_patients'")->fetchColumn() === false);
 $check('catalog stays at 14 HIS permissions', count(HisPermissionCatalog::slugs()) === 14);

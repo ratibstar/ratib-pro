@@ -15,7 +15,7 @@ All objects are created only in the HIS database.
 
 | Object | Purpose |
 |---|---|
-| `his_mrn_sequences` | Per-company MRN counter. A retired number is never reused. |
+| `his_mrn_sequences` | Per-company MRN counter in `last_issued`. A retired number is never reused. |
 | `his_patients` | Tenant patient identity: names, sex, date of birth, nationality, National ID, Iqama, passport, mobile, address, preferred language, status. |
 | `his_encounters` | Encounter owned by one company, one facility, and one patient. Status is planned, arrived, in progress, finished, or cancelled. |
 

@@ -205,20 +205,20 @@ final class HisPatientService
     private function nextMrn(int $companyId): string
     {
         $lock = $this->his->prepare(
-            'SELECT last_value FROM his_mrn_sequences WHERE company_id = :cid FOR UPDATE'
+            'SELECT last_issued FROM his_mrn_sequences WHERE company_id = :cid FOR UPDATE'
         );
         $lock->execute(['cid' => $companyId]);
         $current = $lock->fetchColumn();
         if ($current === false) {
             $insert = $this->his->prepare(
-                'INSERT INTO his_mrn_sequences (company_id, last_value) VALUES (:cid, 1)'
+                'INSERT INTO his_mrn_sequences (company_id, last_issued) VALUES (:cid, 1)'
             );
             $insert->execute(['cid' => $companyId]);
             $next = 1;
         } else {
             $next = (int) $current + 1;
             $update = $this->his->prepare(
-                'UPDATE his_mrn_sequences SET last_value = :v WHERE company_id = :cid'
+                'UPDATE his_mrn_sequences SET last_issued = :v WHERE company_id = :cid'
             );
             $update->execute(['v' => $next, 'cid' => $companyId]);
         }

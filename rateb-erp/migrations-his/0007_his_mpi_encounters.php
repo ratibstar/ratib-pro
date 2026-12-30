@@ -13,7 +13,7 @@ return [
     'statements' => [
         "CREATE TABLE IF NOT EXISTS his_mrn_sequences (
             company_id INT UNSIGNED NOT NULL PRIMARY KEY,
-            last_value INT UNSIGNED NOT NULL DEFAULT 0
+            last_issued INT UNSIGNED NOT NULL DEFAULT 0
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
         "CREATE TABLE IF NOT EXISTS his_patients (
             id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
