@@ -45,18 +45,18 @@ sa_gate_assert(
 
 $appPhp = (string) file_get_contents($root . '/config/app.php');
 sa_gate_assert(
-    str_contains($appPhp, 'Super Admin: full system open'),
-    'SA nav fully open in app.php'
+    str_contains($appPhp, 'Platform Super Admin with no company stays fully open'),
+    'SA nav stays open only when no company is selected'
 );
 sa_gate_assert(
-    str_contains($appPhp, 'Super Admin is never gated'),
-    'SA never enforces company.modules in nav gate'
+    str_contains($appPhp, 'A selected company follows its permission checkboxes'),
+    'selected company enforces company.modules in nav gate'
 );
 
 $mw = (string) file_get_contents($root . '/app/Core/Middleware/Middleware.php');
 sa_gate_assert(
-    str_contains($mw, 'Super Admin: full ERP open'),
-    'CompanyModuleMiddleware SA full bypass present'
+    str_contains($mw, 'A selected company follows its checkboxes'),
+    'CompanyModuleMiddleware follows the selected company checkboxes'
 );
 sa_gate_assert(
     str_contains($mw, 'isSuperAdminSession'),
@@ -68,8 +68,8 @@ sa_gate_assert(
 );
 
 sa_gate_assert(
-    str_contains((string) file_get_contents($root . '/app/services/PlanLimitService.php'), 'full ERP entitlement'),
-    'PlanLimitService companyHasModule SA bypass'
+    str_contains((string) file_get_contents($root . '/app/services/PlanLimitService.php'), 'A selected company follows its permission checkboxes'),
+    'PlanLimitService companyHasModule follows the selected company checkboxes'
 );
 sa_gate_assert(
     str_contains((string) file_get_contents($root . '/public/pos-sw.js'), 'Never bounce ops module denials'),

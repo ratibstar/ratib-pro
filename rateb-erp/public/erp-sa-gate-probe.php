@@ -25,12 +25,12 @@ foreach ([
     echo $label . '_bytes=' . strlen($raw) . PHP_EOL;
     echo $label . '_mtime=' . date('c', (int) filemtime($path)) . PHP_EOL;
     if ($label === 'middleware') {
-        echo 'middleware_has_full_erp_open=' . (str_contains($raw, 'Super Admin: full ERP open') ? 'yes' : 'no') . PHP_EOL;
+        echo 'middleware_follows_company_checkboxes=' . (str_contains($raw, 'A selected company follows its checkboxes') ? 'yes' : 'no') . PHP_EOL;
         echo 'middleware_has_isSuperAdminSession=' . (str_contains($raw, 'isSuperAdminSession') ? 'yes' : 'no') . PHP_EOL;
         echo 'middleware_has_company_edit_redirect=' . (str_contains($raw, "companies/' . \$companyId . '/edit") ? 'yes' : 'no') . PHP_EOL;
     }
     if ($label === 'plan_limit') {
-        echo 'plan_limit_sa_bypass=' . (str_contains($raw, 'full ERP entitlement') ? 'yes' : 'no') . PHP_EOL;
+        echo 'plan_limit_follows_company_checkboxes=' . (str_contains($raw, 'A selected company follows its permission checkboxes') ? 'yes' : 'no') . PHP_EOL;
     }
     if ($label === 'pos_sw') {
         echo 'pos_sw_build=' . (preg_match("/SW_BUILD_ID = '([^']+)'/", $raw, $m) ? $m[1] : 'unknown') . PHP_EOL;
