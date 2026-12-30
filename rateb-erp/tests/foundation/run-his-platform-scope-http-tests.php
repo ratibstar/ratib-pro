@@ -111,6 +111,8 @@ VALUES
  ('11111111-1111-4111-8111-111111111111', 1, 10, 'APR-A', 'Company A supply request', 'his', 'his_org_unit', 1, 'pending', 7, 'Administrative restock'),
  ('22222222-2222-4222-8222-222222222222', 2, 20, 'APR-B', 'Company B supply request', 'his', 'his_org_unit', 2, 'pending', 11, 'Administrative restock');
 SQL);
+$erp->exec('ALTER TABLE rateb_companies ADD COLUMN modules TEXT NULL');
+$erp->exec('UPDATE rateb_companies SET modules = \'["his"]\'');
 $erp->exec((string) file_get_contents($root . '/migrations/299_his_rbac_permissions.sql'));
 $roleAuditHis = new PDO('mysql:host=' . $host . ';port=' . $port . ';dbname=' . $roleAuditDb . ';charset=utf8mb4', $user, $password, $options);
 (new HisMigrationRunner($roleAuditHis, $roleAuditDb, $erpDb, $root . '/migrations-his'))->run();

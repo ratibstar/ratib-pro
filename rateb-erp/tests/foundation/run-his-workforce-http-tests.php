@@ -104,6 +104,8 @@ INSERT INTO rateb_employees VALUES
  (200,2,'E-200','Doctor B','secret-b@test.invalid','0500000004','NID-SECRET-B',NULL,20,'Physician',88000.00,22,'active','private note B');
 INSERT INTO rateb_user_branches VALUES (9,11);
 SQL);
+$erp->exec('ALTER TABLE rateb_companies ADD COLUMN modules TEXT NULL');
+$erp->exec('UPDATE rateb_companies SET modules = \'["his"]\'');
 $erp->exec((string) file_get_contents($root . '/migrations/299_his_rbac_permissions.sql'));
 HisRoleChangeAudit::useAuditFactory(static fn (): SensitiveAuditService => new SensitiveAuditService($his));
 $templates = new HisRoleTemplateService($erp);

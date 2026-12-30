@@ -99,6 +99,8 @@ INSERT INTO rateb_employees VALUES
  (200,2,'E-200','Doctor B',22,'active'),
  (300,3,'E-300','Doctor C',23,'active');
 SQL);
+$erp->exec('ALTER TABLE rateb_companies ADD COLUMN modules TEXT NULL');
+$erp->exec('UPDATE rateb_companies SET modules = \'["his"]\'');
 $erp->exec((string) file_get_contents($root . '/migrations/299_his_rbac_permissions.sql'));
 HisRoleChangeAudit::useAuditFactory(static fn (): SensitiveAuditService => new SensitiveAuditService($his));
 $templates = new HisRoleTemplateService($erp);
