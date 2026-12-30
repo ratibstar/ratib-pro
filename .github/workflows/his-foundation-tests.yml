@@ -75,6 +75,7 @@ on:
       - 'rateb-erp/app/controllers/CrudController.php'
       - 'rateb-erp/app/services/DedicatedCompanySeedService.php'
       - '.github/workflows/his-foundation-tests.yml'
+      - '.github/workflows/deploy.yml'
   pull_request:
     paths:
       - 'rateb-erp/app/Foundation/**'
@@ -145,6 +146,7 @@ on:
       - 'rateb-erp/app/controllers/CrudController.php'
       - 'rateb-erp/app/services/DedicatedCompanySeedService.php'
       - '.github/workflows/his-foundation-tests.yml'
+      - '.github/workflows/deploy.yml'
   workflow_dispatch:
 
 permissions:

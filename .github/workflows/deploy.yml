@@ -87,7 +87,9 @@ jobs:
           retention-days: 30
 
       - name: Run platform catalog migrations (retail seed)
-        if: steps.deploy.outcome == 'success'
+        # Paused until the catalog boot error is reviewed and a separate approval is given.
+        # This deploy must not run catalog seed or catalog database migrations.
+        if: false
         env:
           SITE: ${{ secrets.DEPLOY_SITE_URL || secrets.CPANEL_SITE_URL || 'https://rateb.sa' }}
           RATEB_ERP_MIGRATE_TOKEN: ${{ secrets.RATEB_ERP_MIGRATE_TOKEN || secrets.CPANEL_API_TOKEN }}
