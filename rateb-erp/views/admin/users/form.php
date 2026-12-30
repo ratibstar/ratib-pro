@@ -28,7 +28,7 @@ if (!empty($platformUserForm) && function_exists('rateb_url_query')) {
 ?>
 <?php
 $isPlatformAccountForm = !empty($platformUserForm) || !empty($platformStaffForm);
-$usernameColumnReady = !empty($usernameColumnReady);
+$usernameColumnReady = !empty($platformUserForm) && !empty($usernameColumnReady);
 if (!empty($platformUserForm) && is_array($item ?? null)) {
     $storedEmail = strtolower(trim((string) ($item['email'] ?? '')));
     if (str_ends_with($storedEmail, '@platform.rateb.local')) {

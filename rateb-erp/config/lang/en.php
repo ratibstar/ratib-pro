@@ -1112,7 +1112,7 @@ return [
     'company_permissions_platform_section' => 'Platform oversight (sidebar visibility)',
     'company_permissions_platform_help' => 'When this company is selected in the ops picker, disabled platform tools are hidden from the sidebar. Default: all visible.',
     'company_permissions_his_sections' => 'Medical system sections',
-    'company_permissions_his_help' => 'Enable the medical system for this company, then open its sections to allow all of them or only some. Company role permissions stay separate.',
+    'company_permissions_his_help' => 'Enable the medical system for this company, then open its sections to allow every medical-system group and item, or only some of them. Company role permissions stay separate.',
     'platform_feature_module_addon_catalog' => 'Platform modules catalog',
     'platform_feature_module_addon_demo_locks' => 'Demo module locks',
     'platform_feature_agency_updates' => 'Agency ERP updates',

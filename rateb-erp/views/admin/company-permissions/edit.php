@@ -77,17 +77,9 @@ $lockedCore = class_exists(\Rateb\App\Services\PlanLimitService::class)
 
             <?php
             $hisEnabled = in_array('his', $selectedModules, true);
-            $hisSectionSlugs = class_exists(\Rateb\App\His\HisCompanyEntitlement::class)
-                ? \Rateb\App\His\HisCompanyEntitlement::sectionSlugs()
+            $hisPermissionGroups = class_exists(\Rateb\App\His\HisCompanyEntitlement::class)
+                ? \Rateb\App\His\HisCompanyEntitlement::permissionGroups()
                 : [];
-            $hisStoredSections = [];
-            foreach ($selectedModules as $selectedKey) {
-                if (is_string($selectedKey) && str_starts_with($selectedKey, 'his:')) {
-                    $hisStoredSections[] = substr($selectedKey, 4);
-                }
-            }
-            $hisAllSections = $hisEnabled && $hisStoredSections === [];
-            $localeAr = function_exists('rateb_locale') ? rateb_locale() === 'ar' : true;
             ?>
             <div class="rateb-cp-his border rounded p-3 mb-3" id="rateb-cp-his">
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
@@ -106,23 +98,50 @@ $lockedCore = class_exists(\Rateb\App\Services\PlanLimitService::class)
                     </button>
                 </div>
                 <p class="form-text mb-2 mt-2"><?php echo __('company_permissions_his_help'); ?></p>
-                <div class="row g-2<?php echo $hisEnabled ? '' : ' d-none'; ?>" id="rateb-cp-his-sections">
-                    <?php foreach ($hisSectionSlugs as $hisSlug) {
-                        $hisModule = \Rateb\App\His\HisModuleCatalog::module($hisSlug);
-                        $hisLabel = is_array($hisModule)
-                            ? (string) ($localeAr ? ($hisModule['title_ar'] ?? $hisSlug) : ($hisModule['title_en'] ?? $hisSlug))
-                            : $hisSlug;
-                        $hisChecked = $hisEnabled && ($hisAllSections || in_array($hisSlug, $hisStoredSections, true));
+                <div class="<?php echo $hisEnabled ? '' : 'd-none'; ?>" id="rateb-cp-his-sections">
+                    <?php foreach ($hisPermissionGroups as $hisGroup) {
+                        $hisGroupId = (string) ($hisGroup['id'] ?? '');
+                        $hisGroupItems = is_array($hisGroup['items'] ?? null) ? $hisGroup['items'] : [];
+                        $hisGroupAll = $hisEnabled && $hisGroupItems !== [];
+                        foreach ($hisGroupItems as $hisGroupItem) {
+                            if (!$hisEnabled || !\Rateb\App\His\HisCompanyEntitlement::companyHasNavItem($selectedModules, (string) ($hisGroupItem['id'] ?? ''))) {
+                                $hisGroupAll = false;
+                                break;
+                            }
+                        }
                         ?>
-                    <div class="col-md-4 col-lg-3">
-                        <div class="form-check border rounded px-3 py-2 h-100">
-                            <input class="form-check-input rateb-cp-module rateb-cp-his-section" type="checkbox" name="modules[]"
-                                   value="<?php echo Rateb\App\Core\View::escape('his:' . $hisSlug); ?>"
-                                   id="cp_his_<?php echo Rateb\App\Core\View::escape($hisSlug); ?>"
-                                   <?php echo $hisChecked ? ' checked' : ''; ?>>
-                            <label class="form-check-label" for="cp_his_<?php echo Rateb\App\Core\View::escape($hisSlug); ?>">
-                                <?php echo Rateb\App\Core\View::escape($hisLabel); ?>
+                    <div class="rateb-cp-his-group border rounded p-2 mb-2" data-his-group="<?php echo Rateb\App\Core\View::escape($hisGroupId); ?>">
+                        <div class="form-check mb-2">
+                            <input class="form-check-input rateb-cp-his-group" type="checkbox"
+                                   id="cp_his_group_<?php echo Rateb\App\Core\View::escape($hisGroupId); ?>"
+                                   <?php echo $hisGroupAll ? ' checked' : ''; ?>
+                                   onchange="(function(box){var root=box.closest('[data-his-group]');if(!root){return;}root.querySelectorAll('.rateb-cp-his-section').forEach(function(el){el.checked=box.checked;});var master=document.getElementById('cp_mod_his');if(master&&box.checked){master.checked=true;}})(this)">
+                            <label class="form-check-label fw-semibold" for="cp_his_group_<?php echo Rateb\App\Core\View::escape($hisGroupId); ?>">
+                                <?php echo Rateb\App\Core\View::escape(__((string) ($hisGroup['label'] ?? $hisGroupId))); ?>
                             </label>
+                        </div>
+                        <div class="row g-2">
+                            <?php foreach ($hisGroupItems as $hisItem) {
+                                $hisSlug = (string) ($hisItem['id'] ?? '');
+                                $hisChecked = $hisEnabled && \Rateb\App\His\HisCompanyEntitlement::companyHasNavItem($selectedModules, $hisSlug);
+                                $hisPlanned = (($hisItem['status'] ?? '') === 'planned');
+                                ?>
+                            <div class="col-md-4 col-lg-3">
+                                <div class="form-check border rounded px-3 py-2 h-100">
+                                    <input class="form-check-input rateb-cp-module rateb-cp-his-section" type="checkbox" name="modules[]"
+                                           value="<?php echo Rateb\App\Core\View::escape('his:' . $hisSlug); ?>"
+                                           id="cp_his_<?php echo Rateb\App\Core\View::escape($hisSlug); ?>"
+                                           data-his-group="<?php echo Rateb\App\Core\View::escape($hisGroupId); ?>"
+                                           <?php echo $hisChecked ? ' checked' : ''; ?>>
+                                    <label class="form-check-label" for="cp_his_<?php echo Rateb\App\Core\View::escape($hisSlug); ?>">
+                                        <?php echo Rateb\App\Core\View::escape(__((string) ($hisItem['label'] ?? $hisSlug))); ?>
+                                        <?php if ($hisPlanned) { ?>
+                                        <span class="badge bg-secondary ms-1"><?php echo __('his_nav_status_planned'); ?></span>
+                                        <?php } ?>
+                                    </label>
+                                </div>
+                            </div>
+                            <?php } ?>
                         </div>
                     </div>
                     <?php } ?>

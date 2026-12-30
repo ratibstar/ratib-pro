@@ -145,6 +145,30 @@ final class HisAccess
             && $authz->can($ctx['user_id'], $ctx['company_id'], $permission, $ctx['branch_id']);
     }
 
+    public static function canOpenNavItem(string $itemId): bool
+    {
+        if (!self::canOpenShell()) {
+            return false;
+        }
+        if (self::platformAdminShell()) {
+            return true;
+        }
+        $ctx = self::context();
+        if ($ctx === null) {
+            return false;
+        }
+        if (self::$companyEntitlementResolver !== null) {
+            $module = HisCompanyEntitlement::moduleForNavItem($itemId);
+
+            return (bool) (self::$companyEntitlementResolver)($ctx['company_id'], $module !== '' ? $module : $itemId);
+        }
+        if (self::$contextResolver !== null) {
+            return true;
+        }
+
+        return HisCompanyEntitlement::runtimeCompanyHasNavItem($ctx['company_id'], $itemId);
+    }
+
     private static function sectionAllowed(string $slug): bool
     {
         if (self::platformAdminShell()) {

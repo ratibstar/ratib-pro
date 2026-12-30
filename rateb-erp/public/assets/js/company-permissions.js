@@ -88,6 +88,16 @@
                 if (any) {
                     syncHisPanel(true);
                 }
+                var groupId = el.getAttribute('data-his-group') || '';
+                if (groupId) {
+                    var groupBox = document.getElementById('cp_his_group_' + groupId);
+                    var groupItems = hisSections().filter(function (section) {
+                        return section.getAttribute('data-his-group') === groupId;
+                    });
+                    if (groupBox) {
+                        groupBox.checked = groupItems.length > 0 && groupItems.every(function (section) { return section.checked; });
+                    }
+                }
             });
         });
     }

@@ -1112,7 +1112,7 @@ return [
     'company_permissions_platform_section' => 'إشراف المنصة (إظهار في القائمة)',
     'company_permissions_platform_help' => 'عند اختيار هذه الشركة من منتقي الشركات، تُخفى عناصر إشراف المنصة غير المفعّلة من القائمة الجانبية. الافتراضي: الكل ظاهر.',
     'company_permissions_his_sections' => 'أقسام النظام الطبي',
-    'company_permissions_his_help' => 'فعّل النظام الطبي لإظهاره لهذه الشركة، ثم افتح الأقسام لتفعيل النظام كاملاً أو بعض أقسامه فقط. صلاحيات أدوار الشركة تبقى منفصلة.',
+    'company_permissions_his_help' => 'فعّل النظام الطبي لإظهاره لهذه الشركة، ثم افتح الأقسام لتفعيل كل مجموعات النظام الطبي وعناصرها، أو بعضها فقط. صلاحيات أدوار الشركة تبقى منفصلة.',
     'platform_feature_module_addon_catalog' => 'كتالوج الوحدات في المنصة',
     'platform_feature_module_addon_demo_locks' => 'أقفال الوحدات التجريبية',
     'platform_feature_agency_updates' => 'رفع التحديثات للوكالات',

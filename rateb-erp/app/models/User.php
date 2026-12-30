@@ -35,6 +35,60 @@ final class User extends Model
         return $this->tableHasColumn('username');
     }
 
+    /**
+     * Add the platform username column when migration 305 has not been applied yet.
+     * Safe to call repeatedly. Returns false when the database user cannot alter the table.
+     */
+    public function ensureUsernameColumn(): bool
+    {
+        $this->forgetColumnCache('username');
+        if ($this->hasUsernameColumn()) {
+            $this->ensureUsernameUniqueKey();
+            $this->recordUsernameMigration();
+
+            return true;
+        }
+        try {
+            $this->db->exec('ALTER TABLE rateb_users ADD COLUMN username VARCHAR(80) NULL AFTER name');
+        } catch (\Throwable $e) {
+            error_log('platform username column: ' . $e->getMessage());
+        }
+        $this->forgetColumnCache('username');
+        if (!$this->hasUsernameColumn()) {
+            return false;
+        }
+        $this->ensureUsernameUniqueKey();
+        $this->recordUsernameMigration();
+
+        return true;
+    }
+
+    private function ensureUsernameUniqueKey(): void
+    {
+        try {
+            $stmt = $this->db->query("SHOW INDEX FROM rateb_users WHERE Key_name = 'uq_users_username'");
+            $exists = $stmt !== false && $stmt->fetch() !== false;
+            if ($stmt instanceof \PDOStatement) {
+                $stmt->closeCursor();
+            }
+            if (!$exists) {
+                $this->db->exec('ALTER TABLE rateb_users ADD UNIQUE KEY uq_users_username (username)');
+            }
+        } catch (\Throwable $e) {
+            error_log('platform username unique key: ' . $e->getMessage());
+        }
+    }
+
+    private function recordUsernameMigration(): void
+    {
+        try {
+            $stmt = $this->db->prepare('INSERT IGNORE INTO rateb_migrations (filename) VALUES (:filename)');
+            $stmt->execute(['filename' => '305_platform_username.sql']);
+        } catch (\Throwable $e) {
+            error_log('platform username migration record: ' . $e->getMessage());
+        }
+    }
+
     public function findByUsername(string $username): ?array
     {
         $username = strtolower(trim($username));

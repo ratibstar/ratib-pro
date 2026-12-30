@@ -27,6 +27,10 @@ $hisItemVisible = static function (array $item) use ($hisSuperAdmin, $hisCompany
     if (!empty($item['super_only']) && !$hisSuperAdmin) {
         return false;
     }
+    $hisItemId = (string) ($item['id'] ?? '');
+    if ($hisItemId !== '' && empty($item['erp']) && !\Rateb\App\His\HisAccess::canOpenNavItem($hisItemId)) {
+        return false;
+    }
     if (!empty($item['erp'])) {
         $href = \Rateb\App\His\HisNavigationCatalog::hrefFor($item, $hisSuperAdmin) ?? (string) ($item['href'] ?? '');
         $entity = function_exists('rateb_entity_perms')
