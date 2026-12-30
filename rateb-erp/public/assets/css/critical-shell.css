@@ -33,7 +33,8 @@
 html{-webkit-text-size-adjust:100%}
 body.rateb-app{margin:0;font-family:var(--rateb-font);background:var(--rateb-bg);color:var(--rateb-text);min-height:100vh}
 .rateb-wrapper{display:flex;min-height:100vh;width:100%;overflow-x:hidden}
-.rateb-sidebar{width:268px;background:var(--rateb-sidebar);color:var(--rateb-sidebar-text);flex-shrink:0;position:fixed;top:0;bottom:0;left:0;overflow-y:auto;overflow-x:hidden;z-index:1000;border-right:1px solid rgba(255,255,255,.06)}
+:root{--rateb-sidebar-width:312px}
+.rateb-sidebar{width:var(--rateb-sidebar-width);background:var(--rateb-sidebar);color:var(--rateb-sidebar-text);flex-shrink:0;position:fixed;top:0;bottom:0;left:0;overflow-y:auto;overflow-x:hidden;z-index:1000;border-right:1px solid rgba(255,255,255,.06)}
 .rateb-sidebar nav{padding:.35rem 0 1.25rem}
 .rateb-sidebar-brand{padding:1.25rem;font-size:1.25rem;font-weight:700;border-bottom:1px solid rgba(255,255,255,.08);display:flex;align-items:center;gap:.75rem}
 .rateb-sidebar-brand i{color:var(--rateb-accent)}
@@ -42,30 +43,31 @@ body.rateb-app{margin:0;font-family:var(--rateb-font);background:var(--rateb-bg)
 .rateb-brand-logo{display:block;max-width:100%;height:auto}
 .rateb-brand-logo-wrap--sidebar{width:auto;max-width:100%}
 .rateb-brand-logo-wrap--sidebar .rateb-brand-logo{max-height:72px;width:auto;margin:0 auto}
-body.has-tenant-logo .rateb-sidebar,.rateb-sidebar.has-tenant-logo{width:232px}
-body.has-tenant-logo .rateb-main{margin-left:232px;width:calc(100% - 232px);max-width:calc(100% - 232px)}
+body.has-tenant-logo .rateb-sidebar,.rateb-sidebar.has-tenant-logo{width:var(--rateb-sidebar-width)}
+body.has-tenant-logo .rateb-main{margin-left:var(--rateb-sidebar-width);width:calc(100% - var(--rateb-sidebar-width));max-width:calc(100% - var(--rateb-sidebar-width))}
 .rateb-nav-group{margin:.12rem .4rem}
-.rateb-nav-group-toggle,.rateb-nav-subgroup-toggle{display:flex;align-items:center;gap:.55rem;width:100%;padding:.55rem .7rem;border:none;border-radius:8px;background:transparent;color:var(--rateb-sidebar-text);font-size:.82rem;font-weight:600;text-align:start;cursor:pointer}
+.rateb-nav-group-toggle,.rateb-nav-subgroup-toggle{display:flex;align-items:flex-start;gap:.55rem;width:100%;padding:.55rem .7rem;border:none;border-radius:8px;background:transparent;color:var(--rateb-sidebar-text);font-size:.82rem;font-weight:600;text-align:start;cursor:pointer}
+.rateb-nav-group-label,.rateb-nav-subgroup-toggle span,.rateb-nav-link>span:not(.rateb-nav-badge):not(.rateb-nav-status){flex:1;min-width:0;white-space:normal;overflow:visible;text-overflow:unset;line-height:1.35;overflow-wrap:break-word}
 .rateb-nav-group-body,.rateb-nav-subgroup-body{display:none}
 .rateb-nav-group.is-open>.rateb-nav-group-body,.rateb-nav-subgroup.is-open>.rateb-nav-subgroup-body{display:block}
-.rateb-nav-link{display:flex;align-items:center;gap:.65rem;padding:.55rem 1.15rem;margin:.1rem .5rem;border-radius:8px;color:var(--rateb-sidebar-text);text-decoration:none;font-size:.92rem;border-left:3px solid transparent}
+.rateb-nav-link{display:flex;align-items:flex-start;gap:.65rem;padding:.55rem 1.15rem;margin:.1rem .5rem;border-radius:8px;color:var(--rateb-sidebar-text);text-decoration:none;font-size:.92rem;border-left:3px solid transparent}
 button.rateb-nav-link{width:calc(100% - 1rem);background:transparent;border-top:none;border-bottom:none;border-right:none;cursor:pointer;font:inherit;text-align:inherit}
 .rateb-nav-link:hover{background:rgba(255,255,255,.06);color:#fff}
 .rateb-nav-link.active{background:linear-gradient(135deg,var(--rateb-gradient-from,var(--rateb-sidebar-active)),var(--rateb-gradient-to,var(--rateb-accent)));color:#fff;border-left-color:var(--rateb-accent)}
 .rateb-nav-link i{width:1.15rem;flex-shrink:0;text-align:center}
-.rateb-nav-link span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rateb-nav-link span{flex:1;min-width:0;white-space:normal;overflow:visible;text-overflow:unset;line-height:1.35}
 .rateb-lucide{width:1.05rem;height:1.05rem;flex-shrink:0;display:block}
 .rateb-nav-link span.rateb-nav-status{flex:0 0 auto;font-size:.62rem;font-weight:700}
 .rateb-nav-link--planned{cursor:default;opacity:.78;pointer-events:none}
-.rateb-main{flex:1 1 auto;margin-left:268px;width:calc(100% - 268px);max-width:calc(100% - 268px);display:flex;flex-direction:column;min-width:0}
+.rateb-main{flex:1 1 auto;margin-left:var(--rateb-sidebar-width);width:calc(100% - var(--rateb-sidebar-width));max-width:calc(100% - var(--rateb-sidebar-width));display:flex;flex-direction:column;min-width:0}
 .rateb-topbar{background:var(--rateb-surface);border-bottom:1px solid var(--rateb-border);padding:.75rem 1.5rem;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:900}
 .rateb-content{padding:1.5rem}
 .rateb-card,.rateb-widget{background:var(--rateb-surface);border:1px solid var(--rateb-border);border-radius:var(--rateb-radius);box-shadow:var(--rateb-shadow)}
 .rateb-card-header{padding:1rem 1.25rem;border-bottom:1px solid var(--rateb-border);font-weight:600}
 .rateb-card-body{padding:1.25rem}
 [dir="rtl"] .rateb-sidebar{left:auto;right:0;border-right:none;border-left:1px solid rgba(255,255,255,.06)}
-[dir="rtl"] .rateb-main{margin-left:0;margin-right:268px}
-[dir="rtl"] body.has-tenant-logo .rateb-main{margin-left:0;margin-right:232px;width:calc(100% - 232px);max-width:calc(100% - 232px)}
+[dir="rtl"] .rateb-main{margin-left:0;margin-right:var(--rateb-sidebar-width);width:calc(100% - var(--rateb-sidebar-width));max-width:calc(100% - var(--rateb-sidebar-width))}
+[dir="rtl"] body.has-tenant-logo .rateb-main{margin-left:0;margin-right:var(--rateb-sidebar-width);width:calc(100% - var(--rateb-sidebar-width));max-width:calc(100% - var(--rateb-sidebar-width))}
 [dir="rtl"] .rateb-sidebar-brand.has-logo{justify-content:center;padding:.45rem .5rem}
 [dir="rtl"] .rateb-nav-link{border-left:none;border-right:3px solid transparent}
 [dir="rtl"] .rateb-nav-link.active{border-right-color:var(--rateb-accent)}
@@ -74,7 +76,7 @@ button.rateb-nav-link{width:calc(100% - 1rem);background:transparent;border-top:
   .rateb-sidebar,.rateb-sidebar.has-tenant-logo,[dir="rtl"] .rateb-sidebar,[dir="rtl"] .rateb-sidebar.has-tenant-logo{
     left:auto!important;right:auto!important;transform:none!important;
     inset-inline-start:-110%!important;inset-inline-end:auto!important;
-    width:min(280px,86vw);visibility:hidden;pointer-events:none
+    width:min(320px,92vw);visibility:hidden;pointer-events:none
   }
   body.rateb-sidebar-is-open .rateb-sidebar,
   body.rateb-sidebar-is-open .rateb-sidebar.has-tenant-logo,
