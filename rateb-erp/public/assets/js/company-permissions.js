@@ -67,23 +67,13 @@
         }
         var master = hisMaster();
         var toggle = document.getElementById('rateb-cp-his-toggle');
-        if (toggle && !toggle.dataset.ratebCpBound) {
+        // The button and master checkbox already toggle from inline handlers, so a cached
+        // older script cannot swallow the click and a second listener cannot close the panel again.
+        if (toggle) {
             toggle.dataset.ratebCpBound = '1';
-            toggle.addEventListener('click', function (ev) {
-                ev.preventDefault();
-                var panel = hisPanel();
-                var open = panel ? panel.classList.contains('d-none') : true;
-                syncHisPanel(open);
-            });
         }
-        if (master && !master.dataset.ratebCpBound) {
+        if (master) {
             master.dataset.ratebCpBound = '1';
-            master.addEventListener('change', function () {
-                hisSections().forEach(function (el) {
-                    el.checked = master.checked;
-                });
-                syncHisPanel(master.checked);
-            });
         }
         hisSections().forEach(function (el) {
             if (el.dataset.ratebCpBound) {

@@ -30,10 +30,15 @@ final class User extends Model
         return $row ?: null;
     }
 
+    public function hasUsernameColumn(): bool
+    {
+        return $this->tableHasColumn('username');
+    }
+
     public function findByUsername(string $username): ?array
     {
         $username = strtolower(trim($username));
-        if ($username === '' || !$this->tableHasColumn('username')) {
+        if ($username === '' || !$this->hasUsernameColumn()) {
             return null;
         }
         $stmt = $this->db->prepare('SELECT * FROM rateb_users WHERE LOWER(username) = :username LIMIT 1');

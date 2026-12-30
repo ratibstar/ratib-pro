@@ -2255,6 +2255,7 @@ final class UsersController extends \Rateb\App\Controllers\CrudController
             'defaultCompanyId' => ($platformForm || $staffForm || $companyId < 1) ? null : $companyId,
             'platformUserForm' => $platformForm,
             'platformStaffForm' => $staffForm,
+            'usernameColumnReady' => $this->model instanceof \Rateb\App\Models\User && $this->model->hasUsernameColumn(),
             'formHelp' => $formHelp,
             'loginBarcode' => $barcode,
             'badgeScanQrUrl' => $badgeScanQrUrl,
@@ -2560,7 +2561,7 @@ final class UsersController extends \Rateb\App\Controllers\CrudController
         if ($password !== '') {
             $this->model->applyPassword($data, $password);
         }
-        if (!$this->model->tableHasColumn('username')) {
+        if (!$this->usersHaveUsernameColumn()) {
             unset($data['username']);
         } elseif ($this->wantsPlatformUserForm()) {
             $username = strtolower(trim((string) ($data['username'] ?? '')));
@@ -2638,10 +2639,15 @@ final class UsersController extends \Rateb\App\Controllers\CrudController
         $this->redirect($redirectUrl);
     }
 
+    private function usersHaveUsernameColumn(): bool
+    {
+        return $this->model instanceof \Rateb\App\Models\User && $this->model->hasUsernameColumn();
+    }
+
     /** @param array<string, mixed> $data */
     private function assertPlatformUsername(array $data, string $redirectUrl, int $ignoreUserId = 0): void
     {
-        if (!$this->wantsPlatformUserForm() || !$this->model->tableHasColumn('username')) {
+        if (!$this->wantsPlatformUserForm() || !$this->usersHaveUsernameColumn()) {
             return;
         }
         $username = strtolower(trim((string) ($data['username'] ?? '')));
