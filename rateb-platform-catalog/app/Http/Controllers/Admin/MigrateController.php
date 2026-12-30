@@ -14,9 +14,7 @@ final class MigrateController
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
 
-        $token = trim((string) ($_SERVER['HTTP_X_RATEB_MIGRATE_TOKEN'] ?? $_GET['token'] ?? ''));
-        $expected = $this->expectedToken();
-        if ($expected === '' || $token === '' || !hash_equals($expected, $token)) {
+        if (!$this->requestTokenAccepted()) {
             http_response_code(403);
             echo json_encode(['ok' => false, 'error' => 'forbidden'], JSON_UNESCAPED_UNICODE);
             return;
@@ -32,6 +30,15 @@ final class MigrateController
             http_response_code(500);
             echo json_encode(['ok' => false, 'error' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
         }
+    }
+
+    /** Token check does not open the catalog database. */
+    public function requestTokenAccepted(): bool
+    {
+        $token = trim((string) ($_SERVER['HTTP_X_RATEB_MIGRATE_TOKEN'] ?? $_GET['token'] ?? ''));
+        $expected = $this->expectedToken();
+
+        return $expected !== '' && $token !== '' && hash_equals($expected, $token);
     }
 
     private function expectedToken(): string

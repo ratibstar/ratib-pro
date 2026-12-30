@@ -3,9 +3,8 @@ $locale = rateb_locale();
 $dir = rateb_is_rtl() ? 'rtl' : 'ltr';
 $meta = $meta ?? [];
 $theme = $theme ?? [];
-$hrefOrigin = rateb_site_origin();
 $hrefPath = rateb_current_public_path('site');
-$hrefCanonical = $hrefOrigin . rateb_url($hrefPath);
+$hrefCanonical = rateb_url($hrefPath);
 ?>
 <!DOCTYPE html>
 <html lang="<?php echo Rateb\App\Core\View::escape($locale); ?>" dir="<?php echo $dir; ?>" data-theme="light" data-bs-theme="light" data-career-layout="1">
@@ -40,7 +39,7 @@ $hrefCanonical = $hrefOrigin . rateb_url($hrefPath);
     <?php } ?>
     <link rel="alternate" hreflang="en" href="<?php echo Rateb\App\Core\View::escape($hrefCanonical); ?>">
     <link rel="alternate" hreflang="ar" href="<?php echo Rateb\App\Core\View::escape($hrefCanonical); ?>">
-    <link rel="alternate" hreflang="x-default" href="<?php echo Rateb\App\Core\View::escape($hrefOrigin . rateb_url('site')); ?>">
+    <link rel="alternate" hreflang="x-default" href="<?php echo Rateb\App\Core\View::escape(rateb_url('site')); ?>">
     <link href="<?php echo rateb_tajawal_font_css(); ?>" rel="stylesheet">
     <link href="<?php echo rateb_bootstrap_css(); ?>" rel="stylesheet">
     <link href="<?php echo rateb_fontawesome_css(); ?>" rel="stylesheet">

@@ -7,6 +7,7 @@ use Rateb\PlatformCatalog\Core\Bootstrap;
 use Rateb\PlatformCatalog\Core\Container;
 use Rateb\PlatformCatalog\Core\Response;
 use Rateb\PlatformCatalog\Core\Router;
+use Rateb\PlatformCatalog\Http\Controllers\Admin\MigrateController;
 use Rateb\PlatformCatalog\Http\Middleware\CorrelationIdMiddleware;
 use Rateb\PlatformCatalog\Http\Middleware\IdempotencyMiddleware;
 use Rateb\PlatformCatalog\Http\Middleware\RateLimitMiddleware;
@@ -22,8 +23,26 @@ require_once $root . '/app/Core/Bootstrap.php';
 
 Bootstrap::init($root);
 
+$requestPath = Request::resolvePath();
+if ($requestPath === '/admin/system/run-migrations' && !(new MigrateController())->requestTokenAccepted()) {
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    http_response_code(403);
+    echo json_encode(['ok' => false, 'error' => 'forbidden'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 $container = new Container();
-CatalogServiceProvider::register($container);
+try {
+    CatalogServiceProvider::register($container);
+} catch (Throwable $e) {
+    error_log('Platform catalog boot failed: ' . $e->getMessage());
+    http_response_code(500);
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    echo json_encode(['ok' => false, 'error' => 'catalog_unavailable'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
 
 $router = new Router();
 $router->setContainer($container);
@@ -47,7 +66,6 @@ $router->addMiddleware(static function (string $method, string $path) use ($idem
 require $root . '/routes/web.php';
 require $root . '/routes/api.php';
 
-$requestPath = Request::resolvePath();
 $isAdminUi = $requestPath === '/' || str_starts_with($requestPath, '/admin');
 if ($isAdminUi && !catalog_admin_host_allowed()) {
     http_response_code(403);

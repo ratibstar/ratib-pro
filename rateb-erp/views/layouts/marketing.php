@@ -58,13 +58,12 @@ $headerContext = 'marketing';
     <link href="<?php echo rateb_asset('css/marketing-home-legacy.css'); ?>" rel="stylesheet">
     <?php } ?>
     <?php
-    $hrefOrigin = rateb_site_origin();
     $hrefPath = rateb_current_public_path('site');
-    $hrefCanonical = $hrefOrigin . rateb_url($hrefPath);
+    $hrefCanonical = rateb_url($hrefPath);
     ?>
     <link rel="alternate" hreflang="en" href="<?php echo Rateb\App\Core\View::escape($hrefCanonical); ?>">
     <link rel="alternate" hreflang="ar" href="<?php echo Rateb\App\Core\View::escape($hrefCanonical); ?>">
-    <link rel="alternate" hreflang="x-default" href="<?php echo Rateb\App\Core\View::escape($hrefOrigin . rateb_url('site')); ?>">
+    <link rel="alternate" hreflang="x-default" href="<?php echo Rateb\App\Core\View::escape(rateb_url('site')); ?>">
     <link href="<?php echo rateb_asset('css/marketing-agency-register.css'); ?>" rel="stylesheet">
     <?php require RATEB_ROOT . '/views/marketing/partials/analytics-head.php'; ?>
 </head>
