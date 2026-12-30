@@ -1,20 +1,126 @@
 name: HIS Production Migrations
 
-# Stopped. This workflow no longer connects with HIS_MIGRATE_SSH_* secrets.
-# HIS 0006 dry-run uses the deploy SSH secrets in HIS Production Migration 0006.
+# Reusable HIS production migration entry point. Accepts any migration filename
+# that exists in rateb-erp/migrations-his. Uses the same SSH secrets and
+# connection mechanism as Deploy PHP App (DirectAdmin rsync / cPanel).
+# dry-run inspects only. apply dry-runs first, then applies the selected file.
+# Secrets stay in GitHub Actions and are never written to the repository.
 
 on:
   workflow_dispatch:
+    inputs:
+      migration:
+        description: "HIS migration filename, for example 0007_his_mpi_encounters.php"
+        required: true
+        type: string
+      mode:
+        description: "dry-run inspects only. apply runs the production migration job."
+        required: true
+        default: dry-run
+        type: choice
+        options:
+          - dry-run
+          - apply
+
+run-name: "HIS ${{ inputs.migration }} ${{ inputs.mode }}"
+
+concurrency:
+  group: his-production-migrations
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
-  stopped:
-    name: HIS_MIGRATE_SSH path stopped
+  gate:
+    name: Require main
+    if: ${{ github.ref != 'refs/heads/main' }}
     runs-on: ubuntu-latest
     steps:
-      - name: Refuse the retired SSH migration path
+      - name: Refuse non-main refs
         run: |
-          echo "::error::HIS Production Migrations over HIS_MIGRATE_SSH_* is stopped. Use HIS Production Migration 0006."
+          echo "::error::HIS production migrations run only from main."
           exit 2
+
+  dry-run:
+    name: Dry-run HIS migration
+    if: ${{ github.ref == 'refs/heads/main' && inputs.mode == 'dry-run' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: rateb.sa
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Validate the selected HIS migration
+        env:
+          HIS_MIGRATION: ${{ inputs.migration }}
+        run: |
+          set -euo pipefail
+          bash scripts/his-production-migrate-validate.sh "$HIS_MIGRATION"
+
+      - name: Dry-run the selected migration through the deploy SSH connection
+        env:
+          HIS_MIGRATION: ${{ inputs.migration }}
+          DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST || secrets.SSH_HOST }}
+          DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER || secrets.SSH_USER }}
+          DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY || secrets.SSH_PRIVATE_KEY }}
+          DEPLOY_SSH_PORT: ${{ secrets.DEPLOY_SSH_PORT || secrets.SSH_PORT || '22' }}
+          DEPLOY_REMOTE_BASE: ${{ secrets.DEPLOY_REMOTE_BASE || secrets.CPANEL_SFTP_REMOTE_DIR || '/home/admin/domains/rateb.sa/public_html' }}
+          RATEB_HIS_MIGRATOR_USER: ${{ secrets.RATEB_HIS_MIGRATOR_USER }}
+          RATEB_HIS_MIGRATOR_PASS: ${{ secrets.RATEB_HIS_MIGRATOR_PASS }}
+        run: |
+          set -euo pipefail
+          echo "Selected mode: dry-run"
+          echo "Selected migration: ${HIS_MIGRATION}"
+          bash scripts/his-production-migrate-ssh.sh dry-run "$HIS_MIGRATION"
+          {
+            echo "## HIS production migration dry-run"
+            echo "- Target database: admin_his"
+            echo "- Selected migration: ${HIS_MIGRATION}"
+            echo "- Mode: dry-run"
+            echo "- Dry-run result: success"
+            echo "- Apply result: not requested"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  apply:
+    name: Apply HIS migration
+    if: ${{ github.ref == 'refs/heads/main' && inputs.mode == 'apply' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: rateb.sa
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Validate the selected HIS migration
+        env:
+          HIS_MIGRATION: ${{ inputs.migration }}
+        run: |
+          set -euo pipefail
+          bash scripts/his-production-migrate-validate.sh "$HIS_MIGRATION"
+
+      - name: Apply the selected migration after a successful dry-run
+        env:
+          HIS_MIGRATION: ${{ inputs.migration }}
+          DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST || secrets.SSH_HOST }}
+          DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER || secrets.SSH_USER }}
+          DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY || secrets.SSH_PRIVATE_KEY }}
+          DEPLOY_SSH_PORT: ${{ secrets.DEPLOY_SSH_PORT || secrets.SSH_PORT || '22' }}
+          DEPLOY_REMOTE_BASE: ${{ secrets.DEPLOY_REMOTE_BASE || secrets.CPANEL_SFTP_REMOTE_DIR || '/home/admin/domains/rateb.sa/public_html' }}
+          RATEB_HIS_MIGRATOR_USER: ${{ secrets.RATEB_HIS_MIGRATOR_USER }}
+          RATEB_HIS_MIGRATOR_PASS: ${{ secrets.RATEB_HIS_MIGRATOR_PASS }}
+        run: |
+          set -euo pipefail
+          echo "Selected mode: apply"
+          echo "Selected migration: ${HIS_MIGRATION}"
+          bash scripts/his-production-migrate-ssh.sh dry-run "$HIS_MIGRATION"
+          bash scripts/his-production-migrate-ssh.sh apply "$HIS_MIGRATION"
+          {
+            echo "## HIS production migration apply"
+            echo "- Target database: admin_his"
+            echo "- Selected migration: ${HIS_MIGRATION}"
+            echo "- Mode: apply"
+            echo "- Dry-run result: success"
+            echo "- Apply result: success"
+          } >> "$GITHUB_STEP_SUMMARY"
