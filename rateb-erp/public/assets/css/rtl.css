@@ -24,16 +24,16 @@
 
 [dir="rtl"] .rateb-main {
     margin-left: 0;
-    margin-right: var(--rateb-sidebar-width, 312px);
-    width: calc(100% - var(--rateb-sidebar-width, 312px));
-    max-width: calc(100% - var(--rateb-sidebar-width, 312px));
+    margin-right: var(--rateb-sidebar-width, 256px);
+    width: calc(100% - var(--rateb-sidebar-width, 256px));
+    max-width: calc(100% - var(--rateb-sidebar-width, 256px));
 }
 
 [dir="rtl"] body.has-tenant-logo .rateb-main {
     margin-left: 0;
-    margin-right: var(--rateb-sidebar-width, 312px);
-    width: calc(100% - var(--rateb-sidebar-width, 312px));
-    max-width: calc(100% - var(--rateb-sidebar-width, 312px));
+    margin-right: var(--rateb-sidebar-width, 256px);
+    width: calc(100% - var(--rateb-sidebar-width, 256px));
+    max-width: calc(100% - var(--rateb-sidebar-width, 256px));
 }
 
 [dir="rtl"] .rateb-sidebar-brand {
