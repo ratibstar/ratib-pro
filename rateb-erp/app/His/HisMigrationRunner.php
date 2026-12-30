@@ -208,6 +208,13 @@ final class HisMigrationRunner
             $this->assertCheckConstraints('his_price_list', ['chk_his_price_branch', 'chk_his_price_currency']);
             $log[] = 'Schema: service catalog and price list present';
         }
+        if ($selected === '0007_his_mpi_encounters.php') {
+            $this->assertTableIndexes('his_mrn_sequences', ['PRIMARY']);
+            $this->assertTableIndexes('his_patients', ['PRIMARY', 'uq_his_patient_mrn', 'uq_his_patient_national_id', 'uq_his_patient_iqama', 'uq_his_patient_passport', 'idx_his_patient_list', 'idx_his_patient_identity']);
+            $this->assertTableIndexes('his_encounters', ['PRIMARY', 'idx_his_encounter_patient', 'idx_his_encounter_facility']);
+            $this->assertCheckConstraints('his_encounters', ['chk_his_encounter_branch']);
+            $log[] = 'Schema: master patient index and encounters present';
+        }
 
         return $log;
     }

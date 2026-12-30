@@ -101,9 +101,22 @@ $verifyCatalog = $runner->verifyApplied('0006');
 $check('verification confirms the 0006 ledger, tables, indexes, and checks', in_array('Checksum: match', $verifyCatalog, true)
     && in_array('Schema: service catalog and price list present', $verifyCatalog, true));
 $check('0006 status is applied after the ledger records it', $runner->selectionState('0006') === 'applied');
-$check('selecting an already applied migration is refused when nothing is pending', $throws(static fn () => $runner->run(true, '0006'), 'his_migration_selection_not_pending')
-    || $throws(static fn () => $runner->assertSelectedPending('0006'), 'his_migration_selection_not_pending'));
+$check('selecting an already applied migration is refused while a later migration is pending', $throws(static fn () => $runner->run(true, '0006'), 'his_migration_selection_not_next')
+    || $throws(static fn () => $runner->assertSelectedPending('0006'), 'his_migration_selection_not_next'));
 $check('re-running applied 0006 does not insert a second ledger row', (int) $his->query("SELECT COUNT(*) FROM his_schema_migrations WHERE version = '0006_his_service_catalog_price_list.php'")->fetchColumn() === 1);
+$check('version 0007 resolves to the MPI and encounter migration', HisMigrationRunner::normalizeMigrationName('0007') === '0007_his_mpi_encounters.php');
+$appliedMpi = $runner->run(false, '0007_his_mpi_encounters.php');
+$check('selected 0007 apply records only that migration', in_array('Applied: 0007_his_mpi_encounters.php', $appliedMpi, true)
+    && (int) $his->query("SELECT COUNT(*) FROM his_schema_migrations WHERE version = '0007_his_mpi_encounters.php'")->fetchColumn() === 1
+    && $his->query("SHOW TABLES LIKE 'his_patients'")->fetchColumn() === 'his_patients'
+    && $his->query("SHOW TABLES LIKE 'his_encounters'")->fetchColumn() === 'his_encounters');
+$verifyMpi = $runner->verifyApplied('0007');
+$check('verification confirms the 0007 ledger, tables, indexes, and checks', in_array('Checksum: match', $verifyMpi, true)
+    && in_array('Schema: master patient index and encounters present', $verifyMpi, true));
+$check('0007 status is applied after the ledger records it', $runner->selectionState('0007') === 'applied');
+$check('selecting an already applied migration is refused when nothing is pending', $throws(static fn () => $runner->run(true, '0007'), 'his_migration_selection_not_pending')
+    || $throws(static fn () => $runner->assertSelectedPending('0007'), 'his_migration_selection_not_pending'));
+$check('re-running applied 0007 does not insert a second ledger row', (int) $his->query("SELECT COUNT(*) FROM his_schema_migrations WHERE version = '0007_his_mpi_encounters.php'")->fetchColumn() === 1);
 
 $erp = new PDO('mysql:host=' . $host . ';port=' . $port . ';dbname=' . $erpDb . ';charset=utf8mb4', $user, $password, $options);
 $check('ERP disposable database stays empty', (int) $erp->query('SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()')->fetchColumn() === 0);
