@@ -28,6 +28,12 @@ if (!empty($platformUserForm) && function_exists('rateb_url_query')) {
 ?>
 <?php
 $isPlatformAccountForm = !empty($platformUserForm) || !empty($platformStaffForm);
+if (!empty($platformUserForm) && is_array($item ?? null)) {
+    $storedEmail = strtolower(trim((string) ($item['email'] ?? '')));
+    if (str_ends_with($storedEmail, '@platform.rateb.local')) {
+        $item['email'] = '';
+    }
+}
 $badgeScanQrUrl = $badgeScanQrUrl ?? '';
 $badgeLoginUrl = $badgeLoginUrl ?? '';
 $badgeRegenerateAction = $badgeRegenerateAction
@@ -69,9 +75,16 @@ if (!$isPlatformAccountForm) {
                     <label class="form-label"><?php echo __('name'); ?></label>
                     <input class="form-control" name="name" value="<?php echo Rateb\App\Core\View::escape($item['name'] ?? ''); ?>" required>
                 </div>
+                <?php if (!empty($platformUserForm)) { ?>
                 <div class="col-md-6">
-                    <label class="form-label"><?php echo __('email'); ?></label>
-                    <input class="form-control" type="email" name="email" value="<?php echo Rateb\App\Core\View::escape($item['email'] ?? ''); ?>" required>
+                    <label class="form-label"><?php echo __('users_platform_username'); ?></label>
+                    <input class="form-control" type="text" name="username" value="<?php echo Rateb\App\Core\View::escape($item['username'] ?? ''); ?>" required autocomplete="username" minlength="3" maxlength="80">
+                    <div class="form-text"><?php echo __('users_platform_username_help'); ?></div>
+                </div>
+                <?php } ?>
+                <div class="col-md-6">
+                    <label class="form-label"><?php echo !empty($platformUserForm) ? __('users_platform_email_optional') : __('email'); ?></label>
+                    <input class="form-control" type="email" name="email" value="<?php echo Rateb\App\Core\View::escape($item['email'] ?? ''); ?>"<?php echo !empty($platformUserForm) ? '' : ' required'; ?>>
                 </div>
                 <div class="col-md-6">
                     <label class="form-label"><?php echo __('phone'); ?></label>

@@ -107,6 +107,8 @@ INSERT INTO rateb_cost_centers (id, company_id, branch_id, code, name, name_ar, 
  (302,3,30,'CC-C-DEL','C deleted cost','تكلفة ج محذوفة',1,'2026-01-01 00:00:00'),
  (303,3,31,'CC-C-CLOSED','C closed facility cost','تكلفة ج منشأة مغلقة',1,NULL);
 SQL);
+$erp->exec('ALTER TABLE rateb_companies ADD COLUMN modules TEXT NULL');
+$erp->exec('UPDATE rateb_companies SET modules = \'["his"]\'');
 $erp->exec((string) file_get_contents($root . '/migrations/300_his_cost_center_mapping.sql'));
 $erp->exec("INSERT INTO rateb_permissions (name, slug, module, description) VALUES
  ('View Accounting','accounting.view','accounting','View accounting'),
@@ -399,7 +401,7 @@ $login(13);
 $tenantC = $request('GET', '/admin/his/cost-center-mapping');
 $check('tenant without usable cost centers sees the cost-center empty state', $tenantC['status'] === 200 && str_contains($tenantC['body'], 'C Main') && str_contains($tenantC['body'], 'id="his-cc-map-cost-center-empty">') && str_contains($tenantC['body'], 'cost-centers'));
 $check('tenant cost-center list excludes foreign-facility, deactivated, deleted, and closed-facility rows', !str_contains($tenantC['body'], 'CC-C-') && !str_contains($tenantC['body'], 'تكلفة العيادة') && !str_contains($tenantC['body'], 'his-cc-map-company'));
-$erp->exec("INSERT INTO rateb_companies VALUES (5,'Synthetic New Clinic','syn-new','active')");
+$erp->exec("INSERT INTO rateb_companies (id, name, slug, status, modules) VALUES (5,'Synthetic New Clinic','syn-new','active','[\"his\"]')");
 $erp->exec("INSERT INTO rateb_branches VALUES (50,5,'New Main','NEW-MAIN','active'),(51,5,'New East','NEW-EAST','active')");
 $erp->exec("INSERT INTO rateb_hr_departments VALUES (7,5,'Pediatrics','PED','active')");
 $his->exec("INSERT INTO his_org_units (company_id, branch_id, unit_type, hr_department_id, code) VALUES (5, 51, 'department', 7, 'DEP-NEW')");

@@ -105,6 +105,8 @@ INSERT INTO rateb_inventory_batches VALUES
  (12,1,2,'AA1002',4.000,'2099-01-10',110,11),
  (21,2,4,'BB2001',8.000,'2020-01-01',200,20);
 SQL);
+$erp->exec('ALTER TABLE rateb_companies ADD COLUMN modules TEXT NULL');
+$erp->exec('UPDATE rateb_companies SET modules = \'["his"]\'');
 $erp->exec((string) file_get_contents($root . '/migrations/299_his_rbac_permissions.sql'));
 HisRoleChangeAudit::useAuditFactory(static fn (): SensitiveAuditService => new SensitiveAuditService($his));
 $templates = new HisRoleTemplateService($erp);

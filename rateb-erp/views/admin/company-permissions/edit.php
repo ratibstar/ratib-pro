@@ -75,8 +75,63 @@ $lockedCore = class_exists(\Rateb\App\Services\PlanLimitService::class)
                 </button>
             </div>
 
+            <?php
+            $hisEnabled = in_array('his', $selectedModules, true);
+            $hisSectionSlugs = class_exists(\Rateb\App\His\HisCompanyEntitlement::class)
+                ? \Rateb\App\His\HisCompanyEntitlement::sectionSlugs()
+                : [];
+            $hisStoredSections = [];
+            foreach ($selectedModules as $selectedKey) {
+                if (is_string($selectedKey) && str_starts_with($selectedKey, 'his:')) {
+                    $hisStoredSections[] = substr($selectedKey, 4);
+                }
+            }
+            $hisAllSections = $hisEnabled && $hisStoredSections === [];
+            $localeAr = function_exists('rateb_locale') ? rateb_locale() === 'ar' : true;
+            ?>
+            <div class="rateb-cp-his border rounded p-3 mb-3" id="rateb-cp-his">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <div class="form-check mb-0">
+                        <input class="form-check-input rateb-cp-module rateb-cp-his-master" type="checkbox" name="modules[]"
+                               value="his" id="cp_mod_his" <?php echo $hisEnabled ? ' checked' : ''; ?>>
+                        <label class="form-check-label fw-semibold" for="cp_mod_his">
+                            <i class="fas fa-notes-medical ms-1"></i>
+                            <?php echo __('his_nav'); ?>
+                        </label>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-primary" id="rateb-cp-his-toggle" aria-expanded="<?php echo $hisEnabled ? 'true' : 'false'; ?>" aria-controls="rateb-cp-his-sections">
+                        <?php echo __('company_permissions_his_sections'); ?>
+                    </button>
+                </div>
+                <p class="form-text mb-2 mt-2"><?php echo __('company_permissions_his_help'); ?></p>
+                <div class="row g-2<?php echo $hisEnabled ? '' : ' d-none'; ?>" id="rateb-cp-his-sections">
+                    <?php foreach ($hisSectionSlugs as $hisSlug) {
+                        $hisModule = \Rateb\App\His\HisModuleCatalog::module($hisSlug);
+                        $hisLabel = is_array($hisModule)
+                            ? (string) ($localeAr ? ($hisModule['title_ar'] ?? $hisSlug) : ($hisModule['title_en'] ?? $hisSlug))
+                            : $hisSlug;
+                        $hisChecked = $hisEnabled && ($hisAllSections || in_array($hisSlug, $hisStoredSections, true));
+                        ?>
+                    <div class="col-md-4 col-lg-3">
+                        <div class="form-check border rounded px-3 py-2 h-100">
+                            <input class="form-check-input rateb-cp-module rateb-cp-his-section" type="checkbox" name="modules[]"
+                                   value="<?php echo Rateb\App\Core\View::escape('his:' . $hisSlug); ?>"
+                                   id="cp_his_<?php echo Rateb\App\Core\View::escape($hisSlug); ?>"
+                                   <?php echo $hisChecked ? ' checked' : ''; ?>>
+                            <label class="form-check-label" for="cp_his_<?php echo Rateb\App\Core\View::escape($hisSlug); ?>">
+                                <?php echo Rateb\App\Core\View::escape($hisLabel); ?>
+                            </label>
+                        </div>
+                    </div>
+                    <?php } ?>
+                </div>
+            </div>
+
             <div class="row g-2" id="rateb-company-permissions-modules">
                 <?php foreach ($moduleCatalog as $modKey => $modLabel) {
+                    if ($modKey === 'his') {
+                        continue;
+                    }
                     $isCore = in_array($modKey, $lockedCore, true);
                     $checked = $isCore || in_array($modKey, $selectedModules, true);
                     ?>

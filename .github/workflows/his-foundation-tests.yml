@@ -73,6 +73,15 @@ on:
       - 'scripts/his-production-migrate-remote.sh'
       - 'docs/his/**'
       - 'rateb-erp/app/controllers/Admin/AdminControllers.php'
+      - 'rateb-erp/app/controllers/Admin/CompanyPermissionsController.php'
+      - 'rateb-erp/app/services/PlanLimitService.php'
+      - 'rateb-erp/app/models/User.php'
+      - 'rateb-erp/views/admin/company-permissions/**'
+      - 'rateb-erp/views/admin/users/form.php'
+      - 'rateb-erp/views/shared/auth/login.php'
+      - 'rateb-erp/config/permissions-system.php'
+      - 'rateb-erp/migrations/305_platform_username.sql'
+      - 'rateb-erp/public/assets/js/company-permissions.js'
       - 'rateb-erp/app/controllers/Admin/AccountingControllers.php'
       - 'rateb-erp/app/controllers/CrudController.php'
       - 'rateb-erp/app/services/DedicatedCompanySeedService.php'
@@ -147,6 +156,15 @@ on:
       - 'scripts/his-production-migrate-remote.sh'
       - 'docs/his/**'
       - 'rateb-erp/app/controllers/Admin/AdminControllers.php'
+      - 'rateb-erp/app/controllers/Admin/CompanyPermissionsController.php'
+      - 'rateb-erp/app/services/PlanLimitService.php'
+      - 'rateb-erp/app/models/User.php'
+      - 'rateb-erp/views/admin/company-permissions/**'
+      - 'rateb-erp/views/admin/users/form.php'
+      - 'rateb-erp/views/shared/auth/login.php'
+      - 'rateb-erp/config/permissions-system.php'
+      - 'rateb-erp/migrations/305_platform_username.sql'
+      - 'rateb-erp/public/assets/js/company-permissions.js'
       - 'rateb-erp/app/controllers/Admin/AccountingControllers.php'
       - 'rateb-erp/app/controllers/CrudController.php'
       - 'rateb-erp/app/services/DedicatedCompanySeedService.php'
@@ -217,6 +235,10 @@ jobs:
       - name: HIS authorization (route + sidebar)
         working-directory: rateb-erp
         run: php tests/his/run-his-authorization-tests.php
+
+      - name: HIS company entitlements and platform username
+        working-directory: rateb-erp
+        run: php tests/foundation/run-his-company-entitlement-tests.php
 
       - name: HIS shell and theme regression
         working-directory: rateb-erp
@@ -401,6 +423,10 @@ jobs:
           done
           docker logs his-mariadb
           exit 1
+
+      - name: HIS company entitlements and platform username on MariaDB 10.11.18
+        working-directory: rateb-erp
+        run: php tests/foundation/run-his-company-entitlement-tests.php
 
       - name: Phase 4 foundation on MariaDB 10.11.18
         working-directory: rateb-erp

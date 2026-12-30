@@ -30,6 +30,10 @@
     line-height: 1.3;
 }
 
+.rateb-cp-his {
+    background: color-mix(in srgb, var(--rateb-primary, #3b82f6) 8%, transparent);
+}
+
 .rateb-cp-lead {
     margin: 0.4rem 0 0;
     max-width: 42rem;

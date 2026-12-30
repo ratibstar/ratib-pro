@@ -27,6 +27,9 @@ final class HisAccess
     /** @var (Closure(): bool)|null */
     private static ?Closure $platformShellResolver = null;
 
+    /** @var (Closure(int, ?string): bool)|null */
+    private static ?Closure $companyEntitlementResolver = null;
+
     /**
      * Composition seam. The authorizer still evaluates every rule; nothing here grants access.
      *
@@ -41,6 +44,13 @@ final class HisAccess
         self::$authorizer = $authorizer;
         self::$contextResolver = $contextResolver;
         self::$platformShellResolver = $platformShellResolver;
+        self::$companyEntitlementResolver = null;
+    }
+
+    /** @param (Closure(int, ?string): bool)|null $resolver */
+    public static function configureCompanyEntitlement(?Closure $resolver): void
+    {
+        self::$companyEntitlementResolver = $resolver;
     }
 
     /** @return array{user_id:int, company_id:int, branch_id:?int}|null */
@@ -93,6 +103,9 @@ final class HisAccess
         if ($authz === null || !$authz->hasAnyHisPermission($ctx['user_id'], $ctx['company_id'])) {
             return false;
         }
+        if (!self::companyAllows($ctx['company_id'], null)) {
+            return false;
+        }
 
         return $ctx['branch_id'] === null
             || $authz->canAccessFacility($ctx['user_id'], $ctx['company_id'], $ctx['branch_id']);
@@ -101,10 +114,10 @@ final class HisAccess
     public static function canOpenModule(string $slug): bool
     {
         if ($slug === 'notifications') {
-            return self::canOpenShell();
+            return self::canOpenShell() && self::sectionAllowed($slug);
         }
         if ($slug === 'price-list') {
-            if (!self::canOpenShell()) {
+            if (!self::canOpenShell() || !self::sectionAllowed($slug)) {
                 return false;
             }
             if (self::platformAdminShell()) {
@@ -119,7 +132,7 @@ final class HisAccess
             );
         }
         $permission = HisModuleCatalog::permissionFor($slug);
-        if ($permission === null || !self::canOpenShell()) {
+        if ($permission === null || !self::canOpenShell() || !self::sectionAllowed($slug)) {
             return false;
         }
         if (self::platformAdminShell()) {
@@ -130,6 +143,32 @@ final class HisAccess
 
         return $ctx !== null && $authz !== null
             && $authz->can($ctx['user_id'], $ctx['company_id'], $permission, $ctx['branch_id']);
+    }
+
+    private static function sectionAllowed(string $slug): bool
+    {
+        if (self::platformAdminShell()) {
+            return true;
+        }
+        $ctx = self::context();
+
+        return $ctx !== null && self::companyAllows($ctx['company_id'], $slug);
+    }
+
+    private static function companyAllows(int $companyId, ?string $slug): bool
+    {
+        if (self::$companyEntitlementResolver !== null) {
+            return (bool) (self::$companyEntitlementResolver)($companyId, $slug);
+        }
+        // Composed authorization tests keep the previous grant rules unless a ceiling is injected.
+        if (self::$contextResolver !== null) {
+            return true;
+        }
+        if ($slug === null) {
+            return HisCompanyEntitlement::runtimeCompanyHasHis($companyId);
+        }
+
+        return HisCompanyEntitlement::runtimeCompanyHasSection($companyId, $slug);
     }
 
     /**

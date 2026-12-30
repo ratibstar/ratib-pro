@@ -44,14 +44,18 @@ final class CompanyPermissionsController extends Controller
         foreach ($items as &$row) {
             $id = (int) ($row['id'] ?? 0);
             $enabled = $this->enabledModulesForCompany($row, $catalogKeys);
+            $visible = array_values(array_filter(
+                $enabled,
+                static fn(string $key): bool => !\Rateb\App\His\HisCompanyEntitlement::isSectionKey($key)
+            ));
             $labels = [];
-            foreach ($enabled as $key) {
+            foreach ($visible as $key) {
                 $langKey = $catalog[$key] ?? $key;
                 $labels[] = __(is_string($langKey) ? $langKey : $key);
             }
-            $row['modules_enabled'] = $enabled;
+            $row['modules_enabled'] = $visible;
             $row['modules_labels'] = $labels;
-            $row['modules_count'] = count($enabled);
+            $row['modules_count'] = count($visible);
             $row['modules_total'] = count($catalog);
             $row['modules_pct'] = count($catalog) > 0
                 ? (int) round((count($enabled) / count($catalog)) * 100)
@@ -124,6 +128,7 @@ final class CompanyPermissionsController extends Controller
             $raw = [];
         }
         $modules = PlanLimitService::filterKnownModules($raw);
+        $modules = \Rateb\App\His\HisCompanyEntitlement::normalizeSavedModules($modules);
         $modules = PlanLimitService::withImpliedCoreModules($modules);
 
         try {
@@ -224,7 +229,10 @@ final class CompanyPermissionsController extends Controller
 
         return PlanLimitService::withImpliedCoreModules(array_values(array_filter(
             array_map('strval', $source),
-            static fn(string $key): bool => $key !== '' && in_array($key, $catalogKeys, true)
+            static fn(string $key): bool => $key !== '' && (
+                in_array($key, $catalogKeys, true)
+                || \Rateb\App\His\HisCompanyEntitlement::isSectionKey($key)
+            )
         )));
     }
 }

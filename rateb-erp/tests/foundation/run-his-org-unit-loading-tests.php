@@ -274,6 +274,8 @@ INSERT INTO rateb_users VALUES
  (13,3,'Facility Admin New','fadn@test.invalid',0,'active');
 INSERT INTO rateb_hr_departments VALUES (1,1,'Internal Medicine','IM','active'),(3,2,'General Practice','GP','active');
 SQL);
+$httpErpPdo->exec('ALTER TABLE rateb_companies ADD COLUMN modules TEXT NULL');
+$httpErpPdo->exec('UPDATE rateb_companies SET modules = \'["his"]\'');
 $httpErpPdo->exec((string) file_get_contents($root . '/migrations/299_his_rbac_permissions.sql'));
 $httpTemplates = new HisRoleTemplateService($httpErpPdo);
 $httpTemplates->ensureForCompany(1);
