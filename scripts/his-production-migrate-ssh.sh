@@ -51,10 +51,7 @@ if [ "$MODE" != "dry-run" ] && [ "$MODE" != "apply" ]; then
   echo "::error::Mode must be dry-run or apply."
   exit 2
 fi
-if [ "$SELECTED" != "0006_his_service_catalog_price_list.php" ] && [ "$SELECTED" != "0006" ]; then
-  echo "::error::This helper runs HIS migration 0006 only."
-  exit 2
-fi
+bash "$(dirname "$0")/his-production-migrate-validate.sh" "$SELECTED"
 if [ "${RATEB_HIS_MIGRATOR_USER}" != "admin_rateb_his_mig" ]; then
   echo "::error::RATEB_HIS_MIGRATOR_USER must be admin_rateb_his_mig."
   exit 2
@@ -88,7 +85,7 @@ fi
   printf 'export RATEB_HIS_MIGRATOR_PASS=%q\n' "$RATEB_HIS_MIGRATOR_PASS"
   printf 'export HIS_MIGRATE_REMOTE_BASE=%q\n' "$DEPLOY_REMOTE_BASE"
   printf 'export HIS_MIGRATE_APPLY_APPROVED=%q\n' "$APPLY_FLAG"
-  printf 'set -- %q %q\n' "$MODE" "0006_his_service_catalog_price_list.php"
+  printf 'set -- %q %q\n' "$MODE" "$SELECTED"
   sed '1{/^#!/d;}' scripts/his-production-migrate-remote.sh
 } | ssh -i "$KEY_FILE" -p "$DEPLOY_SSH_PORT" \
   -o BatchMode=yes \

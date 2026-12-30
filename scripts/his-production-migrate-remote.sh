@@ -16,6 +16,14 @@ if [ -z "$SELECTED" ]; then
   echo "Refusing: selected HIS migration is required." >&2
   exit 2
 fi
+if [[ "$SELECTED" == *"/"* || "$SELECTED" == *"\\"* || "$SELECTED" == *".."* ]]; then
+  echo "Refusing: migration path traversal and arbitrary paths are refused." >&2
+  exit 2
+fi
+if [[ ! "$SELECTED" =~ ^[0-9]{4}_[a-z0-9_]+\.php$ ]]; then
+  echo "Refusing: migration must be a HIS migration filename." >&2
+  exit 2
+fi
 RATEB_HIS_MIGRATOR_USER="${RATEB_HIS_MIGRATOR_USER-}"
 RATEB_HIS_MIGRATOR_USER="${RATEB_HIS_MIGRATOR_USER//$'\r'/}"
 RATEB_HIS_MIGRATOR_USER="${RATEB_HIS_MIGRATOR_USER#"${RATEB_HIS_MIGRATOR_USER%%[![:space:]]*}"}"
@@ -37,6 +45,21 @@ if [ ! -f "${ERP_ROOT}/bin/his-migrate.php" ]; then
   echo "Refusing: existing HIS migration runner is not deployed." >&2
   exit 2
 fi
+MIG_DIR="${ERP_ROOT}/migrations-his"
+MIG_FILE="${MIG_DIR}/${SELECTED}"
+if [ ! -d "$MIG_DIR" ] || [ ! -f "$MIG_FILE" ] || [ -L "$MIG_FILE" ]; then
+  echo "Refusing: selected migration is not deployed in the HIS migrations directory." >&2
+  exit 2
+fi
+REAL_DIR="$(realpath "$MIG_DIR")"
+REAL_FILE="$(realpath "$MIG_FILE")"
+case "$REAL_FILE" in
+  "$REAL_DIR"/*) ;;
+  *)
+    echo "Refusing: selected migration resolves outside the HIS migrations directory." >&2
+    exit 2
+    ;;
+esac
 
 export RATEB_ENV=production
 export RATEB_HIS_DB_NAME=admin_his

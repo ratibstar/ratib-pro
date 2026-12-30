@@ -152,9 +152,9 @@ unset RATEB_HIS_MIGRATOR_USER RATEB_HIS_MIGRATOR_PASS RATEB_HIS_MIGRATE_ALLOW_PR
 
 ### 5a. GitHub Actions workflow (manual, approved)
 
-The previous **HIS Production Migrations** path in `.github/workflows/his-production-migrations.yml` that used `HIS_MIGRATE_SSH_*` is stopped.
+The previous `HIS_MIGRATE_SSH_*` path is stopped. The production entry point is **HIS Production Migrations**.
 
-Workflow file: `.github/workflows/his-production-migration-0006.yml`. It does not deploy application code. It uses the same SSH secrets, host, user, key, port, and remote path as **Deploy PHP App (DirectAdmin rsync / cPanel)**, then runs `rateb-erp/bin/his-migrate.php` for migration 0006 only.
+Workflow file: `.github/workflows/his-production-migrations.yml`. It does not deploy application code. It uses the same SSH secrets, host, user, key, port, and remote path as **Deploy PHP App (DirectAdmin rsync / cPanel)**, then runs `rateb-erp/bin/his-migrate.php` for the migration filename entered in the dispatch form. A new HIS migration file does not need a new workflow.
 
 **Secrets already used by deploy and HIS migration.** Never commit these values. Do not create a second SSH secret set.
 
@@ -174,12 +174,15 @@ The jobs use GitHub Environment `rateb.sa`, the same environment as deploy. The 
 
 1. Deploy the runner changes first. The workflow uses the copy of `bin/his-migrate.php` already on the server.
 2. Unlock `admin_rateb_his_mig` for the approved window.
-3. Actions → **HIS Production Migration 0006** → Run workflow.
-4. Choose `dry-run` or `apply`.
-5. `dry-run` starts only **Dry-run HIS migration 0006**. It checks identity, privileges, target, checksums, and that 0006 is the selected pending migration.
-6. `apply` starts **Apply HIS migration 0006**. That job dry-runs first, then applies. The apply step is the only place that sets `RATEB_HIS_MIGRATE_ALLOW_PRODUCTION=1`.
-7. The workflow summary records target, selected migration, dry-run, and apply. It never prints credentials.
-8. Lock the migrator again after the run.
+3. Actions → **HIS Production Migrations** → Run workflow.
+4. Enter the migration filename, for example `0007_his_mpi_encounters.php`, and choose `dry-run` or `apply`.
+5. The workflow accepts only a filename that exists in `rateb-erp/migrations-his`. Path traversal, arbitrary paths, and unknown files are refused.
+6. `dry-run` starts only **Dry-run HIS migration**. It checks identity, privileges, target, checksums, migration history, and that the selected file is the next pending migration. It never modifies production.
+7. `apply` starts **Apply HIS migration**. That job dry-runs first, then applies. A failed validation or dry-run stops the job. The apply step is the only place that sets `RATEB_HIS_MIGRATE_ALLOW_PRODUCTION=1`.
+8. The workflow summary records target, selected migration, dry-run, and apply. It never prints credentials.
+9. Lock the migrator again after the run.
+
+Only one production migration run can execute at a time. The concurrency group is `his-production-migrations`.
 
 **Rollback**
 
@@ -187,7 +190,7 @@ HIS migrations have no down command. `0005` only expands `his_org_units.unit_typ
 
 **Emergency stop**
 
-1. Cancel the in-progress **HIS Production Migration 0006** run.
+1. Cancel the in-progress **HIS Production Migrations** run.
 2. Disable the workflow if further runs must be blocked.
 3. Lock `admin_rateb_his_mig` (`ACCOUNT LOCK`). Do not drop the account; HIS audit triggers depend on that definer.
 4. If a run failed mid-apply, stop and inspect `admin_his.his_schema_migrations` and the selected table definition before any retry. Do not apply a second migration until the ledger and schema match.
@@ -201,7 +204,9 @@ HIS migrations have no down command. `0005` only expands `his_org_units.unit_typ
 - **Verify:**
   - `SHOW TABLES FROM admin_his;` lists exactly `his_audit_chain_heads`, `his_foundation_files`,
     `his_master_data`, `his_org_units`, `his_practitioner_facilities`, `his_practitioner_units`, `his_practitioners`,
-    `his_price_list`, `his_schema_migrations`, `his_sensitive_audit_log`, `his_service_catalog` and `his_user_unit_assignments`.
+    `his_price_list`, `his_schema_migrations`, `his_sensitive_audit_log`, `his_service_catalog`, `his_user_unit_assignments`,
+    `his_mrn_sequences`, `his_patients` and `his_encounters`.
+    The MPI and encounter tables come from `0007_his_mpi_encounters.php` and are not present until that migration is applied.
     Practitioner tables come from `0003_his_practitioners.php` and `0004_his_practitioner_units.php` and are not applied until those migrations are approved.
   - `SHOW TRIGGERS FROM admin_his;` lists `his_sensitive_audit_no_update`,
     `his_sensitive_audit_no_delete`, `his_audit_chain_heads_no_delete` and
