@@ -495,6 +495,20 @@ function help_center_healthcare_facility_tutorials() {
             <p>الزيارات تفتح زيارة لمريض نشط في منشأة واحدة. رقم الزيارة مرجع الرسم لاحقاً. لا ترحّل الشاشة فاتورة.</p>',
         ],
         [
+            'slug' => 'healthcare-his-charge-capture',
+            'title' => 'Cash charge capture in RATEB ERP',
+            'overview' => 'How to capture a cash charge for an arrived, in-progress, or finished encounter from the facility cash price.',
+            'minutes' => 4,
+            'content' => '<h2>What this screen does</h2>
+            <p>Charge capture records a cash charge for an arrived, in-progress, or finished encounter. The amount is copied from the active facility cash price. The screen shows the medical record number and name only. It does not open a chart or post an ERP invoice.</p>
+            <h2>Who can open it</h2>
+            <p>Open the healthcare system, then Charge capture. Capture needs billing finalize permission. The platform administrator chooses the company first.</p>
+            <h2>Steps</h2>
+            <ol><li>Open the healthcare system, then Charge capture.</li><li>Choose the company if you are the platform administrator.</li><li>Choose the encounter, the service, and the quantity, then capture the charge.</li></ol>
+            <h2>بالعربية</h2>
+            <p>تسجيل الرسوم النقدية يلتقط رسماً نقدياً من السعر النقدي للمنشأة. لا ترحّل الشاشة فاتورة ولا تفتح ملفاً سريرياً.</p>',
+        ],
+        [
             'slug' => 'healthcare-his-roles',
             'title' => 'Healthcare roles and permission boundaries',
             'overview' => 'The ten tenant healthcare roles, foundation administration, and audit view. Clinical chart permissions do not open a chart in this phase.',

@@ -2591,6 +2591,26 @@ window.HELP_CENTER_BUILTIN_BY_SLUG = {
             difficulty_level: 'beginner',
             views_count: 0,
             updated_at: '2026-12-30'
+        },
+        {
+            id: 'builtin-healthcare-practitioners-18',
+            category_slug: 'healthcare-practitioners',
+            title: 'Cash charge capture in RATEB ERP',
+            overview: 'How to capture a cash charge for an arrived, in-progress, or finished encounter from the facility cash price.',
+            content:
+            '<h2>What this screen does</h2>' +
+            '<p>Charge capture records a cash charge for an arrived, in-progress, or finished encounter. The amount is copied from the active facility cash price. The screen shows the medical record number and name only. It does not open a chart or post an ERP invoice.</p>' +
+            '<h2>Who can open it</h2>' +
+            '<p>Open the healthcare system, then Charge capture. Capture needs billing finalize permission. The platform administrator chooses the company first. A facility-limited user sees only that facility.</p>' +
+            '<h2>Steps</h2>' +
+            '<ol><li>Open the healthcare system, then Charge capture.</li><li>Choose the company if you are the platform administrator.</li><li>Choose the encounter, the service, and the quantity, then capture the charge.</li></ol>' +
+            '<h2>بالعربية</h2>' +
+            '<p>تسجيل الرسوم النقدية في رتب يلتقط رسماً نقدياً لزيارة وصلت أو قيد التنفيذ أو منتهية. المبلغ من السعر النقدي للمنشأة. لا تفتح الشاشة ملفاً سريرياً ولا ترحّل فاتورة.</p>' +
+            '<ol><li>افتح النظام الصحي ثم تسجيل الرسوم.</li><li>اختر الشركة إن كنت مسؤول المنصة.</li><li>اختر الزيارة والخدمة والكمية ثم سجّل الرسم.</li></ol>',
+            estimated_time: 4,
+            difficulty_level: 'beginner',
+            views_count: 0,
+            updated_at: '2026-12-30'
         }
     ]
 };

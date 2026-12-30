@@ -353,8 +353,8 @@ return [
         'sort' => 228,
         'title_ar' => 'النظام الصحي',
         'title_en' => 'Healthcare system',
-        'desc_ar' => 'الأساس المشترك والمنشآت والمستندات والإشعارات والموافقات والبيانات الرئيسية ودليل الخدمات وقائمة أسعار المنشأة وجاهزية المخزون السريري وسجل المرضى والزيارات والتدقيق وأدوار النظام الصحي وربط مراكز التكلفة وتقريرها وتوزيع التكاليف داخل رتب ERP. لا تفتح هذه الشروحات ملفات المرضى.',
-        'desc_en' => 'Shared foundation, facilities, documents, notifications, approvals, master data, the service catalog, the facility price list, clinical inventory readiness, the patient registry, encounters, audit, healthcare roles, cost center mapping, the cost center report, and cost allocation inside RATEB ERP. These guides do not open patient charts.',
+        'desc_ar' => 'الأساس المشترك والمنشآت والمستندات والإشعارات والموافقات والبيانات الرئيسية ودليل الخدمات وقائمة أسعار المنشأة وتسجيل الرسوم النقدية وجاهزية المخزون السريري وسجل المرضى والزيارات والتدقيق وأدوار النظام الصحي وربط مراكز التكلفة وتقريرها وتوزيع التكاليف داخل رتب ERP. لا تفتح هذه الشروحات ملفات المرضى.',
+        'desc_en' => 'Shared foundation, facilities, documents, notifications, approvals, master data, the service catalog, the facility price list, cash charge capture, clinical inventory readiness, the patient registry, encounters, audit, healthcare roles, cost center mapping, the cost center report, and cost allocation inside RATEB ERP. These guides do not open patient charts.',
         'audience' => 'all',
         'route_hints' => [
             'his', 'admin/his', 'admin/ops/his',
@@ -376,6 +376,7 @@ return [
             'his/inventory', 'admin/his/inventory', 'admin/ops/his/inventory',
             'his/patients', 'admin/his/patients', 'admin/ops/his/patients',
             'his/encounters', 'admin/his/encounters', 'admin/ops/his/encounters',
+            'his/charge-capture', 'admin/his/charge-capture', 'admin/ops/his/charge-capture',
         ],
         'module_gate' => null,
     ],

@@ -154,6 +154,10 @@ final class HisController extends Controller
             (new HisEncounterController())->show();
             return;
         }
+        if ($slug === 'charge-capture') {
+            (new HisChargeCaptureController())->show();
+            return;
+        }
 
         if (in_array($slug, self::AUDITED_MODULES, true)
             && !(HisAccess::platformAdminShell() && HisAccess::context() === null)

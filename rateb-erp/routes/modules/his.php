@@ -12,6 +12,7 @@ use Rateb\App\Controllers\Company\HisMasterDataController;
 use Rateb\App\Controllers\Company\HisNotificationController;
 use Rateb\App\Controllers\Company\HisPatientController;
 use Rateb\App\Controllers\Company\HisPractitionerController;
+use Rateb\App\Controllers\Company\HisChargeCaptureController;
 use Rateb\App\Controllers\Company\HisPriceListController;
 use Rateb\App\Controllers\Company\HisServiceCatalogController;
 
@@ -63,4 +64,5 @@ foreach ([$app('his'), '/admin/his', '/admin/ops/his'] as $hisBase) {
     $router->post($hisBase . '/patients/status', [HisPatientController::class, 'status'], $hisMw);
     $router->post($hisBase . '/encounters/save', [HisEncounterController::class, 'save'], $hisMw);
     $router->post($hisBase . '/encounters/status', [HisEncounterController::class, 'status'], $hisMw);
+    $router->post($hisBase . '/charge-capture/save', [HisChargeCaptureController::class, 'save'], $hisMw);
 }

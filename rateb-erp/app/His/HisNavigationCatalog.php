@@ -145,7 +145,7 @@ final class HisNavigationCatalog
                 self::item('cost-center-mapping', 'his_nav_cost_center_mapping', 'network', self::EXISTING, 'his/cost-center-mapping'),
                 self::item('billing', 'his_nav_billing', 'receipt', self::PARTIAL, 'his/billing'),
                 self::item('price-list', 'his_nav_price_list', 'clipboard-list', self::EXISTING, 'his/price-list'),
-                self::item('charge-capture', 'his_nav_charge_capture', 'file-spreadsheet', self::PLANNED),
+                self::item('charge-capture', 'his_nav_charge_capture', 'file-spreadsheet', self::EXISTING, 'his/charge-capture'),
                 self::erp('cash-invoices', 'his_nav_cash_invoices', 'banknote', 'accounting', 'accounting'),
                 self::erp('payments', 'his_nav_payments', 'wallet', 'cash-vouchers', 'accounting'),
                 self::item('patient-statements', 'his_nav_patient_statements', 'file-text', self::PLANNED),

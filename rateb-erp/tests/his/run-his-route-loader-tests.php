@@ -65,6 +65,9 @@ $hisPaths = [
     '/admin/his/encounters/save',
     '/admin/ops/his/patients',
     '/admin/ops/his/encounters',
+    '/admin/his/charge-capture',
+    '/admin/his/charge-capture/save',
+    '/admin/ops/his/charge-capture',
 ];
 
 foreach ($hisPaths as $path) {
@@ -105,6 +108,8 @@ foreach ($hisPaths as $path) {
     $assert($router->hasMatch('POST', '/admin/his/service-catalog/save'), "GET {$path} registers service catalog save");
     $assert($router->hasMatch('GET', '/admin/his/price-list'), "GET {$path} registers /admin/his/price-list");
     $assert($router->hasMatch('POST', '/admin/his/price-list/save'), "GET {$path} registers price list save");
+    $assert($router->hasMatch('GET', '/admin/his/charge-capture'), "GET {$path} registers /admin/his/charge-capture");
+    $assert($router->hasMatch('POST', '/admin/his/charge-capture/save'), "GET {$path} registers charge capture save");
     $assert($router->hasMatch('POST', '/admin/his/practitioners/save'), "GET {$path} registers practitioner save");
     $assert($router->hasMatch('POST', '/admin/his/practitioners/status'), "GET {$path} registers practitioner status");
     $assert($router->hasMatch('POST', '/admin/his/practitioners/assign-facility'), "GET {$path} registers practitioner facility assignment");
