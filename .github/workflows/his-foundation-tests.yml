@@ -45,6 +45,14 @@ on:
       - 'rateb-erp/config/lang/ar.php'
       - 'rateb-erp/routes/modules/his.php'
       - 'rateb-erp/routes/modules/ops.php'
+      - '.htaccess'
+      - 'rateb-erp/views/layouts/marketing.php'
+      - 'rateb-erp/views/layouts/marketing-careers.php'
+      - 'rateb-erp/views/layouts/marketing-portals.php'
+      - 'rateb-platform-catalog/public/index.php'
+      - 'rateb-platform-catalog/public/run-migrations.php'
+      - 'rateb-platform-catalog/app/Http/Controllers/Admin/MigrateController.php'
+      - 'rateb-platform-catalog/tests/migrate-entrypoint-tests.php'
       - 'rateb-erp/app/Core/RouteModuleLoader.php'
       - 'rateb-erp/tests/bootstrap/RouteModuleLoaderAa3Test.php'
       - 'rateb-erp/migrations-his/**'
@@ -107,6 +115,14 @@ on:
       - 'rateb-erp/config/lang/ar.php'
       - 'rateb-erp/routes/modules/his.php'
       - 'rateb-erp/routes/modules/ops.php'
+      - '.htaccess'
+      - 'rateb-erp/views/layouts/marketing.php'
+      - 'rateb-erp/views/layouts/marketing-careers.php'
+      - 'rateb-erp/views/layouts/marketing-portals.php'
+      - 'rateb-platform-catalog/public/index.php'
+      - 'rateb-platform-catalog/public/run-migrations.php'
+      - 'rateb-platform-catalog/app/Http/Controllers/Admin/MigrateController.php'
+      - 'rateb-platform-catalog/tests/migrate-entrypoint-tests.php'
       - 'rateb-erp/app/Core/RouteModuleLoader.php'
       - 'rateb-erp/tests/bootstrap/RouteModuleLoaderAa3Test.php'
       - 'rateb-erp/migrations-his/**'
@@ -296,6 +312,9 @@ jobs:
         run: |
           php tests/foundation/run-his-clinical-inventory-tests.php
           php tests/foundation/run-his-clinical-inventory-http-tests.php
+          php tests/foundation/run-his-clinical-inventory-route-tests.php
+          php tests/foundation/run-marketing-hreflang-tests.php
+          php ../rateb-platform-catalog/tests/migrate-entrypoint-tests.php
 
       - name: HIS organizational unit loading (isolated test databases)
         working-directory: rateb-erp
@@ -483,6 +502,9 @@ jobs:
         run: |
           php tests/foundation/run-his-clinical-inventory-tests.php
           php tests/foundation/run-his-clinical-inventory-http-tests.php
+          php tests/foundation/run-his-clinical-inventory-route-tests.php
+          php tests/foundation/run-marketing-hreflang-tests.php
+          php ../rateb-platform-catalog/tests/migrate-entrypoint-tests.php
 
       - name: HIS organizational unit loading on MariaDB 10.11.18
         working-directory: rateb-erp

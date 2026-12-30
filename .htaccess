@@ -298,6 +298,19 @@ RewriteRule ^rateb-erp/public/?(.*)$ rateb-erp/public/index.php?route=$1 [L,QSA]
 RewriteCond %{HTTP_HOST} ^(www\.)?rateb\.sa$ [NC]
 RewriteRule ^m/(.*)$ rateb-erp/public/index.php?route=m/$1 [L,QSA]
 
+# Platform host: HIS short URLs must reach the ERP front controller.
+# /admin/ops stays the control-panel page (admin/ops.php). Nested HIS paths
+# are not files under /admin, so without this rewrite they fall through to
+# the marketing catch-all and return a plain 404.
+RewriteCond %{HTTP_HOST} ^(www\.)?rateb\.sa$ [NC]
+RewriteRule ^admin/ops/his/?$ rateb-erp/public/index.php?route=admin/ops/his [L,QSA]
+RewriteCond %{HTTP_HOST} ^(www\.)?rateb\.sa$ [NC]
+RewriteRule ^admin/ops/his/(.+)$ rateb-erp/public/index.php?route=admin/ops/his/$1 [L,QSA]
+RewriteCond %{HTTP_HOST} ^(www\.)?rateb\.sa$ [NC]
+RewriteRule ^admin/his/?$ rateb-erp/public/index.php?route=admin/his [L,QSA]
+RewriteCond %{HTTP_HOST} ^(www\.)?rateb\.sa$ [NC]
+RewriteRule ^admin/his/(.+)$ rateb-erp/public/index.php?route=admin/his/$1 [L,QSA]
+
 # Redirect all other requests to public/index.php except existing files/directories
 RewriteCond %{REQUEST_URI} !^/rateb-erp/ [NC]
 RewriteCond %{REQUEST_URI} !^/rateb-platform-catalog/ [NC]
