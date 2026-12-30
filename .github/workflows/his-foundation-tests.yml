@@ -26,6 +26,8 @@ on:
       - 'rateb-erp/app/controllers/Company/HisPractitionerController.php'
       - 'rateb-erp/app/controllers/Company/HisWorkforceController.php'
       - 'rateb-erp/app/controllers/Company/HisInventoryController.php'
+      - 'rateb-erp/app/controllers/Company/HisPatientController.php'
+      - 'rateb-erp/app/controllers/Company/HisEncounterController.php'
       - 'rateb-erp/config/help-center/**'
       - 'rateb-erp/app/services/Help/**'
       - 'rateb-erp/config/agent.php'
@@ -107,6 +109,8 @@ on:
       - 'rateb-erp/app/controllers/Company/HisPractitionerController.php'
       - 'rateb-erp/app/controllers/Company/HisWorkforceController.php'
       - 'rateb-erp/app/controllers/Company/HisInventoryController.php'
+      - 'rateb-erp/app/controllers/Company/HisPatientController.php'
+      - 'rateb-erp/app/controllers/Company/HisEncounterController.php'
       - 'rateb-erp/config/help-center/**'
       - 'rateb-erp/app/services/Help/**'
       - 'rateb-erp/config/agent.php'
@@ -342,6 +346,13 @@ jobs:
           php tests/foundation/run-marketing-hreflang-tests.php
           php ../rateb-platform-catalog/tests/migrate-entrypoint-tests.php
 
+      - name: HIS MPI and encounters (isolated test databases)
+        working-directory: rateb-erp
+        run: |
+          php tests/foundation/run-his-mpi-encounter-tests.php
+          php tests/foundation/run-his-mpi-encounter-http-tests.php
+          php tests/foundation/run-his-mpi-encounter-route-tests.php
+
       - name: HIS organizational unit loading (isolated test databases)
         working-directory: rateb-erp
         run: php tests/foundation/run-his-org-unit-loading-tests.php
@@ -535,6 +546,13 @@ jobs:
           php tests/foundation/run-his-clinical-inventory-route-tests.php
           php tests/foundation/run-marketing-hreflang-tests.php
           php ../rateb-platform-catalog/tests/migrate-entrypoint-tests.php
+
+      - name: HIS MPI and encounters on MariaDB 10.11.18
+        working-directory: rateb-erp
+        run: |
+          php tests/foundation/run-his-mpi-encounter-tests.php
+          php tests/foundation/run-his-mpi-encounter-http-tests.php
+          php tests/foundation/run-his-mpi-encounter-route-tests.php
 
       - name: HIS organizational unit loading on MariaDB 10.11.18
         working-directory: rateb-erp

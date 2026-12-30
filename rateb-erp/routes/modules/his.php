@@ -5,10 +5,12 @@ use Rateb\App\Controllers\Company\HisApprovalController;
 use Rateb\App\Controllers\Company\HisAuditController;
 use Rateb\App\Controllers\Company\HisController;
 use Rateb\App\Controllers\Company\HisDocumentController;
+use Rateb\App\Controllers\Company\HisEncounterController;
 use Rateb\App\Controllers\Company\HisFacilityController;
 use Rateb\App\Controllers\Company\HisCostCenterMappingController;
 use Rateb\App\Controllers\Company\HisMasterDataController;
 use Rateb\App\Controllers\Company\HisNotificationController;
+use Rateb\App\Controllers\Company\HisPatientController;
 use Rateb\App\Controllers\Company\HisPractitionerController;
 use Rateb\App\Controllers\Company\HisPriceListController;
 use Rateb\App\Controllers\Company\HisServiceCatalogController;
@@ -57,4 +59,8 @@ foreach ([$app('his'), '/admin/his', '/admin/ops/his'] as $hisBase) {
     $router->post($hisBase . '/service-catalog/status', [HisServiceCatalogController::class, 'status'], $hisMw);
     $router->post($hisBase . '/price-list/save', [HisPriceListController::class, 'save'], $hisMw);
     $router->post($hisBase . '/price-list/status', [HisPriceListController::class, 'status'], $hisMw);
+    $router->post($hisBase . '/patients/save', [HisPatientController::class, 'save'], $hisMw);
+    $router->post($hisBase . '/patients/status', [HisPatientController::class, 'status'], $hisMw);
+    $router->post($hisBase . '/encounters/save', [HisEncounterController::class, 'save'], $hisMw);
+    $router->post($hisBase . '/encounters/status', [HisEncounterController::class, 'status'], $hisMw);
 }

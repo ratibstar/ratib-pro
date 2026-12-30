@@ -214,6 +214,36 @@ $inventoryAnswerAr = $assistant->ask($inventoryQuestionAr, ['locale' => 'ar', 'r
 $check('intelligent assistant answers clinical inventory readiness in Arabic', ($inventoryAnswerAr['has_answer'] ?? false) === true && (string) ($inventoryAnswerAr['article']['slug'] ?? '') === 'his-clinical-inventory' && in_array($inventoryQuestionAr, $bootAr['quick'] ?? [], true));
 $check('chat board and seed cover clinical inventory readiness', str_contains($chat, 'builtin-healthcare-practitioners-15') && str_contains($chat, 'Clinical inventory readiness in RATEB ERP') && str_contains($widget, "id: 'his_clinical_inventory'") && str_contains($seed, 'healthcare-his-clinical-inventory'));
 $check('RATEB AI instructions describe clinical inventory readiness', str_contains($agent, 'Clinical inventory readiness is opened') && str_contains($agent, 'does not dispense, adjust, or move stock'));
+$patients = $articles['his-patient-registry'] ?? null;
+$patientsWhat = (string) ($patients['sections']['what']['en'] ?? '');
+$check('help center publishes the patient registry guide', is_array($patients) && str_contains($patientsWhat, 'medical record number') && str_contains($patientsWhat, 'does not open a clinical chart'));
+$check('help center FAQ covers the patient registry', in_array('faq-his-patient-registry', $faqIds, true));
+foreach (['admin/his/patients', 'admin/ops/his/patients', 'his/patients'] as $patientRoute) {
+    $patientContext = $context->forRoute($patientRoute);
+    $check("{$patientRoute} suggests the patient registry guide first", $context->resolveModuleSlug($patientRoute) === 'his' && (string) ($patientContext['suggestions'][0]['slug'] ?? '') === 'his-patient-registry');
+}
+$patientQuestion = 'How do I register a patient in the patient registry?';
+$patientAnswer = $assistant->ask($patientQuestion, ['locale' => 'en', 'route' => 'admin/his/patients']);
+$check('intelligent assistant answers the patient registry in English', ($patientAnswer['has_answer'] ?? false) === true && (string) ($patientAnswer['article']['slug'] ?? '') === 'his-patient-registry' && in_array($patientQuestion, $quick, true));
+$patientQuestionAr = 'كيف أسجل مريضاً في سجل المرضى؟';
+$patientAnswerAr = $assistant->ask($patientQuestionAr, ['locale' => 'ar', 'route' => 'admin/his/patients']);
+$check('intelligent assistant answers the patient registry in Arabic', ($patientAnswerAr['has_answer'] ?? false) === true && (string) ($patientAnswerAr['article']['slug'] ?? '') === 'his-patient-registry' && in_array($patientQuestionAr, $bootAr['quick'] ?? [], true));
+$encounters = $articles['his-encounters'] ?? null;
+$encountersWhat = (string) ($encounters['sections']['what']['en'] ?? '');
+$check('help center publishes the encounters guide', is_array($encounters) && str_contains($encountersWhat, 'encounter number') && str_contains($encountersWhat, 'does not post an invoice'));
+$check('help center FAQ covers encounters', in_array('faq-his-encounters', $faqIds, true));
+foreach (['admin/his/encounters', 'admin/ops/his/encounters', 'his/encounters'] as $encounterRoute) {
+    $encounterContext = $context->forRoute($encounterRoute);
+    $check("{$encounterRoute} suggests the encounters guide first", $context->resolveModuleSlug($encounterRoute) === 'his' && (string) ($encounterContext['suggestions'][0]['slug'] ?? '') === 'his-encounters');
+}
+$encounterQuestion = 'How do I open encounters for a registered patient?';
+$encounterAnswer = $assistant->ask($encounterQuestion, ['locale' => 'en', 'route' => 'admin/his/encounters']);
+$check('intelligent assistant answers encounters in English', ($encounterAnswer['has_answer'] ?? false) === true && (string) ($encounterAnswer['article']['slug'] ?? '') === 'his-encounters' && in_array($encounterQuestion, $quick, true));
+$encounterQuestionAr = 'كيف أفتح زيارة لمريض؟';
+$encounterAnswerAr = $assistant->ask($encounterQuestionAr, ['locale' => 'ar', 'route' => 'admin/his/encounters']);
+$check('intelligent assistant answers encounters in Arabic', ($encounterAnswerAr['has_answer'] ?? false) === true && (string) ($encounterAnswerAr['article']['slug'] ?? '') === 'his-encounters' && in_array($encounterQuestionAr, $bootAr['quick'] ?? [], true));
+$check('chat board and seed cover the patient registry and encounters', str_contains($chat, 'builtin-healthcare-practitioners-16') && str_contains($chat, 'Patient registry in RATEB ERP') && str_contains($chat, 'builtin-healthcare-practitioners-17') && str_contains($chat, 'Encounters in RATEB ERP') && str_contains($widget, "id: 'his_patient_registry'") && str_contains($widget, "id: 'his_encounters'") && str_contains($seed, 'healthcare-his-patient-registry') && str_contains($seed, 'healthcare-his-encounters'));
+$check('RATEB AI instructions describe the patient registry and encounters', str_contains($agent, 'The patient registry stores identity for one company') && str_contains($agent, 'Encounters open a visit for an active patient'));
 $check('clinical charts stay closed', HisAccess::clinicalOpen() === false);
 
 echo $failed === 0 ? "ALL PASSED ({$passed})\n" : "FAILED {$failed} / " . ($passed + $failed) . "\n";

@@ -9,6 +9,7 @@ declare(strict_types=1);
  *   php bin/his-migrate.php --target=admin_his --identity
  *   php bin/his-migrate.php --target=admin_his --verify --only=0005_his_specialized_unit_types.php
  *   php bin/his-migrate.php --target=admin_his --status --only=0006_his_service_catalog_price_list.php
+ *   php bin/his-migrate.php --target=admin_his --status --only=0007_his_mpi_encounters.php
  *
  * --target must equal the configured HIS database name. RATEB_HIS_DB_NAME must be admin_his.
  * Connects only as RATEB_HIS_MIGRATOR_USER / RATEB_HIS_MIGRATOR_PASS from the shell environment.

@@ -55,7 +55,7 @@ final class HisNavigationCatalog
                 self::item('service-catalog', 'his_nav_service_catalog', 'clipboard-list', self::EXISTING, 'his/service-catalog'),
             ]),
             self::group('patients', 'his_nav_group_patients', 'users', $all, [
-                self::item('patients', 'his_nav_patients', 'id-card', self::PARTIAL, 'his/patients'),
+                self::item('patients', 'his_nav_patients', 'id-card', self::EXISTING, 'his/patients'),
                 self::item('patient-search', 'his_nav_patient_search', 'search', self::PLANNED),
                 self::item('duplicate-detection', 'his_nav_duplicate_detection', 'copy', self::PLANNED),
                 self::item('patient-merge', 'his_nav_patient_merge', 'merge', self::PLANNED),
@@ -71,7 +71,7 @@ final class HisNavigationCatalog
                 self::item('follow-up-booking', 'his_nav_follow_up_booking', 'rotate-ccw', self::PLANNED),
             ]),
             self::group('outpatient', 'his_nav_group_outpatient', 'stethoscope', $labCare, [
-                self::item('encounters', 'his_nav_encounters', 'notebook-pen', self::PARTIAL, 'his/encounters'),
+                self::item('encounters', 'his_nav_encounters', 'notebook-pen', self::EXISTING, 'his/encounters'),
                 self::item('clinical-notes', 'his_nav_clinical_notes', 'file-text', self::PLANNED),
                 self::item('diagnoses', 'his_nav_diagnoses', 'clipboard-plus', self::PLANNED),
                 self::item('allergies', 'his_nav_allergies', 'shield-alert', self::PLANNED),

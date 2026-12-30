@@ -59,6 +59,12 @@ $hisPaths = [
     '/admin/his/price-list/save',
     '/admin/his/inventory',
     '/admin/ops/his/inventory',
+    '/admin/his/patients',
+    '/admin/his/patients/save',
+    '/admin/his/encounters',
+    '/admin/his/encounters/save',
+    '/admin/ops/his/patients',
+    '/admin/ops/his/encounters',
 ];
 
 foreach ($hisPaths as $path) {
@@ -107,6 +113,14 @@ foreach ($hisPaths as $path) {
     $assert($router->hasMatch('POST', '/admin/his/practitioners/revoke-unit'), "GET {$path} registers practitioner unit revoke");
     $assert($router->hasMatch('GET', '/admin/ops/his/audit'), "GET {$path} registers /admin/ops/his/{slug}");
     $assert($router->hasMatch('GET', '/admin/ops/his/inventory'), "GET {$path} registers /admin/ops/his/inventory");
+    $assert($router->hasMatch('GET', '/admin/his/patients'), "GET {$path} registers /admin/his/patients");
+    $assert($router->hasMatch('POST', '/admin/his/patients/save'), "GET {$path} registers patient save");
+    $assert($router->hasMatch('POST', '/admin/his/patients/status'), "GET {$path} registers patient status");
+    $assert($router->hasMatch('GET', '/admin/his/encounters'), "GET {$path} registers /admin/his/encounters");
+    $assert($router->hasMatch('POST', '/admin/his/encounters/save'), "GET {$path} registers encounter save");
+    $assert($router->hasMatch('POST', '/admin/his/encounters/status'), "GET {$path} registers encounter status");
+    $assert($router->hasMatch('GET', '/admin/ops/his/patients'), "GET {$path} registers /admin/ops/his/patients");
+    $assert($router->hasMatch('GET', '/admin/ops/his/encounters'), "GET {$path} registers /admin/ops/his/encounters");
     $assert($router->hasMatch('GET', '/admin/his/inventory'), "GET {$path} registers /admin/his/inventory");
     $assert(!$router->hasMatch('GET', '/admin/ops/inventory'), "GET {$path} does not register ops inventory");
 }

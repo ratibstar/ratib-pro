@@ -146,6 +146,14 @@ final class HisController extends Controller
             (new HisInventoryController())->show();
             return;
         }
+        if ($slug === 'patients') {
+            (new HisPatientController())->show();
+            return;
+        }
+        if ($slug === 'encounters') {
+            (new HisEncounterController())->show();
+            return;
+        }
 
         if (in_array($slug, self::AUDITED_MODULES, true)
             && !(HisAccess::platformAdminShell() && HisAccess::context() === null)
@@ -240,7 +248,7 @@ final class HisController extends Controller
      */
     private function platformAdministrationModule(string $slug): bool
     {
-        $modules = ['facility', 'cost-center-mapping', 'documents', 'approvals', 'master-data', 'audit', 'service-catalog', 'price-list', 'inventory'];
+        $modules = ['facility', 'cost-center-mapping', 'documents', 'approvals', 'master-data', 'audit', 'service-catalog', 'price-list', 'inventory', 'patients', 'encounters'];
         if (!in_array($slug, $modules, true) || HisAccess::disabledByOperator()) {
             return false;
         }
