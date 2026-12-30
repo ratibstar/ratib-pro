@@ -88,6 +88,9 @@ HisAccess::configureCompanyEntitlement(static function (int $companyId, ?string 
     return $companyId === 3 && ($slug === null || $slug === 'patients');
 });
 $check('company ceiling source can allow the medical system', HisAccess::canOpenShell() === false);
+HisAccess::configureCompanyAdminShell(static fn (): bool => true);
+$check('company administrator opens the medical system when the company ceiling allows it', HisAccess::canOpenShell() && HisAccess::canOpenModule('patients') && !HisAccess::canOpenModule('pharmacy'));
+HisAccess::configureCompanyAdminShell(null);
 HisAccess::configure(null, null, static fn (): bool => true);
 $check('platform Super Admin shell stays independent of the company ceiling', HisAccess::canOpenShell() === true && HisAccess::canOpenModule('patients') === true);
 HisAccess::configure(null);

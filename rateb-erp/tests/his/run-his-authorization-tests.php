@@ -172,6 +172,19 @@ $assert(HisAccess::canOpenShell() === false, 'tenant user without HIS role canno
 $assert(HisAccess::canOpenModule('patients') === false, 'tenant user without HIS role cannot open modules');
 $assert($renderSidebar() === '', 'tenant user without HIS role sees no HIS sidebar');
 
+HisAccess::configureCompanyAdminShell(static fn (): bool => true);
+HisAccess::configureCompanyEntitlement(static fn (int $companyId, ?string $slug): bool => $companyId === 1);
+$assert(HisAccess::canOpenShell() && HisAccess::canOpenModule('patients') && HisAccess::canOpenModule('facility'), 'company administrator opens enabled medical sections without a his grant');
+$assert(HisAccess::clinicalOpen() === false, 'company administrator shell keeps clinical charts closed');
+$adminSidebar = $renderSidebar();
+$assert(str_contains($adminSidebar, 'data-his-nav-group="patients"') && str_contains($adminSidebar, 'href="his/patients"'), 'company administrator sees the enabled medical sidebar');
+HisAccess::configureCompanyEntitlement(static fn (int $companyId, ?string $slug): bool => false);
+$assert(HisAccess::canOpenShell() === false && $renderSidebar() === '', 'company administrator sees no medical system when company permissions disable it');
+HisAccess::configureCompanyAdminShell(null);
+HisAccess::configureCompanyEntitlement(null);
+$as(2, 1);
+$assert(HisAccess::canOpenShell() === false, 'staff without a his grant stay closed after the company administrator check');
+
 $as(5, 1);
 $assert(HisAccess::canOpenShell() === false, 'non-catalog grants do not open the shell');
 

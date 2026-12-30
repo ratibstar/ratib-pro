@@ -15,7 +15,9 @@ use Throwable;
  * tenant-scoped `his.*` grant. The active facility (ERP branch filter) must be accessible.
  * The platform Super Admin on the main platform host may open the HIS shell and module
  * pages so the medical system is present on the company-registration platform.
- * That platform shell does not grant tenant `his.*` permissions and does not open clinical charts.
+ * A company administrator may open the HIS shell and the sections enabled for that company,
+ * so company permissions control what the company sees. Staff still need a `his.*` grant.
+ * Neither shell grants tenant `his.*` permissions or opens clinical charts.
  */
 final class HisAccess
 {
@@ -26,6 +28,9 @@ final class HisAccess
 
     /** @var (Closure(): bool)|null */
     private static ?Closure $platformShellResolver = null;
+
+    /** @var (Closure(): bool)|null */
+    private static ?Closure $companyAdminShellResolver = null;
 
     /** @var (Closure(int, ?string): bool)|null */
     private static ?Closure $companyEntitlementResolver = null;
@@ -44,7 +49,14 @@ final class HisAccess
         self::$authorizer = $authorizer;
         self::$contextResolver = $contextResolver;
         self::$platformShellResolver = $platformShellResolver;
+        self::$companyAdminShellResolver = null;
         self::$companyEntitlementResolver = null;
+    }
+
+    /** @param (Closure(): bool)|null $resolver */
+    public static function configureCompanyAdminShell(?Closure $resolver): void
+    {
+        self::$companyAdminShellResolver = $resolver;
     }
 
     /** @param (Closure(int, ?string): bool)|null $resolver */
@@ -99,16 +111,18 @@ final class HisAccess
         if ($ctx === null) {
             return false;
         }
+        if (!self::companyAllows($ctx['company_id'], null)) {
+            return false;
+        }
+        if (self::companyAdminShell()) {
+            return self::facilityAllowed($ctx);
+        }
         $authz = self::authorizer();
         if ($authz === null || !$authz->hasAnyHisPermission($ctx['user_id'], $ctx['company_id'])) {
             return false;
         }
-        if (!self::companyAllows($ctx['company_id'], null)) {
-            return false;
-        }
 
-        return $ctx['branch_id'] === null
-            || $authz->canAccessFacility($ctx['user_id'], $ctx['company_id'], $ctx['branch_id']);
+        return self::facilityAllowed($ctx);
     }
 
     public static function canOpenModule(string $slug): bool
@@ -120,7 +134,7 @@ final class HisAccess
             if (!self::canOpenShell() || !self::sectionAllowed($slug)) {
                 return false;
             }
-            if (self::platformAdminShell()) {
+            if (self::platformAdminShell() || self::companyAdminShell()) {
                 return true;
             }
             $ctx = self::context();
@@ -135,7 +149,7 @@ final class HisAccess
         if ($permission === null || !self::canOpenShell() || !self::sectionAllowed($slug)) {
             return false;
         }
-        if (self::platformAdminShell()) {
+        if (self::platformAdminShell() || self::companyAdminShell()) {
             return true;
         }
         $ctx = self::context();
@@ -150,8 +164,10 @@ final class HisAccess
         if (!self::canOpenShell()) {
             return false;
         }
-        if (self::platformAdminShell()) {
-            return true;
+        if (self::platformAdminShell() || self::companyAdminShell()) {
+            $module = HisCompanyEntitlement::moduleForNavItem($itemId);
+
+            return self::sectionAllowed($module !== '' ? $module : $itemId) || self::navItemAllowed($itemId);
         }
         $ctx = self::context();
         if ($ctx === null) {
@@ -196,6 +212,33 @@ final class HisAccess
     }
 
     /**
+     * Company administrator shell. Opens the medical system for the company that enabled it.
+     * This is not a `his.*` grant and does not open clinical charts.
+     */
+    public static function companyAdminShell(): bool
+    {
+        if (self::disabledByOperator() || self::platformAdminShell()) {
+            return false;
+        }
+        if (self::$companyAdminShellResolver !== null) {
+            return (bool) (self::$companyAdminShellResolver)();
+        }
+        // Composed authorization tests keep staff grant rules unless a company-admin shell is injected.
+        if (self::$contextResolver !== null) {
+            return false;
+        }
+        if (!class_exists(Auth::class) || !Auth::check()) {
+            return false;
+        }
+        $ctx = self::context();
+        if ($ctx === null) {
+            return false;
+        }
+
+        return self::userAdministersCompany($ctx['user_id'], $ctx['company_id']);
+    }
+
+    /**
      * Main-platform Super Admin shell. This is not a tenant HIS grant and does not open charts.
      */
     public static function platformAdminShell(): bool
@@ -219,6 +262,59 @@ final class HisAccess
     public static function clinicalOpen(): bool
     {
         return false;
+    }
+
+    /** @param array{user_id:int, company_id:int, branch_id:?int} $ctx */
+    private static function facilityAllowed(array $ctx): bool
+    {
+        if ($ctx['branch_id'] === null) {
+            return true;
+        }
+        $authz = self::authorizer();
+
+        return $authz !== null && $authz->canAccessFacility($ctx['user_id'], $ctx['company_id'], $ctx['branch_id']);
+    }
+
+    private static function navItemAllowed(string $itemId): bool
+    {
+        $ctx = self::context();
+        if ($ctx === null) {
+            return false;
+        }
+        if (self::$companyEntitlementResolver !== null) {
+            $module = HisCompanyEntitlement::moduleForNavItem($itemId);
+
+            return (bool) (self::$companyEntitlementResolver)($ctx['company_id'], $module !== '' ? $module : $itemId);
+        }
+        if (self::$contextResolver !== null) {
+            return true;
+        }
+
+        return HisCompanyEntitlement::runtimeCompanyHasNavItem($ctx['company_id'], $itemId);
+    }
+
+    private static function userAdministersCompany(int $userId, int $companyId): bool
+    {
+        if ($userId < 1 || $companyId < 1) {
+            return false;
+        }
+        if (function_exists('rateb_is_super_admin') && rateb_is_super_admin()) {
+            return true;
+        }
+        try {
+            $authz = new \Rateb\App\Services\AuthorizationService();
+            if ($authz->userHasPermission($userId, 'access.manage')) {
+                return true;
+            }
+            $role = $authz->findRoleBySlug('company-full-access', $companyId);
+            if ($role === null) {
+                return false;
+            }
+
+            return in_array((int) ($role['id'] ?? 0), $authz->getUserRoleIds($userId), true);
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     private static function authorizer(): ?HisAuthorizationService
