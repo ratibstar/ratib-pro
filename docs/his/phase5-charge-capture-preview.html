@@ -8,6 +8,13 @@
         body { font-family: sans-serif; margin: 16px; color: #123; background: #f6f8f8; }
         main { max-width: 880px; margin: 0 auto; background: #fff; padding: 16px; border-radius: 12px; overflow-x: auto; }
         select, input { width: 100%; max-width: 100%; box-sizing: border-box; }
+        @media (max-width: 640px) {
+            table, thead, tbody, th, td, tr { display: block; }
+            thead { display: none; }
+            td { border: 0; padding: 2px 0; }
+            td::before { content: attr(data-label) ": "; font-weight: 600; }
+            tr { border-bottom: 1px solid #dde; padding: 8px 0; }
+        }
         .note { background: #eef7f4; padding: 12px 16px; border-radius: 8px; }
         table { width: 100%; border-collapse: collapse; margin-top: 16px; }
         th, td { text-align: left; border-bottom: 1px solid #dde; padding: 8px; }
@@ -55,7 +62,7 @@ document.getElementById('capture').addEventListener('submit', function (event) {
         return;
     }
     const amount = (150 * quantity).toFixed(2);
-    rows.innerHTML = '<tr><td>#41</td><td>MRN-000001 · Amina Saleh</td><td>CONSULT · Consultation</td><td>' + quantity + '</td><td>' + amount + ' SAR</td><td>Captured</td></tr>';
+    rows.innerHTML = '<tr><td data-label="Encounter">#41</td><td data-label="Patient">MRN-000001 · Amina Saleh</td><td data-label="Service">CONSULT · Consultation</td><td data-label="Quantity">' + quantity + '</td><td data-label="Amount">' + amount + ' SAR</td><td data-label="Status">Captured</td></tr>';
 });
 </script>
 </body>
