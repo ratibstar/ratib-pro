@@ -88,6 +88,8 @@ INSERT INTO rateb_users VALUES
  (11,2,'Reception B','recvb@test.invalid',0,'active');
 INSERT INTO rateb_user_branches VALUES (9,11);
 SQL);
+$erp->exec('ALTER TABLE rateb_companies ADD COLUMN modules TEXT NULL');
+$erp->exec('UPDATE rateb_companies SET modules = \'["his"]\'');
 $erp->exec((string) file_get_contents($root . '/migrations/299_his_rbac_permissions.sql'));
 HisRoleChangeAudit::useAuditFactory(static fn (): SensitiveAuditService => new SensitiveAuditService($his));
 $templates = new HisRoleTemplateService($erp);
