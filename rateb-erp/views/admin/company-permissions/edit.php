@@ -93,13 +93,15 @@ $lockedCore = class_exists(\Rateb\App\Services\PlanLimitService::class)
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
                     <div class="form-check mb-0">
                         <input class="form-check-input rateb-cp-module rateb-cp-his-master" type="checkbox" name="modules[]"
-                               value="his" id="cp_mod_his" <?php echo $hisEnabled ? ' checked' : ''; ?>>
+                               value="his" id="cp_mod_his" <?php echo $hisEnabled ? ' checked' : ''; ?>
+                               onchange="(function(master){var sections=document.querySelectorAll('#rateb-company-permissions-form .rateb-cp-his-section');for(var i=0;i<sections.length;i++){sections[i].checked=master.checked;}var panel=document.getElementById('rateb-cp-his-sections');var toggle=document.getElementById('rateb-cp-his-toggle');if(panel){panel.classList.toggle('d-none',!master.checked);}if(toggle){toggle.setAttribute('aria-expanded',master.checked?'true':'false');}})(this)">
                         <label class="form-check-label fw-semibold" for="cp_mod_his">
                             <i class="fas fa-notes-medical ms-1"></i>
                             <?php echo __('his_nav'); ?>
                         </label>
                     </div>
-                    <button type="button" class="btn btn-sm btn-outline-primary" id="rateb-cp-his-toggle" aria-expanded="<?php echo $hisEnabled ? 'true' : 'false'; ?>" aria-controls="rateb-cp-his-sections">
+                    <button type="button" class="btn btn-sm btn-outline-primary" id="rateb-cp-his-toggle" aria-expanded="<?php echo $hisEnabled ? 'true' : 'false'; ?>" aria-controls="rateb-cp-his-sections"
+                        onclick="(function(btn){var panel=document.getElementById('rateb-cp-his-sections');if(!panel){return false;}var open=panel.classList.contains('d-none');panel.classList.toggle('d-none',!open);btn.setAttribute('aria-expanded',open?'true':'false');return false;})(this)">
                         <?php echo __('company_permissions_his_sections'); ?>
                     </button>
                 </div>

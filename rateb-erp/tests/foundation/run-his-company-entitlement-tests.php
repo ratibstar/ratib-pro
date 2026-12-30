@@ -86,8 +86,11 @@ HisAccess::configure(null);
 
 $edit = (string) file_get_contents($root . '/views/admin/company-permissions/edit.php');
 $check('company permissions page has one medical-system control', str_contains($edit, 'rateb-cp-his') && str_contains($edit, 'his:') && str_contains($edit, 'cp_mod_his'));
+$check('medical-system sections button opens without waiting for cached script', str_contains($edit, 'rateb-cp-his-toggle') && str_contains($edit, 'rateb-cp-his-sections') && str_contains($edit, 'onclick='));
 $form = (string) file_get_contents($root . '/views/admin/users/form.php');
-$check('platform super admin form includes a username field', str_contains($form, 'name="username"') && str_contains($form, 'platformUserForm'));
+$usersController = (string) file_get_contents($root . '/app/controllers/Admin/AdminControllers.php');
+$check('platform super admin form includes a username field', str_contains($form, 'name="username"') && str_contains($form, 'platformUserForm') && str_contains($form, 'usernameColumnReady'));
+$check('user create does not call the protected username column check', !str_contains($usersController, '->tableHasColumn(') && str_contains($usersController, 'hasUsernameColumn()'));
 $login = (string) file_get_contents($root . '/views/shared/auth/login.php');
 $check('login field accepts a username or email', str_contains($login, 'name="email"') && str_contains($login, 'login_email'));
 $migration = (string) file_get_contents($root . '/migrations/305_platform_username.sql');

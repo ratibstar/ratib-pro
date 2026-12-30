@@ -28,6 +28,7 @@ if (!empty($platformUserForm) && function_exists('rateb_url_query')) {
 ?>
 <?php
 $isPlatformAccountForm = !empty($platformUserForm) || !empty($platformStaffForm);
+$usernameColumnReady = !empty($usernameColumnReady);
 if (!empty($platformUserForm) && is_array($item ?? null)) {
     $storedEmail = strtolower(trim((string) ($item['email'] ?? '')));
     if (str_ends_with($storedEmail, '@platform.rateb.local')) {
@@ -75,7 +76,7 @@ if (!$isPlatformAccountForm) {
                     <label class="form-label"><?php echo __('name'); ?></label>
                     <input class="form-control" name="name" value="<?php echo Rateb\App\Core\View::escape($item['name'] ?? ''); ?>" required>
                 </div>
-                <?php if (!empty($platformUserForm)) { ?>
+                <?php if (!empty($platformUserForm) && $usernameColumnReady) { ?>
                 <div class="col-md-6">
                     <label class="form-label"><?php echo __('users_platform_username'); ?></label>
                     <input class="form-control" type="text" name="username" value="<?php echo Rateb\App\Core\View::escape($item['username'] ?? ''); ?>" required autocomplete="username" minlength="3" maxlength="80">
@@ -83,8 +84,8 @@ if (!$isPlatformAccountForm) {
                 </div>
                 <?php } ?>
                 <div class="col-md-6">
-                    <label class="form-label"><?php echo !empty($platformUserForm) ? __('users_platform_email_optional') : __('email'); ?></label>
-                    <input class="form-control" type="email" name="email" value="<?php echo Rateb\App\Core\View::escape($item['email'] ?? ''); ?>"<?php echo !empty($platformUserForm) ? '' : ' required'; ?>>
+                    <label class="form-label"><?php echo (!empty($platformUserForm) && $usernameColumnReady) ? __('users_platform_email_optional') : __('email'); ?></label>
+                    <input class="form-control" type="email" name="email" value="<?php echo Rateb\App\Core\View::escape($item['email'] ?? ''); ?>"<?php echo (!empty($platformUserForm) && $usernameColumnReady) ? '' : ' required'; ?>>
                 </div>
                 <div class="col-md-6">
                     <label class="form-label"><?php echo __('phone'); ?></label>
