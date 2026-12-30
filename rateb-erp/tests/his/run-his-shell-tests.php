@@ -221,6 +221,7 @@ $assert(str_contains($hisDatabaseSource, "'his_audit_chain_heads'")
     && str_contains($hisDatabaseSource, "'his_price_list'")
     && str_contains($hisDatabaseSource, "'his_patients'")
     && str_contains($hisDatabaseSource, "'his_encounters'")
+    && str_contains($hisDatabaseSource, "'his_charges'")
     && str_contains($hisDatabaseSource, "'his_mrn_sequences'"), 'probe operational table list names the foundation tables');
 $assert(str_contains($hisDatabaseSource, 'TABLE_NAME IN'), 'probe counts the operational table names');
 $assert(!str_contains($hisDatabaseSource, "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = :schema"), 'probe no longer counts every visible admin_his table');

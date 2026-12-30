@@ -244,6 +244,22 @@ $encounterAnswerAr = $assistant->ask($encounterQuestionAr, ['locale' => 'ar', 'r
 $check('intelligent assistant answers encounters in Arabic', ($encounterAnswerAr['has_answer'] ?? false) === true && (string) ($encounterAnswerAr['article']['slug'] ?? '') === 'his-encounters' && in_array($encounterQuestionAr, $bootAr['quick'] ?? [], true));
 $check('chat board and seed cover the patient registry and encounters', str_contains($chat, 'builtin-healthcare-practitioners-16') && str_contains($chat, 'Patient registry in RATEB ERP') && str_contains($chat, 'builtin-healthcare-practitioners-17') && str_contains($chat, 'Encounters in RATEB ERP') && str_contains($widget, "id: 'his_patient_registry'") && str_contains($widget, "id: 'his_encounters'") && str_contains($seed, 'healthcare-his-patient-registry') && str_contains($seed, 'healthcare-his-encounters'));
 $check('RATEB AI instructions describe the patient registry and encounters', str_contains($agent, 'The patient registry stores identity for one company') && str_contains($agent, 'Encounters open a visit for an active patient'));
+$charges = $articles['his-charge-capture'] ?? null;
+$chargesWhat = (string) ($charges['sections']['what']['en'] ?? '');
+$check('help center publishes the cash charge capture guide', is_array($charges) && str_contains($chargesWhat, 'facility cash price') && str_contains($chargesWhat, 'does not open a chart'));
+$check('help center FAQ covers charge capture', in_array('faq-his-charge-capture', $faqIds, true));
+foreach (['admin/his/charge-capture', 'admin/ops/his/charge-capture', 'his/charge-capture'] as $chargeRoute) {
+    $chargeContext = $context->forRoute($chargeRoute);
+    $check("{$chargeRoute} suggests the charge capture guide first", $context->resolveModuleSlug($chargeRoute) === 'his' && (string) ($chargeContext['suggestions'][0]['slug'] ?? '') === 'his-charge-capture');
+}
+$chargeQuestion = 'How do I capture a cash charge for an encounter?';
+$chargeAnswer = $assistant->ask($chargeQuestion, ['locale' => 'en', 'route' => 'admin/his/charge-capture']);
+$check('intelligent assistant answers charge capture in English', ($chargeAnswer['has_answer'] ?? false) === true && (string) ($chargeAnswer['article']['slug'] ?? '') === 'his-charge-capture' && in_array($chargeQuestion, $quick, true));
+$chargeQuestionAr = 'كيف أستخدم شاشة تسجيل الرسوم النقدية؟';
+$chargeAnswerAr = $assistant->ask($chargeQuestionAr, ['locale' => 'ar', 'route' => 'admin/his/charge-capture']);
+$check('intelligent assistant answers charge capture in Arabic', ($chargeAnswerAr['has_answer'] ?? false) === true && (string) ($chargeAnswerAr['article']['slug'] ?? '') === 'his-charge-capture' && in_array($chargeQuestionAr, $bootAr['quick'] ?? [], true));
+$check('chat board and seed cover cash charge capture', str_contains($chat, 'builtin-healthcare-practitioners-18') && str_contains($chat, 'Cash charge capture in RATEB ERP') && str_contains($widget, "id: 'his_charge_capture'") && str_contains($seed, 'healthcare-his-charge-capture'));
+$check('RATEB AI instructions describe cash charge capture without posting an invoice', str_contains($agent, 'Cash charge capture records a cash charge') && str_contains($agent, 'does not open a chart or post an ERP invoice'));
 $check('clinical charts stay closed', HisAccess::clinicalOpen() === false);
 
 echo $failed === 0 ? "ALL PASSED ({$passed})\n" : "FAILED {$failed} / " . ($passed + $failed) . "\n";

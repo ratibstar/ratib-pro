@@ -215,6 +215,11 @@ final class HisMigrationRunner
             $this->assertCheckConstraints('his_encounters', ['chk_his_encounter_branch']);
             $log[] = 'Schema: master patient index and encounters present';
         }
+        if ($selected === '0008_his_charge_capture.php') {
+            $this->assertTableIndexes('his_charges', ['PRIMARY', 'idx_his_charge_encounter', 'idx_his_charge_facility']);
+            $this->assertCheckConstraints('his_charges', ['chk_his_charge_branch', 'chk_his_charge_quantity', 'chk_his_charge_currency']);
+            $log[] = 'Schema: cash charge capture present';
+        }
 
         return $log;
     }

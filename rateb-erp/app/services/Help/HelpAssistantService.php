@@ -179,8 +179,8 @@ final class HelpAssistantService
             'ok' => true,
             'locale' => $locale,
             'welcome' => $locale === 'en'
-                ? "Hello 👋 I'm RATIB Assistant. Ask me about RATEB ERP, including the clinical workforce overview, healthcare practitioner setup, search, and facility or unit assignment, shared foundation, notifications, healthcare roles, cost center mapping, the healthcare cost center report, healthcare cost allocation, clinical inventory readiness, the patient registry, and encounters. I answer from the Help Center and I do not open patient charts."
-                : 'مرحباً 👋 أنا مساعد رتب. اسألني عن نظام رتب ERP، بما فيه نظرة الكادر الطبي وإعداد الممارسين والبحث عنهم وتعيينهم للمنشآت والوحدات، والأساس المشترك والإشعارات وأدوار النظام الصحي وربط مراكز التكلفة وتقرير مراكز التكلفة الصحية وتوزيع التكاليف الصحية وجاهزية المخزون السريري وسجل المرضى والزيارات. أجيب من مركز المساعدة ولا أفتح ملفات المرضى.',
+                ? "Hello 👋 I'm RATIB Assistant. Ask me about RATEB ERP, including the clinical workforce overview, healthcare practitioner setup, search, and facility or unit assignment, shared foundation, notifications, healthcare roles, cost center mapping, the healthcare cost center report, healthcare cost allocation, clinical inventory readiness, the patient registry, encounters, and cash charge capture. I answer from the Help Center and I do not open patient charts."
+                : 'مرحباً 👋 أنا مساعد رتب. اسألني عن نظام رتب ERP، بما فيه نظرة الكادر الطبي وإعداد الممارسين والبحث عنهم وتعيينهم للمنشآت والوحدات، والأساس المشترك والإشعارات وأدوار النظام الصحي وربط مراكز التكلفة وتقرير مراكز التكلفة الصحية وتوزيع التكاليف الصحية وجاهزية المخزون السريري وسجل المرضى والزيارات وتسجيل الرسوم النقدية. أجيب من مركز المساعدة ولا أفتح ملفات المرضى.',
             'title' => $locale === 'en' ? 'RATIB AI Assistant' : 'مساعد رتب الذكي',
             'subtitle' => $locale === 'en' ? 'How can I help you?' : 'كيف يمكنني مساعدتك؟',
             'quick' => $quick,
@@ -343,6 +343,7 @@ final class HelpAssistantService
             'كيف أراجع جاهزية المخزون السريري؟',
             'كيف أسجل مريضاً في سجل المرضى؟',
             'كيف أفتح زيارة لمريض؟',
+            'كيف أستخدم شاشة تسجيل الرسوم النقدية؟',
         ];
     }
 
@@ -373,6 +374,7 @@ final class HelpAssistantService
             'How do I review clinical inventory readiness?',
             'How do I register a patient in the patient registry?',
             'How do I open encounters for a registered patient?',
+            'How do I capture a cash charge for an encounter?',
         ];
     }
 }

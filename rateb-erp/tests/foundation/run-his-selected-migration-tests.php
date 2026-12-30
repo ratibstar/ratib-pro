@@ -114,9 +114,21 @@ $verifyMpi = $runner->verifyApplied('0007');
 $check('verification confirms the 0007 ledger, tables, indexes, and checks', in_array('Checksum: match', $verifyMpi, true)
     && in_array('Schema: master patient index and encounters present', $verifyMpi, true));
 $check('0007 status is applied after the ledger records it', $runner->selectionState('0007') === 'applied');
-$check('selecting an already applied migration is refused when nothing is pending', $throws(static fn () => $runner->run(true, '0007'), 'his_migration_selection_not_pending')
-    || $throws(static fn () => $runner->assertSelectedPending('0007'), 'his_migration_selection_not_pending'));
+$check('selecting applied 0007 is refused while 0008 is pending', $throws(static fn () => $runner->run(true, '0007'), 'his_migration_selection_not_next')
+    || $throws(static fn () => $runner->assertSelectedPending('0007'), 'his_migration_selection_not_next'));
 $check('re-running applied 0007 does not insert a second ledger row', (int) $his->query("SELECT COUNT(*) FROM his_schema_migrations WHERE version = '0007_his_mpi_encounters.php'")->fetchColumn() === 1);
+$check('version 0008 resolves to the charge capture migration', HisMigrationRunner::normalizeMigrationName('0008') === '0008_his_charge_capture.php');
+$appliedCharges = $runner->run(false, '0008_his_charge_capture.php');
+$check('selected 0008 apply records only that migration', in_array('Applied: 0008_his_charge_capture.php', $appliedCharges, true)
+    && (int) $his->query("SELECT COUNT(*) FROM his_schema_migrations WHERE version = '0008_his_charge_capture.php'")->fetchColumn() === 1
+    && $his->query("SHOW TABLES LIKE 'his_charges'")->fetchColumn() === 'his_charges');
+$verifyCharges = $runner->verifyApplied('0008');
+$check('verification confirms the 0008 ledger, tables, indexes, and checks', in_array('Checksum: match', $verifyCharges, true)
+    && in_array('Schema: cash charge capture present', $verifyCharges, true));
+$check('0008 status is applied after the ledger records it', $runner->selectionState('0008') === 'applied');
+$check('selecting an already applied migration is refused when nothing is pending', $throws(static fn () => $runner->run(true, '0008'), 'his_migration_selection_not_pending')
+    || $throws(static fn () => $runner->assertSelectedPending('0008'), 'his_migration_selection_not_pending'));
+$check('re-running applied 0008 does not insert a second ledger row', (int) $his->query("SELECT COUNT(*) FROM his_schema_migrations WHERE version = '0008_his_charge_capture.php'")->fetchColumn() === 1);
 
 $erp = new PDO('mysql:host=' . $host . ';port=' . $port . ';dbname=' . $erpDb . ';charset=utf8mb4', $user, $password, $options);
 $check('ERP disposable database stays empty', (int) $erp->query('SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()')->fetchColumn() === 0);

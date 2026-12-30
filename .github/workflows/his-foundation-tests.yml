@@ -353,6 +353,13 @@ jobs:
           php tests/foundation/run-his-mpi-encounter-http-tests.php
           php tests/foundation/run-his-mpi-encounter-route-tests.php
 
+      - name: HIS cash charge capture (isolated test databases)
+        working-directory: rateb-erp
+        run: |
+          php tests/foundation/run-his-charge-capture-tests.php
+          php tests/foundation/run-his-charge-capture-http-tests.php
+          php tests/foundation/run-his-charge-capture-route-tests.php
+
       - name: HIS organizational unit loading (isolated test databases)
         working-directory: rateb-erp
         run: php tests/foundation/run-his-org-unit-loading-tests.php
@@ -553,6 +560,13 @@ jobs:
           php tests/foundation/run-his-mpi-encounter-tests.php
           php tests/foundation/run-his-mpi-encounter-http-tests.php
           php tests/foundation/run-his-mpi-encounter-route-tests.php
+
+      - name: HIS cash charge capture on MariaDB 10.11.18
+        working-directory: rateb-erp
+        run: |
+          php tests/foundation/run-his-charge-capture-tests.php
+          php tests/foundation/run-his-charge-capture-http-tests.php
+          php tests/foundation/run-his-charge-capture-route-tests.php
 
       - name: HIS organizational unit loading on MariaDB 10.11.18
         working-directory: rateb-erp

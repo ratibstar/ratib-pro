@@ -1328,6 +1328,51 @@ return [
                 ],
             ],
             [
+                'slug' => 'his-charge-capture',
+                'title_ar' => 'تسجيل الرسوم النقدية',
+                'title_en' => 'Cash charge capture',
+                'difficulty' => 'beginner',
+                'minutes' => 4,
+                'keywords' => ['تسجيل الرسوم النقدية', 'رسم نقدي', 'سعر نقدي للمنشأة', 'charge capture', 'cash charge', 'cash price', 'encounter charge'],
+                'icon' => 'fa-file-invoice',
+                'sections' => [
+                    'what_ar' => 'تسجيل الرسوم يلتقط رسماً نقدياً لزيارة وصلت أو قيد التنفيذ أو منتهية. المبلغ يُنسخ من السعر النقدي النشط للمنشأة وقت التسجيل. تعرض الشاشة رقم الملف والاسم فقط. تحتاج صلاحية اعتماد الفوترة. لا تفتح ملفاً سريرياً ولا ترحّل فاتورة في نظام رتب.',
+                    'what_en' => 'Charge capture records a cash charge for an arrived, in-progress, or finished encounter. The amount is copied from the active facility cash price at capture time. The screen shows the medical record number and name only. Capture needs billing finalize permission. It does not open a chart or post an ERP invoice.',
+                    'when_ar' => 'استخدم تسجيل الرسوم بعد فتح الزيارة وتسعير الخدمة نقداً في المنشأة، وقبل إصدار الفاتورة.',
+                    'when_en' => 'Use charge capture after the encounter is open and the service has a facility cash price, and before an invoice is issued.',
+                    'steps_ar' => [
+                        'افتح النظام الصحي ثم تسجيل الرسوم.',
+                        'اختر الشركة إن كنت مسؤول المنصة.',
+                        'اختر الزيارة والخدمة والكمية ثم سجّل الرسم.',
+                    ],
+                    'steps_en' => [
+                        'Open the healthcare system, then Charge capture.',
+                        'Choose the company if you are the platform administrator.',
+                        'Choose the encounter, the service, and the quantity, then capture the charge.',
+                    ],
+                    'example_ar' => 'مثال: زيارة وصلت للاستشارة، والسعر النقدي 150.00 ر.س، والكمية 1، فيُسجل رسم 150.00 ر.س.',
+                    'example_en' => 'Example: an arrived consultation, a cash price of 150.00 SAR, and quantity 1 records a charge of 150.00 SAR.',
+                    'tips_ar' => [
+                        'الزيارة المخططة أو الملغاة لا تقبل رسماً.',
+                        'الكمية بين 1 و 20.',
+                        'تغيير السعر لاحقاً لا يغيّر رسماً مسجلاً.',
+                    ],
+                    'tips_en' => [
+                        'A planned or cancelled encounter cannot receive a charge.',
+                        'Quantity is between 1 and 20.',
+                        'A later price change does not change a captured charge.',
+                    ],
+                    'mistakes_ar' => [
+                        'توقع إصدار فاتورة من شاشة تسجيل الرسوم.',
+                        'تسجيل رسم لخدمة بلا سعر نقدي في المنشأة.',
+                    ],
+                    'mistakes_en' => [
+                        'Expecting charge capture to issue an invoice.',
+                        'Capturing a service that has no facility cash price.',
+                    ],
+                ],
+            ],
+            [
                 'slug' => 'his-healthcare-roles',
                 'title_ar' => 'أدوار النظام الصحي وحدود الصلاحيات',
                 'title_en' => 'Healthcare roles and permission boundaries',

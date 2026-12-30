@@ -214,4 +214,13 @@ return [
         'a_en' => 'Open the healthcare system, then Encounters. Choose an active patient, a facility, and the encounter type. Status starts as planned, then arrived, in progress, and finished, and the visit can be cancelled before it finishes. The encounter number is the reference for a later charge. Management needs encounter manage permission. The screen does not write clinical notes or post an invoice.',
         'keywords' => ['زيارة', 'رقم الزيارة', 'encounter', 'encounter status'],
     ],
+    [
+        'id' => 'faq-his-charge-capture',
+        'module' => 'his',
+        'q_ar' => 'كيف أستخدم شاشة تسجيل الرسوم النقدية؟',
+        'q_en' => 'How do I capture a cash charge for an encounter?',
+        'a_ar' => 'افتح النظام الصحي ثم تسجيل الرسوم. إن كنت مسؤول المنصة فاختر الشركة أولاً. اختر زيارة وصلت أو قيد التنفيذ أو منتهية، ثم الخدمة والكمية. يُؤخذ المبلغ من السعر النقدي للمنشأة. التسجيل يحتاج صلاحية اعتماد الفوترة. الشاشة تعرض رقم الملف والاسم فقط ولا ترحّل فاتورة.',
+        'a_en' => 'Open the healthcare system, then Charge capture. If you are the platform administrator, choose the company first. Choose an arrived, in-progress, or finished encounter, then the service and quantity. The amount comes from the facility cash price. Capture needs billing finalize permission. The screen shows the medical record number and name only, and it does not post an invoice.',
+        'keywords' => ['تسجيل الرسوم', 'رسم نقدي', 'charge capture', 'cash charge'],
+    ],
 ];

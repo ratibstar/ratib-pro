@@ -272,7 +272,7 @@ $companyB = $request('GET', '/admin/his/patients?company_id=2');
 $check('platform administrator does not mix companies', $companyB['status'] === 200 && !str_contains($companyB['body'], 'Amina Saleh') && !str_contains($companyB['body'], 'أمينة صالح'));
 
 $check('clinical charts stay closed', HisAccess::clinicalOpen() === false);
-$check('HIS database has no charge or invoice tables', $his->query("SHOW TABLES LIKE 'his_charges'")->fetchColumn() === false && $his->query("SHOW TABLES LIKE 'his_invoices'")->fetchColumn() === false);
+$check('MPI screens do not create charges or invoices', (int) $his->query('SELECT COUNT(*) FROM his_charges')->fetchColumn() === 0 && $his->query("SHOW TABLES LIKE 'his_invoices'")->fetchColumn() === false);
 
 proc_terminate($process);
 proc_close($process);

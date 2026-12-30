@@ -455,6 +455,7 @@
         { id: 'his_clinical_inventory', label: 'HIS clinical inventory', hc: { categorySlugs: ['healthcare-practitioners'], filter: function(t) { return /Clinical inventory readiness|جاهزية المخزون السريري/i.test(t.title || ''); } } },
         { id: 'his_patient_registry', label: 'HIS patient registry', hc: { categorySlugs: ['healthcare-practitioners'], filter: function(t) { return /Patient registry in RATEB ERP|سجل المرضى في رتب/i.test(t.title || ''); } } },
         { id: 'his_encounters', label: 'HIS encounters', hc: { categorySlugs: ['healthcare-practitioners'], filter: function(t) { return /Encounters in RATEB ERP|الزيارات في رتب/i.test(t.title || ''); } } },
+        { id: 'his_charge_capture', label: 'HIS charge capture', hc: { categorySlugs: ['healthcare-practitioners'], filter: function(t) { return /Cash charge capture in RATEB ERP|تسجيل الرسوم النقدية/i.test(t.title || ''); } } },
         { id: 'reports', label: 'Reports', hc: { categoryIds: ['8'] } },
         { id: 'visa', label: 'Visa', hc: { categoryIds: ['4', '6'] } },
         {

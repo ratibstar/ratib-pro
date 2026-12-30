@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>RATEB HIS charge capture preview</title>
+    <style>
+        body { font-family: sans-serif; margin: 24px; color: #123; background: #f6f8f8; }
+        main { max-width: 880px; margin: 0 auto; background: #fff; padding: 24px; border-radius: 12px; }
+        .note { background: #eef7f4; padding: 12px 16px; border-radius: 8px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+        th, td { text-align: left; border-bottom: 1px solid #dde; padding: 8px; }
+        label { display: block; margin-top: 12px; }
+        select, input, button { margin-top: 4px; padding: 8px; }
+        button { background: #0f6e62; color: #fff; border: 0; border-radius: 6px; }
+    </style>
+</head>
+<body>
+<main>
+    <p class="note">Synthetic preview only. No production database, no real patient, no invoice, and no clinical chart.</p>
+    <h1>Cash charge capture</h1>
+    <p>Company: Synthetic Hospital A. Facility: A Main. Permission: billing finalize.</p>
+    <form id="capture">
+        <label>Encounter
+            <select name="encounter">
+                <option value="41">#41 · MRN-000001 · Amina Saleh · arrived</option>
+            </select>
+        </label>
+        <label>Service
+            <select name="service">
+                <option value="consult" data-price="15000">CONSULT · Consultation · 150.00 SAR cash</option>
+            </select>
+        </label>
+        <label>Quantity
+            <input name="quantity" type="number" min="1" max="20" value="1">
+        </label>
+        <p><button type="submit">Capture charge</button></p>
+    </form>
+    <table>
+        <thead>
+            <tr><th>Encounter</th><th>Patient</th><th>Service</th><th>Quantity</th><th>Amount</th><th>Status</th></tr>
+        </thead>
+        <tbody id="rows">
+            <tr><td colspan="6">No charges captured yet.</td></tr>
+        </tbody>
+    </table>
+</main>
+<script>
+const rows = document.getElementById('rows');
+document.getElementById('capture').addEventListener('submit', function (event) {
+    event.preventDefault();
+    const quantity = Number(this.quantity.value);
+    if (quantity < 1 || quantity > 20) {
+        return;
+    }
+    const amount = (150 * quantity).toFixed(2);
+    rows.innerHTML = '<tr><td>#41</td><td>MRN-000001 · Amina Saleh</td><td>CONSULT · Consultation</td><td>' + quantity + '</td><td>' + amount + ' SAR</td><td>Captured</td></tr>';
+});
+</script>
+</body>
+</html>

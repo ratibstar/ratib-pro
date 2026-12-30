@@ -52,6 +52,7 @@ final class HisModuleCatalog
             ['slug' => 'cost-center-mapping', 'phase' => 5, 'icon' => 'fa-diagram-project', 'title_ar' => 'ربط مراكز التكلفة', 'title_en' => 'Cost center mapping', 'reuses' => 'cost centers, branches', 'reuses_ar' => 'مراكز التكلفة، الفروع', 'clinical' => false],
             ['slug' => 'service-catalog', 'phase' => 5, 'icon' => 'fa-list', 'title_ar' => 'دليل الخدمات', 'title_en' => 'Service catalog', 'reuses' => 'companies', 'reuses_ar' => 'الشركات', 'clinical' => false],
             ['slug' => 'price-list', 'phase' => 5, 'icon' => 'fa-tags', 'title_ar' => 'قائمة الأسعار', 'title_en' => 'Price list', 'reuses' => 'branches', 'reuses_ar' => 'الفروع', 'clinical' => false],
+            ['slug' => 'charge-capture', 'phase' => 5, 'icon' => 'fa-file-invoice', 'title_ar' => 'تسجيل الرسوم', 'title_en' => 'Charge capture', 'reuses' => 'branches', 'reuses_ar' => 'الفروع', 'clinical' => false],
             ['slug' => 'patients', 'phase' => 6, 'icon' => 'fa-id-card', 'title_ar' => 'سجل المرضى', 'title_en' => 'Patient registry', 'reuses' => 'companies', 'reuses_ar' => 'الشركات', 'clinical' => true],
             ['slug' => 'appointments', 'phase' => 6, 'icon' => 'fa-calendar-check', 'title_ar' => 'المواعيد', 'title_en' => 'Appointments', 'reuses' => 'branches, users', 'reuses_ar' => 'الفروع، المستخدمون', 'clinical' => true],
             ['slug' => 'encounters', 'phase' => 6, 'icon' => 'fa-notes-medical', 'title_ar' => 'الزيارات', 'title_en' => 'Encounters', 'reuses' => 'users, branches', 'reuses_ar' => 'المستخدمون، الفروع', 'clinical' => true],
@@ -109,6 +110,7 @@ final class HisModuleCatalog
             'cost-center-mapping' => 'his.billing.finalize',
             'service-catalog' => 'his.foundation.admin',
             'price-list' => 'his.foundation.admin',
+            'charge-capture' => 'his.billing.finalize',
         ];
 
         return self::module($slug) !== null ? ($map[$slug] ?? null) : null;

@@ -28,7 +28,7 @@ final class HisPermissionCatalog
             'his.pharmacy.dispense' => ['name' => 'HIS Pharmacy Dispense', 'description' => 'Dispense medication - unused until Phase 6'],
             'his.lab.verify' => ['name' => 'HIS Lab Verify', 'description' => 'Verify laboratory results - unused until Phase 6'],
             'his.radiology.report' => ['name' => 'HIS Radiology Report', 'description' => 'Report imaging studies - unused until Phase 6'],
-            'his.billing.finalize' => ['name' => 'HIS Billing Finalize', 'description' => 'Finalize HIS charges for ERP posting - unused until Phase 5'],
+            'his.billing.finalize' => ['name' => 'HIS Billing Finalize', 'description' => 'Capture cash charges for an encounter. ERP invoice posting stays closed'],
             'his.consent.manage' => ['name' => 'HIS Consent Manage', 'description' => 'Manage patient consent - unused until Phase 6'],
         ];
     }
