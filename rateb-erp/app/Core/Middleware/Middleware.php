@@ -426,14 +426,13 @@ final class CompanyModuleMiddleware implements MiddlewareInterface
 
     public function handle(): bool
     {
-        // Super Admin: full ERP open — never ceiling-gate by company.modules / plan.
-        if (self::isSuperAdminSession()) {
-            return true;
-        }
-
         $companyId = (int) SessionManager::get('rateb_company_id', 0);
         if ($companyId < 1 && function_exists('rateb_resolve_ops_company_id')) {
             $companyId = (int) rateb_resolve_ops_company_id();
+        }
+        // Super Admin with no company stays fully open. A selected company follows its checkboxes.
+        if (self::isSuperAdminSession() && $companyId < 1) {
+            return true;
         }
         $jsonOnly = function_exists('rateb_prefers_json_error_response') && rateb_prefers_json_error_response();
         if ($companyId < 1 || $this->module === '') {

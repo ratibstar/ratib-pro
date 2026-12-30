@@ -3903,12 +3903,14 @@ if (!function_exists('rateb_nav_tenant_company_id_for_gate')) {
 if (!function_exists('rateb_nav_enforce_company_modules')) {
     /**
      * Whether company.modules ceilings apply to navigation / module middleware.
-     * Super Admin is never gated (full ERP open). Company users / agency tenants
-     * remain limited by their package checkboxes.
+     * A selected company follows its permission checkboxes, including for Super Admin.
+     * Super Admin with no company stays fully open.
      */
     function rateb_nav_enforce_company_modules(): bool
     {
-        if (function_exists('rateb_is_super_admin') && rateb_is_super_admin()) {
+        if (function_exists('rateb_is_super_admin') && rateb_is_super_admin()
+            && function_exists('rateb_nav_tenant_company_id_for_gate')
+            && rateb_nav_tenant_company_id_for_gate() < 1) {
             return false;
         }
         if (function_exists('rateb_is_branch_appliance_runtime') && rateb_is_branch_appliance_runtime()) {
@@ -3968,8 +3970,23 @@ if (!function_exists('rateb_nav_can')) {
         // Agency ops-admin must respect the role matrix (access.manage / settings.manage / …).
         // Do not bypass — unchecked permissions must hide nav and block routes.
         if (rateb_is_super_admin()) {
-            // Super Admin: full system open (nav + modules). Ops ?company_id= only scopes data.
-            return true;
+            $companyId = rateb_nav_tenant_company_id_for_gate();
+            // Platform Super Admin with no company stays fully open.
+            // A selected company follows that company's permission checkboxes.
+            if ($companyId < 1) {
+                return true;
+            }
+            if ($module === '') {
+                return true;
+            }
+            static $saModuleGate = [];
+            $gateKey = $companyId . ':' . $module;
+            if (array_key_exists($gateKey, $saModuleGate)) {
+                return $saModuleGate[$gateKey];
+            }
+            $saModuleGate[$gateKey] = (new \Rateb\App\Services\PlanLimitService())->companyHasModule($companyId, $module);
+
+            return $saModuleGate[$gateKey];
         }
         // Company module pack alone must NOT open nav — require an explicit permission slug.
         if ($permission === '') {

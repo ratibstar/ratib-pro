@@ -84,7 +84,7 @@ $board = (string) file_get_contents($root . '/views/partials/billing/addon-lock-
 macd_assert(str_contains($src, 'pushModulesToLinkedAgency'), 'platform lock board pushes modules to the linked agency ERP');
 macd_assert(str_contains($ctrl, 'module_addon_demo_locks_saved_agency'), 'success flash names agency sync');
 macd_assert(str_contains($src, 'companyEntitledSlugs'), 'lock board status uses company DB modules not Super Admin bypass');
-macd_assert(!str_contains($src, 'companyHasModule('), 'lock board does not call companyHasModule (always true for Super Admin)');
+macd_assert(!str_contains($src, 'companyHasModule('), 'lock board reads company DB modules directly');
 macd_assert(str_contains($board, 'lock_action'), 'lock board posts named actions');
 macd_assert(str_contains($board, 'needs_company'), 'lock board warns when platform company is not selected');
 $adminDash = (string) file_get_contents($root . '/views/admin/dashboard.php');
