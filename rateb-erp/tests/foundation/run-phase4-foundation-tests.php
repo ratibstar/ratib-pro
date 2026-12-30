@@ -344,9 +344,9 @@ $check('runner is idempotent', in_array('Nothing to apply.', $runner->run(), tru
 $hisTables = $his->query('SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()')->fetchAll(PDO::FETCH_COLUMN);
 sort($hisTables);
 $expectedHisTables = [
-    'his_audit_chain_heads', 'his_foundation_files', 'his_master_data', 'his_org_units',
-    'his_practitioner_facilities', 'his_practitioner_units', 'his_practitioners', 'his_price_list',
-    'his_schema_migrations', 'his_sensitive_audit_log', 'his_service_catalog', 'his_user_unit_assignments',
+    'his_audit_chain_heads', 'his_encounters', 'his_foundation_files', 'his_master_data', 'his_mrn_sequences',
+    'his_org_units', 'his_patients', 'his_practitioner_facilities', 'his_practitioner_units', 'his_practitioners',
+    'his_price_list', 'his_schema_migrations', 'his_sensitive_audit_log', 'his_service_catalog', 'his_user_unit_assignments',
 ];
 sort($expectedHisTables);
 $check('HIS database holds only HIS-owned tables', $hisTables === $expectedHisTables);

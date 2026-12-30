@@ -277,7 +277,8 @@ $assert(str_contains($controller, '!HisAccess::canOpenModule($slug)'), 'HIS modu
 $assert(str_contains($controller, "HisAccess::canOpenModule((string) \$module['slug'])"), 'HIS home lists only permitted modules');
 $assert(str_contains($controller, 'catch (HisAuditFailure)') && str_contains($controller, 'http_response_code(503)'), 'audited module fails closed when audit write fails');
 $routes = (string) file_get_contents($root . '/routes/modules/his.php');
-$assert(substr_count($routes, '$hisMw);') === 35 && str_contains($routes, '$hisMw = rateb_erp_mw();'), 'ERP auth/company middleware still wraps every HIS route');
+$assert(substr_count($routes, '$hisMw);') === 39 && str_contains($routes, '$hisMw = rateb_erp_mw();'), 'ERP auth/company middleware still wraps every HIS route');
+$assert(str_contains($routes, 'patients/save') && str_contains($routes, 'encounters/save') && str_contains($routes, 'HisPatientController') && str_contains($routes, 'HisEncounterController'), 'patient and encounter writes are registered on the HIS routes');
 $assert(str_contains($routes, 'service-catalog/save') && str_contains($routes, 'price-list/save') && str_contains($routes, 'HisPriceListController'), 'service catalog and price list writes are registered on the HIS routes');
 $assert(str_contains($routes, 'facility/assign/update') && str_contains($routes, 'facility/assign/revoke') && str_contains($routes, 'facility/location/update'), 'facility assignment and location edits are registered on the HIS routes');
 $assert(str_contains($routes, 'practitioners/save') && str_contains($routes, 'practitioners/assign-unit') && str_contains($routes, 'HisPractitionerController'), 'practitioner writes are registered on the HIS routes');

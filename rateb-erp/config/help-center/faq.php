@@ -196,4 +196,22 @@ return [
         'a_en' => 'Open the healthcare system, then Clinical inventory. The screen shows ERP items, batches, quantities, and expiry, and marks expired stock and stock that expires within 30 days. It does not dispense or change stock. Changes stay on the ERP inventory, warehouse, and batch screens. Viewing needs foundation administration permission and does not open a patient chart.',
         'keywords' => ['مخزون سريري', 'جاهزية المخزون', 'clinical inventory', 'near expiry'],
     ],
+    [
+        'id' => 'faq-his-patient-registry',
+        'module' => 'his',
+        'q_ar' => 'كيف أسجل مريضاً في سجل المرضى؟',
+        'q_en' => 'How do I register a patient in the patient registry?',
+        'a_ar' => 'افتح النظام الصحي ثم المرضى. إن كنت مسؤول المنصة فاختر الشركة أولاً. أدخل الاسم والجنس وتاريخ الميلاد والجوال والمعرف إن وجد. يحصل المريض على رقم ملف طبي. إذا تطابقت الهوية أو الاسم وتاريخ الميلاد والجوال يُرفض الإنشاء. العرض يحتاج قراءة المريض، والحفظ يحتاج كتابة المريض. لا تفتح الشاشة ملفاً سريرياً.',
+        'a_en' => 'Open the healthcare system, then Patients. If you are the platform administrator, choose the company first. Enter the name, sex, date of birth, mobile, and identifier when available. The patient receives a medical record number. Create is refused when the identifier matches, or when name, date of birth, and mobile match. Viewing needs patient read permission. Saving needs patient write permission. The screen does not open a clinical chart.',
+        'keywords' => ['سجل المرضى', 'رقم الملف', 'patient registry', 'MRN', 'duplicate patient'],
+    ],
+    [
+        'id' => 'faq-his-encounters',
+        'module' => 'his',
+        'q_ar' => 'كيف أفتح زيارة لمريض؟',
+        'q_en' => 'How do I open encounters for a registered patient?',
+        'a_ar' => 'افتح النظام الصحي ثم الزيارات. اختر مريضاً نشطاً ومنشأة ونوع الزيارة. الحالة تبدأ مخططاً ثم وصل ثم قيد التنفيذ ثم منتهٍ، ويمكن الإلغاء قبل الانتهاء. رقم الزيارة مرجع الرسم لاحقاً. الإدارة تحتاج صلاحية إدارة الزيارات. لا تُكتب ملاحظات سريرية ولا تُرحَّل فاتورة من هذه الشاشة.',
+        'a_en' => 'Open the healthcare system, then Encounters. Choose an active patient, a facility, and the encounter type. Status starts as planned, then arrived, in progress, and finished, and the visit can be cancelled before it finishes. The encounter number is the reference for a later charge. Management needs encounter manage permission. The screen does not write clinical notes or post an invoice.',
+        'keywords' => ['زيارة', 'رقم الزيارة', 'encounter', 'encounter status'],
+    ],
 ];

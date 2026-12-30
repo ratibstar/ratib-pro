@@ -2551,6 +2551,46 @@ window.HELP_CENTER_BUILTIN_BY_SLUG = {
             difficulty_level: 'beginner',
             views_count: 0,
             updated_at: '2026-12-29'
+        },
+        {
+            id: 'builtin-healthcare-practitioners-16',
+            category_slug: 'healthcare-practitioners',
+            title: 'Patient registry in RATEB ERP',
+            overview: 'How to register and search a patient, issue an MRN, and block a duplicate identity. The screen does not open a clinical chart.',
+            content:
+            '<h2>What this screen does</h2>' +
+            '<p>The patient registry stores identity for one company and issues a medical record number that is never reused. Silent create is blocked when National ID, Iqama, or passport matches, or when name, date of birth, and mobile match. The screen does not open a clinical chart or capture charges.</p>' +
+            '<h2>Who can open it</h2>' +
+            '<p>Open the healthcare system, then Patients. Viewing needs patient read permission. Registering and updating need patient write permission. The platform administrator chooses the company first. A company user stays in that company.</p>' +
+            '<h2>Steps</h2>' +
+            '<ol><li>Open the healthcare system, then Patients.</li><li>Choose the company if you are the platform administrator.</li><li>Search by MRN, name, mobile, or identifier.</li><li>Register a new patient, or open the existing record if a match appears.</li></ol>' +
+            '<h2>بالعربية</h2>' +
+            '<p>سجل المرضى في رتب يحفظ هوية المريض ويصدر رقم ملف طبي لا يُعاد استخدامه. يُرفض الإنشاء عند تطابق المعرف أو الاسم وتاريخ الميلاد والجوال. لا تفتح الشاشة ملفاً سريرياً.</p>' +
+            '<ol><li>افتح النظام الصحي ثم المرضى.</li><li>اختر الشركة إن كنت مسؤول المنصة.</li><li>ابحث برقم الملف أو الاسم أو الجوال أو المعرف.</li><li>سجّل مريضاً جديداً أو افتح السجل الحالي عند ظهور مطابقة.</li></ol>',
+            estimated_time: 5,
+            difficulty_level: 'beginner',
+            views_count: 0,
+            updated_at: '2026-12-30'
+        },
+        {
+            id: 'builtin-healthcare-practitioners-17',
+            category_slug: 'healthcare-practitioners',
+            title: 'Encounters in RATEB ERP',
+            overview: 'How to open an encounter for an active patient and move its status. The encounter number is the reference for a later charge.',
+            content:
+            '<h2>What this screen does</h2>' +
+            '<p>Encounters open a visit for an active patient at one facility. Status moves from planned to arrived to in progress to finished, and a visit can be cancelled before it finishes. The encounter number is the reference for a later charge. The screen does not write notes, diagnoses, or orders, and it does not post an invoice.</p>' +
+            '<h2>Who can open it</h2>' +
+            '<p>Open the healthcare system, then Encounters. Management needs encounter manage permission. The platform administrator chooses the company first. A facility-limited user sees only that facility’s encounters.</p>' +
+            '<h2>Steps</h2>' +
+            '<ol><li>Open the healthcare system, then Encounters.</li><li>Choose the company if you are the platform administrator.</li><li>Choose the patient, the facility, and the encounter type, then open the encounter.</li><li>Update the status when the patient arrives or the visit ends.</li></ol>' +
+            '<h2>بالعربية</h2>' +
+            '<p>الزيارات في رتب تفتح زيارة لمريض نشط في منشأة واحدة. رقم الزيارة مرجع الرسم لاحقاً. لا تكتب الشاشة ملاحظات أو تشخيصات أو أوامر ولا ترحّل فاتورة.</p>' +
+            '<ol><li>افتح النظام الصحي ثم الزيارات.</li><li>اختر الشركة إن كنت مسؤول المنصة.</li><li>اختر المريض والمنشأة ونوع الزيارة ثم افتح الزيارة.</li><li>حدّث الحالة عند وصول المريض أو إنهاء الزيارة.</li></ol>',
+            estimated_time: 5,
+            difficulty_level: 'beginner',
+            views_count: 0,
+            updated_at: '2026-12-30'
         }
     ]
 };
