@@ -154,7 +154,7 @@ final class HisNavigationCatalog
                 self::item('nphies-billing', 'his_nav_nphies_billing', 'plug', self::PLANNED),
             ]),
             self::group('supply', 'his_nav_group_supply', 'package', $all, [
-                self::item('inventory', 'his_nav_inventory', 'boxes', self::PARTIAL, 'his/inventory'),
+                self::item('inventory', 'his_nav_inventory', 'boxes', self::EXISTING, 'his/inventory'),
                 self::erp('erp-inventory', 'his_nav_erp_inventory', 'boxes', 'inventory', 'inventory'),
                 self::erp('warehouses', 'his_nav_warehouses', 'warehouse', 'warehouses', 'inventory'),
                 self::erp('batches', 'his_nav_batches', 'layers', 'inventory-batches', 'inventory'),

@@ -25,6 +25,7 @@ on:
       - 'rateb-erp/config/accounting-reports.php'
       - 'rateb-erp/app/controllers/Company/HisPractitionerController.php'
       - 'rateb-erp/app/controllers/Company/HisWorkforceController.php'
+      - 'rateb-erp/app/controllers/Company/HisInventoryController.php'
       - 'rateb-erp/config/help-center/**'
       - 'rateb-erp/app/services/Help/**'
       - 'rateb-erp/config/agent.php'
@@ -86,6 +87,7 @@ on:
       - 'rateb-erp/config/accounting-reports.php'
       - 'rateb-erp/app/controllers/Company/HisPractitionerController.php'
       - 'rateb-erp/app/controllers/Company/HisWorkforceController.php'
+      - 'rateb-erp/app/controllers/Company/HisInventoryController.php'
       - 'rateb-erp/config/help-center/**'
       - 'rateb-erp/app/services/Help/**'
       - 'rateb-erp/config/agent.php'
@@ -289,6 +291,12 @@ jobs:
           php tests/foundation/run-his-workforce-tests.php
           php tests/foundation/run-his-workforce-http-tests.php
 
+      - name: HIS clinical inventory readiness (isolated test databases)
+        working-directory: rateb-erp
+        run: |
+          php tests/foundation/run-his-clinical-inventory-tests.php
+          php tests/foundation/run-his-clinical-inventory-http-tests.php
+
       - name: HIS organizational unit loading (isolated test databases)
         working-directory: rateb-erp
         run: php tests/foundation/run-his-org-unit-loading-tests.php
@@ -469,6 +477,12 @@ jobs:
         run: |
           php tests/foundation/run-his-workforce-tests.php
           php tests/foundation/run-his-workforce-http-tests.php
+
+      - name: HIS clinical inventory readiness on MariaDB 10.11.18
+        working-directory: rateb-erp
+        run: |
+          php tests/foundation/run-his-clinical-inventory-tests.php
+          php tests/foundation/run-his-clinical-inventory-http-tests.php
 
       - name: HIS organizational unit loading on MariaDB 10.11.18
         working-directory: rateb-erp

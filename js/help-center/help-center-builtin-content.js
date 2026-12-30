@@ -2530,6 +2530,27 @@ window.HELP_CENTER_BUILTIN_BY_SLUG = {
             difficulty_level: 'beginner',
             views_count: 0,
             updated_at: '2026-12-29'
+        },
+        {
+            id: 'builtin-healthcare-practitioners-15',
+            category_slug: 'healthcare-practitioners',
+            title: 'Clinical inventory readiness in RATEB ERP',
+            overview: 'How to review ERP items, batches, quantities, and expiry. The screen does not dispense or change stock.',
+            content:
+            '<h2>What this screen does</h2>' +
+            '<p>Clinical inventory readiness shows ERP inventory items, batches, quantities, and expiry dates for one company. Expired stock and stock that expires within 30 days are marked. The screen does not dispense, adjust, or move stock, and it does not open a patient chart.</p>' +
+            '<h2>Who can open it</h2>' +
+            '<p>Open the healthcare system, then Clinical inventory. Viewing needs foundation administration permission. The platform administrator chooses the company first. A company user stays in that company and the allowed facilities.</p>' +
+            '<h2>Steps</h2>' +
+            '<ol><li>Open the healthcare system, then Clinical inventory.</li><li>Choose the company if you are the platform administrator.</li><li>Review items, batches, quantities, and expiry.</li><li>Use the ERP inventory, warehouse, and batch links when stock must be changed.</li></ol>' +
+            '<h2>بالعربية</h2>' +
+            '<p>جاهزية المخزون السريري تعرض أصناف مخزون نظام رتب والدفعات والكميات والصلاحية. تميّز المنتهي والقريب من الانتهاء خلال 30 يوماً. لا تصرف ولا تعدّل المخزون ولا تفتح ملف مريض.</p>' +
+            '<p>افتح النظام الصحي ثم مخزون المستلزمات. العرض يحتاج صلاحية إدارة الأساس.</p>' +
+            '<ol><li>افتح النظام الصحي ثم مخزون المستلزمات.</li><li>اختر الشركة إن كنت مسؤول المنصة.</li><li>راجع الأصناف والدفعات والكميات والصلاحية.</li><li>استخدم روابط مخزون نظام رتب والمستودعات والدفعات عند الحاجة إلى التعديل.</li></ol>',
+            estimated_time: 4,
+            difficulty_level: 'beginner',
+            views_count: 0,
+            updated_at: '2026-12-29'
         }
     ]
 };

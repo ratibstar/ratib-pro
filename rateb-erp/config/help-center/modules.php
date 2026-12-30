@@ -353,8 +353,8 @@ return [
         'sort' => 228,
         'title_ar' => 'النظام الصحي',
         'title_en' => 'Healthcare system',
-        'desc_ar' => 'الأساس المشترك والمنشآت والمستندات والإشعارات والموافقات والبيانات الرئيسية ودليل الخدمات وقائمة أسعار المنشأة والتدقيق وأدوار النظام الصحي وربط مراكز التكلفة وتقريرها وتوزيع التكاليف داخل رتب ERP. لا تفتح هذه الشروحات ملفات المرضى.',
-        'desc_en' => 'Shared foundation, facilities, documents, notifications, approvals, master data, the service catalog, the facility price list, audit, healthcare roles, cost center mapping, the cost center report, and cost allocation inside RATEB ERP. These guides do not open patient charts.',
+        'desc_ar' => 'الأساس المشترك والمنشآت والمستندات والإشعارات والموافقات والبيانات الرئيسية ودليل الخدمات وقائمة أسعار المنشأة وجاهزية المخزون السريري والتدقيق وأدوار النظام الصحي وربط مراكز التكلفة وتقريرها وتوزيع التكاليف داخل رتب ERP. لا تفتح هذه الشروحات ملفات المرضى.',
+        'desc_en' => 'Shared foundation, facilities, documents, notifications, approvals, master data, the service catalog, the facility price list, clinical inventory readiness, audit, healthcare roles, cost center mapping, the cost center report, and cost allocation inside RATEB ERP. These guides do not open patient charts.',
         'audience' => 'all',
         'route_hints' => [
             'his', 'admin/his', 'admin/ops/his',
@@ -373,6 +373,7 @@ return [
             'his-cost-center-budget', 'accounting/his-cost-center-budget', 'admin/accounting/his-cost-center-budget', 'admin/ops/accounting/his-cost-center-budget',
             'his/service-catalog', 'admin/his/service-catalog', 'admin/ops/his/service-catalog',
             'his/price-list', 'admin/his/price-list', 'admin/ops/his/price-list',
+            'his/inventory', 'admin/his/inventory', 'admin/ops/his/inventory',
         ],
         'module_gate' => null,
     ],

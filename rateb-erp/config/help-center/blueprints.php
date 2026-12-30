@@ -1187,6 +1187,53 @@ return [
                 ],
             ],
             [
+                'slug' => 'his-clinical-inventory',
+                'title_ar' => 'جاهزية المخزون السريري',
+                'title_en' => 'Clinical inventory readiness',
+                'difficulty' => 'beginner',
+                'minutes' => 4,
+                'keywords' => ['مخزون سريري', 'صلاحية', 'دفعة', 'منتهٍ', 'قريب الانتهاء', 'clinical inventory', 'expiry', 'batch', 'near expiry'],
+                'icon' => 'fa-boxes-stacked',
+                'sections' => [
+                    'what_ar' => 'شاشة جاهزية المخزون السريري تعرض أصناف مخزون نظام رتب والدفعات والكميات وتواريخ الصلاحية لشركة واحدة. تميّز المخزون المنتهي والمخزون الذي ينتهي خلال 30 يوماً. الشاشة للقراءة فقط: لا تصرف ولا تعدّل ولا تنقل المخزون. التعديل يبقى في شاشات المخزون والمستودعات والدفعات. لا تفتح ملفات المرضى.',
+                    'what_en' => 'The clinical inventory readiness screen shows ERP inventory items, batches, quantities, and expiry dates for one company. It marks expired stock and stock that expires within 30 days. The screen is read-only: it does not dispense, adjust, or move stock. Changes stay on the ERP inventory, warehouse, and batch screens. It does not open patient charts.',
+                    'when_ar' => 'افتح هذه الشاشة لمراجعة جاهزية المستلزمات والأدوية قبل الصرف، أو لمعرفة الدفعات المنتهية والقريبة من الانتهاء.',
+                    'when_en' => 'Open this screen to review supply and medicine readiness before any later dispense, or to see expired and near-expiry batches.',
+                    'steps_ar' => [
+                        'من الشريط الجانبي افتح النظام الصحي، ثم مجموعة التوريد، ثم مخزون المستلزمات.',
+                        'إن كنت مسؤول المنصة فاختر الشركة أولاً.',
+                        'راجع الأصناف والدفعات والكميات وتواريخ الصلاحية.',
+                        'استخدم روابط مخزون نظام رتب والمستودعات والدفعات عند الحاجة إلى التعديل.',
+                    ],
+                    'steps_en' => [
+                        'From the sidebar open the healthcare system, then Supply, then Clinical inventory.',
+                        'If you are the platform administrator, choose the company first.',
+                        'Review items, batches, quantities, and expiry dates.',
+                        'Use the ERP inventory, warehouse, and batch links when stock must be changed.',
+                    ],
+                    'example_ar' => 'مثال: مسؤول النظام الصحي يرى دفعة منتهية في المنشأة الرئيسية ودفعة تنتهي خلال أسبوعين في منشأة الشمال. مستخدم الشمال لا يرى مخزون المنشأة الرئيسية.',
+                    'example_en' => 'Example: the HIS administrator sees an expired batch at the main facility and a batch that expires in two weeks at the north facility. The north user does not see main-facility stock.',
+                    'tips_ar' => [
+                        'العرض يحتاج صلاحية إدارة أساس النظام الصحي.',
+                        'مستخدم الشركة يبقى داخل شركته ومنشآته المسموحة.',
+                        'الصنف بلا منشأة يظهر فقط لمن يرى كل منشآت الشركة.',
+                    ],
+                    'tips_en' => [
+                        'Viewing needs the HIS foundation administration permission.',
+                        'A company user stays in that company and the allowed facilities.',
+                        'An item with no facility appears only for a user who can see every facility in the company.',
+                    ],
+                    'mistakes_ar' => [
+                        'توقع صرف دواء من شاشة الجاهزية.',
+                        'افتراض أن المشرف العام يرى مخزون كل الشركات دون اختيار شركة.',
+                    ],
+                    'mistakes_en' => [
+                        'Expecting the readiness screen to dispense a medicine.',
+                        'Assuming the platform administrator sees every company’s stock without choosing a company.',
+                    ],
+                ],
+            ],
+            [
                 'slug' => 'his-healthcare-roles',
                 'title_ar' => 'أدوار النظام الصحي وحدود الصلاحيات',
                 'title_en' => 'Healthcare roles and permission boundaries',

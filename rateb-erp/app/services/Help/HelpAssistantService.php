@@ -179,8 +179,8 @@ final class HelpAssistantService
             'ok' => true,
             'locale' => $locale,
             'welcome' => $locale === 'en'
-                ? "Hello 👋 I'm RATIB Assistant. Ask me about RATEB ERP, including the clinical workforce overview, healthcare practitioner setup, search, and facility or unit assignment, shared foundation, notifications, healthcare roles, cost center mapping, the healthcare cost center report, and healthcare cost allocation. I answer from the Help Center and I do not open patient charts."
-                : 'مرحباً 👋 أنا مساعد رتب. اسألني عن نظام رتب ERP، بما فيه نظرة الكادر الطبي وإعداد الممارسين والبحث عنهم وتعيينهم للمنشآت والوحدات، والأساس المشترك والإشعارات وأدوار النظام الصحي وربط مراكز التكلفة وتقرير مراكز التكلفة الصحية وتوزيع التكاليف الصحية. أجيب من مركز المساعدة ولا أفتح ملفات المرضى.',
+                ? "Hello 👋 I'm RATIB Assistant. Ask me about RATEB ERP, including the clinical workforce overview, healthcare practitioner setup, search, and facility or unit assignment, shared foundation, notifications, healthcare roles, cost center mapping, the healthcare cost center report, healthcare cost allocation, and clinical inventory readiness. I answer from the Help Center and I do not open patient charts."
+                : 'مرحباً 👋 أنا مساعد رتب. اسألني عن نظام رتب ERP، بما فيه نظرة الكادر الطبي وإعداد الممارسين والبحث عنهم وتعيينهم للمنشآت والوحدات، والأساس المشترك والإشعارات وأدوار النظام الصحي وربط مراكز التكلفة وتقرير مراكز التكلفة الصحية وتوزيع التكاليف الصحية وجاهزية المخزون السريري. أجيب من مركز المساعدة ولا أفتح ملفات المرضى.',
             'title' => $locale === 'en' ? 'RATIB AI Assistant' : 'مساعد رتب الذكي',
             'subtitle' => $locale === 'en' ? 'How can I help you?' : 'كيف يمكنني مساعدتك؟',
             'quick' => $quick,
@@ -340,6 +340,7 @@ final class HelpAssistantService
             'كيف أضع ميزانية لمركز تكلفة صحي؟',
             'كيف أضيف خدمة إلى دليل الخدمات الصحية؟',
             'كيف أحدد سعر خدمة في منشأة؟',
+            'كيف أراجع جاهزية المخزون السريري؟',
         ];
     }
 
@@ -367,6 +368,7 @@ final class HelpAssistantService
             'How do I set a yearly healthcare budget?',
             'How do I add a healthcare service to the catalog?',
             'How do I set a cash or insurance healthcare price?',
+            'How do I review clinical inventory readiness?',
         ];
     }
 }
