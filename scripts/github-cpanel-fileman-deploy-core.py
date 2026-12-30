@@ -266,7 +266,6 @@ SECURITY_REMOTE_DELETE_FILES = [
     "public/run-accounting-event-store-migrate.php",
     "public/run-accounting-schema-catchup.php",
     "rateb-erp/public/run-migrations.php",
-    "rateb-platform-catalog/public/run-migrations.php",
     "rateb-erp/public/restore-super-admins.php",
     "rateb-erp/public/fix-erp-arabic.php",
     "rateb-erp/public/fix-cms-arabic.php",

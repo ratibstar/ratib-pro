@@ -35,6 +35,8 @@ $assert(!str_contains($entrypoint, 'runAll('), 'standalone migrate entrypoint do
 $deploy = (string) file_get_contents(dirname($root) . '/.github/workflows/deploy.yml');
 $assert(str_contains($deploy, '/rateb-platform-catalog/public/run-migrations.php'), 'deploy workflow still names the catalog migrate entrypoint');
 $assert(str_contains($deploy, 'This deploy must not run catalog seed or catalog database migrations.'), 'deploy workflow keeps catalog seed paused');
+$purge = (string) file_get_contents(dirname($root) . '/scripts/github-cpanel-fileman-deploy-core.py');
+$assert(!str_contains($purge, '"rateb-platform-catalog/public/run-migrations.php"'), 'deploy integrity does not purge the tracked catalog migrate entrypoint');
 
 echo $failed === 0 ? "ALL PASSED ({$passed})\n" : "FAILED {$failed} / " . ($passed + $failed) . "\n";
 exit($failed === 0 ? 0 : 1);
