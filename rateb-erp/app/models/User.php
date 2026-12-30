@@ -10,7 +10,7 @@ final class User extends Model
     protected string $table = 'rateb_users';
     protected bool $tenantScoped = false;
     protected array $fillable = [
-        'company_id', 'name', 'email', 'password', 'password_hash', 'phone', 'avatar_path',
+        'company_id', 'name', 'username', 'email', 'password', 'password_hash', 'phone', 'avatar_path',
         'is_super_admin', 'status', 'two_factor_secret', 'two_factor_enabled', 'locale', 'login_barcode',
     ];
 
@@ -27,6 +27,19 @@ final class User extends Model
         $stmt = $this->db->prepare('SELECT * FROM rateb_users WHERE email = :email LIMIT 1');
         $stmt->execute(['email' => $email]);
         $row = $stmt->fetch();
+        return $row ?: null;
+    }
+
+    public function findByUsername(string $username): ?array
+    {
+        $username = strtolower(trim($username));
+        if ($username === '' || !$this->tableHasColumn('username')) {
+            return null;
+        }
+        $stmt = $this->db->prepare('SELECT * FROM rateb_users WHERE LOWER(username) = :username LIMIT 1');
+        $stmt->execute(['username' => $username]);
+        $row = $stmt->fetch();
+
         return $row ?: null;
     }
 
@@ -77,6 +90,11 @@ final class User extends Model
             $user = $this->findByEmail($login);
 
             return $user ? [$user] : [];
+        }
+
+        $byUsername = $this->findByUsername($login);
+        if ($byUsername !== null) {
+            return [$byUsername];
         }
 
         $norm = strtolower($login);

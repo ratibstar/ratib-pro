@@ -60,6 +60,7 @@ return [
         'module_addons',
         'plans',
         'ai',
+        'his',
     ],
 
     /** Lang keys for company/plan module checkboxes (PlanLimitService::moduleCatalog). */
@@ -97,6 +98,7 @@ return [
         'module_addons' => 'module_addon_catalog',
         'plans' => 'plans',
         'ai' => 'rateb_ai',
+        'his' => 'his_nav',
     ],
 
     /**

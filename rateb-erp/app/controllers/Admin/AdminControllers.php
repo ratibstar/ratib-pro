@@ -601,8 +601,9 @@ final class CompaniesController extends \Rateb\App\Controllers\CrudController
         $data = parent::collectData();
         $modules = $this->input('modules', []);
         if (is_array($modules)) {
+            $filtered = \Rateb\App\Services\PlanLimitService::filterKnownModules($modules);
             $data['modules'] = json_encode(
-                \Rateb\App\Services\PlanLimitService::filterKnownModules($modules),
+                \Rateb\App\His\HisCompanyEntitlement::normalizeSavedModules($filtered),
                 JSON_UNESCAPED_UNICODE
             );
         }
@@ -1865,6 +1866,7 @@ final class UsersController extends \Rateb\App\Controllers\CrudController
         $this->entityName = 'users';
         $this->fields = [
             ['name' => 'name', 'label' => 'Name', 'type' => 'text'],
+            ['name' => 'username', 'label' => 'Username', 'type' => 'text'],
             ['name' => 'email', 'label' => 'Email', 'type' => 'email'],
             ['name' => 'phone', 'label' => 'Phone', 'type' => 'text'],
             ['name' => 'company_id', 'label' => 'company_id', 'type' => 'number'],
@@ -2361,6 +2363,7 @@ final class UsersController extends \Rateb\App\Controllers\CrudController
         $data = $this->collectData();
         $roleIds = array_map('intval', (array) $this->input('role_ids', []));
         $this->prepareCompanyUserForLogin($data, $roleIds);
+        $this->assertPlatformUsername($data, rateb_url_query(rateb_url('admin/users/create'), ['for' => 'platform']));
         $this->assertPlatformStaffRoles($data, $roleIds, rateb_url_query(rateb_url('admin/users/create'), ['for' => 'staff']));
         $companyId = (int) ($data['company_id'] ?? 0);
         if ($companyId > 0 && !(new \Rateb\App\Services\PlanLimitService())->canAddUser($companyId)) {
@@ -2446,6 +2449,7 @@ final class UsersController extends \Rateb\App\Controllers\CrudController
         $data = $this->collectData();
         $roleIds = array_map('intval', (array) $this->input('role_ids', []));
         $this->prepareCompanyUserForLogin($data, $roleIds);
+        $this->assertPlatformUsername($data, rateb_url_query(rateb_url('admin/users/' . $id . '/edit'), ['for' => 'platform']), $id);
         $this->assertPlatformStaffRoles(
             $data,
             $roleIds,
@@ -2556,6 +2560,18 @@ final class UsersController extends \Rateb\App\Controllers\CrudController
         if ($password !== '') {
             $this->model->applyPassword($data, $password);
         }
+        if (!$this->model->tableHasColumn('username')) {
+            unset($data['username']);
+        } elseif ($this->wantsPlatformUserForm()) {
+            $username = strtolower(trim((string) ($data['username'] ?? '')));
+            $data['username'] = $username !== '' ? $username : null;
+            $email = strtolower(trim((string) ($data['email'] ?? '')));
+            if ($email === '' && $username !== '') {
+                $data['email'] = $username . '@platform.rateb.local';
+            }
+        } else {
+            unset($data['username']);
+        }
         $scopedCompanyId = $this->scopedCompanyId();
         $platformForm = $this->wantsPlatformUserForm();
         $staffForm = $this->wantsPlatformStaffForm();
@@ -2620,6 +2636,36 @@ final class UsersController extends \Rateb\App\Controllers\CrudController
         }
         SessionManager::flash('error', __('branch_assignment_required'));
         $this->redirect($redirectUrl);
+    }
+
+    /** @param array<string, mixed> $data */
+    private function assertPlatformUsername(array $data, string $redirectUrl, int $ignoreUserId = 0): void
+    {
+        if (!$this->wantsPlatformUserForm() || !$this->model->tableHasColumn('username')) {
+            return;
+        }
+        $username = strtolower(trim((string) ($data['username'] ?? '')));
+        if ($username === '') {
+            SessionManager::flash('error', __('users_platform_username_required'));
+            $this->redirect($redirectUrl);
+        }
+        if (!preg_match('/^[a-z0-9][a-z0-9._-]{2,79}$/', $username)) {
+            SessionManager::flash('error', __('users_platform_username_invalid'));
+            $this->redirect($redirectUrl);
+        }
+        $taken = $this->model->findByUsername($username);
+        if ($taken && (int) ($taken['id'] ?? 0) !== $ignoreUserId) {
+            SessionManager::flash('error', __('users_platform_username_taken'));
+            $this->redirect($redirectUrl);
+        }
+        $email = strtolower(trim((string) ($data['email'] ?? '')));
+        if ($email !== '') {
+            $emailOwner = $this->model->findByEmail($email);
+            if ($emailOwner && (int) ($emailOwner['id'] ?? 0) !== $ignoreUserId) {
+                SessionManager::flash('error', __('db_duplicate_email'));
+                $this->redirect($redirectUrl);
+            }
+        }
     }
 
     /** Platform staff need at least one global role to log in and use RBAC. */

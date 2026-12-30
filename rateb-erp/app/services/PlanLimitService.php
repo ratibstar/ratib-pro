@@ -366,7 +366,17 @@ final class PlanLimitService
 
         return array_values(array_filter(
             array_map('strval', $modules),
-            static fn(string $module): bool => $module !== '' && in_array($module, $known, true)
+            static function (string $module) use ($known): bool {
+                if ($module === '') {
+                    return false;
+                }
+                if (in_array($module, $known, true)) {
+                    return true;
+                }
+
+                return class_exists(\Rateb\App\His\HisCompanyEntitlement::class)
+                    && \Rateb\App\His\HisCompanyEntitlement::isSectionKey($module);
+            }
         ));
     }
 
