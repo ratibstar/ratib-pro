@@ -497,6 +497,15 @@ abstract class Model
     /** @var array<string, bool> */
     private static array $columnCache = [];
 
+    protected function forgetColumnCache(string $column): void
+    {
+        $column = preg_replace('/[^a-z_]/', '', $column) ?? '';
+        if ($column === '') {
+            return;
+        }
+        unset(self::$columnCache[$this->table . '.' . $column]);
+    }
+
     protected function tableHasColumn(string $column): bool
     {
         $column = preg_replace('/[^a-z_]/', '', $column) ?? '';

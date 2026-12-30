@@ -2255,7 +2255,7 @@ final class UsersController extends \Rateb\App\Controllers\CrudController
             'defaultCompanyId' => ($platformForm || $staffForm || $companyId < 1) ? null : $companyId,
             'platformUserForm' => $platformForm,
             'platformStaffForm' => $staffForm,
-            'usernameColumnReady' => $this->model instanceof \Rateb\App\Models\User && $this->model->hasUsernameColumn(),
+            'usernameColumnReady' => $platformForm && $this->usersHaveUsernameColumn(),
             'formHelp' => $formHelp,
             'loginBarcode' => $barcode,
             'badgeScanQrUrl' => $badgeScanQrUrl,
@@ -2641,7 +2641,14 @@ final class UsersController extends \Rateb\App\Controllers\CrudController
 
     private function usersHaveUsernameColumn(): bool
     {
-        return $this->model instanceof \Rateb\App\Models\User && $this->model->hasUsernameColumn();
+        if (!$this->model instanceof \Rateb\App\Models\User) {
+            return false;
+        }
+        if ($this->wantsPlatformUserForm()) {
+            return $this->model->ensureUsernameColumn();
+        }
+
+        return $this->model->hasUsernameColumn();
     }
 
     /** @param array<string, mixed> $data */

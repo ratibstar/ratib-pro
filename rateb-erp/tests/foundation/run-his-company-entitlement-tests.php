@@ -70,7 +70,15 @@ $closed = HisCompanyEntitlement::normalizeSavedModules(['dashboard', 'his:patien
 $check('turning the medical system off drops HIS sections', !HisCompanyEntitlement::companyHasHis($closed) && !HisCompanyEntitlement::companyHasSection($closed, 'patients'));
 $legacy = ['his'];
 $check('a company with HIS and no section keys keeps every section', HisCompanyEntitlement::companyHasSection($legacy, 'billing'));
-$check('every catalog HIS module has a section key', count(HisCompanyEntitlement::sectionSlugs()) === count(HisModuleCatalog::modules()));
+$check('every catalog HIS module has a section key', count(array_intersect(
+    array_map(static fn (array $module): string => (string) $module['slug'], HisModuleCatalog::modules()),
+    HisCompanyEntitlement::sectionSlugs()
+)) === count(HisModuleCatalog::modules()));
+$hisNavIds = HisCompanyEntitlement::navItemIds();
+$check('company permissions include every HIS sidebar item', count($hisNavIds) >= 100 && in_array('ed-registration', $hisNavIds, true) && in_array('nursing-notes', $hisNavIds, true) && in_array('theatre-schedule', $hisNavIds, true));
+$check('a full legacy module grant opens planned HIS sections', HisCompanyEntitlement::companyHasNavItem(HisCompanyEntitlement::normalizeSavedModules(['his']), 'ed-registration'));
+$legacyPartial = HisCompanyEntitlement::normalizeSavedModules(['his', 'his:patients']);
+$check('a partial legacy grant keeps the linked patient screen and hides unrelated planned sections', HisCompanyEntitlement::companyHasNavItem($legacyPartial, 'patients') && !HisCompanyEntitlement::companyHasNavItem($legacyPartial, 'ed-registration'));
 
 $filtered = PlanLimitService::filterKnownModules(['inventory', 'his', 'his:patients', 'not-a-module']);
 $check('known-module filter keeps HIS and HIS sections', in_array('his', $filtered, true) && in_array('his:patients', $filtered, true) && !in_array('not-a-module', $filtered, true));
@@ -80,12 +88,16 @@ HisAccess::configureCompanyEntitlement(static function (int $companyId, ?string 
     return $companyId === 3 && ($slug === null || $slug === 'patients');
 });
 $check('company ceiling source can allow the medical system', HisAccess::canOpenShell() === false);
+HisAccess::configureCompanyAdminShell(static fn (): bool => true);
+$check('company administrator opens the medical system when the company ceiling allows it', HisAccess::canOpenShell() && HisAccess::canOpenModule('patients') && !HisAccess::canOpenModule('pharmacy'));
+HisAccess::configureCompanyAdminShell(null);
 HisAccess::configure(null, null, static fn (): bool => true);
 $check('platform Super Admin shell stays independent of the company ceiling', HisAccess::canOpenShell() === true && HisAccess::canOpenModule('patients') === true);
 HisAccess::configure(null);
 
 $edit = (string) file_get_contents($root . '/views/admin/company-permissions/edit.php');
 $check('company permissions page has one medical-system control', str_contains($edit, 'rateb-cp-his') && str_contains($edit, 'his:') && str_contains($edit, 'cp_mod_his'));
+$check('company permissions page lists HIS navigation groups', str_contains($edit, 'permissionGroups') && str_contains($edit, 'rateb-cp-his-group'));
 $check('medical-system sections button opens without waiting for cached script', str_contains($edit, 'rateb-cp-his-toggle') && str_contains($edit, 'rateb-cp-his-sections') && str_contains($edit, 'onclick='));
 $form = (string) file_get_contents($root . '/views/admin/users/form.php');
 $usersController = (string) file_get_contents($root . '/app/controllers/Admin/AdminControllers.php');
@@ -149,6 +161,9 @@ $byUsername = $users->authenticate('platform.admin', 'secret-pass');
 $byEmail = $users->authenticate('sa@rateb.test', 'secret-pass');
 $bad = $users->authenticate('platform.admin', 'wrong');
 $check('platform super admin can sign in with username and password', is_array($byUsername) && (int) ($byUsername['is_super_admin'] ?? 0) === 1);
+$pdo->exec('ALTER TABLE rateb_users DROP INDEX uq_users_username, DROP COLUMN username');
+$usersMissing = new User();
+$check('platform form can add the username column when it is missing', $usersMissing->ensureUsernameColumn() && $usersMissing->hasUsernameColumn());
 $check('platform super admin can still sign in with email', is_array($byEmail) && is_array($byUsername) && (int) $byEmail['id'] === (int) $byUsername['id']);
 $check('wrong password is refused for username login', $bad === null);
 PlanLimitService::forgetCompanyLimits();
