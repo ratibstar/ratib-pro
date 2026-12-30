@@ -18,7 +18,7 @@ body.rateb-app {
 }
 
 :root {
-    --rateb-sidebar-width: 312px;
+    --rateb-sidebar-width: 256px;
 }
 
 .rateb-sidebar {
@@ -743,7 +743,7 @@ body.has-tenant-logo .rateb-main {
         transform: none !important;
         inset-inline-start: -110% !important;
         inset-inline-end: auto !important;
-        width: min(320px, 92vw);
+        width: min(280px, 88vw);
         visibility: hidden;
         pointer-events: none;
     }

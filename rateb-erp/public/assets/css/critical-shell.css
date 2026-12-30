@@ -33,7 +33,7 @@
 html{-webkit-text-size-adjust:100%}
 body.rateb-app{margin:0;font-family:var(--rateb-font);background:var(--rateb-bg);color:var(--rateb-text);min-height:100vh}
 .rateb-wrapper{display:flex;min-height:100vh;width:100%;overflow-x:hidden}
-:root{--rateb-sidebar-width:312px}
+:root{--rateb-sidebar-width:256px}
 .rateb-sidebar{width:var(--rateb-sidebar-width);background:var(--rateb-sidebar);color:var(--rateb-sidebar-text);flex-shrink:0;position:fixed;top:0;bottom:0;left:0;overflow-y:auto;overflow-x:hidden;z-index:1000;border-right:1px solid rgba(255,255,255,.06)}
 .rateb-sidebar nav{padding:.35rem 0 1.25rem}
 .rateb-sidebar-brand{padding:1.25rem;font-size:1.25rem;font-weight:700;border-bottom:1px solid rgba(255,255,255,.08);display:flex;align-items:center;gap:.75rem}
@@ -76,7 +76,7 @@ button.rateb-nav-link{width:calc(100% - 1rem);background:transparent;border-top:
   .rateb-sidebar,.rateb-sidebar.has-tenant-logo,[dir="rtl"] .rateb-sidebar,[dir="rtl"] .rateb-sidebar.has-tenant-logo{
     left:auto!important;right:auto!important;transform:none!important;
     inset-inline-start:-110%!important;inset-inline-end:auto!important;
-    width:min(320px,92vw);visibility:hidden;pointer-events:none
+    width:min(280px,88vw);visibility:hidden;pointer-events:none
   }
   body.rateb-sidebar-is-open .rateb-sidebar,
   body.rateb-sidebar-is-open .rateb-sidebar.has-tenant-logo,
