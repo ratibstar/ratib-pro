@@ -6493,6 +6493,7 @@ return [
     'his_charge_empty' => 'No charges captured yet.',
     'his_charge_error_csrf_invalid' => 'The form expired. Try again.',
     'his_charge_error_unavailable' => 'Charge capture is unavailable until the healthcare database can be read.',
+    'his_charge_read_unavailable' => 'Charge records could not be read. No charge was changed.',
     'his_charge_error_invalid_quantity' => 'Quantity must be between 1 and 20.',
     'his_charge_error_encounter_denied' => 'That encounter is not in your authorized view.',
     'his_charge_error_encounter_not_billable' => 'A planned or cancelled encounter cannot receive a charge.',

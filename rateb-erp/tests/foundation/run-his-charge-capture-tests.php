@@ -228,6 +228,7 @@ $check('missing cash price is rejected', $throws(static fn () => $charges->captu
 ], null), 'price_missing'));
 $check('other company cannot read the charge', $charges->find(2, (int) $captured['id'], null) === null);
 $check('facility-limited list hides the main facility charge', $charges->list(1, [11]) === []);
+$check('an empty facility scope returns no charges', $charges->list(1, []) === [] && $charges->billableEncounters(1, []) === []);
 $check('facility-limited capture cannot use another facility encounter', $throws(static fn () => $charges->capture(1, 9, [
     'encounter_id' => (int) $visit['id'],
     'service_id' => (int) $service['id'],

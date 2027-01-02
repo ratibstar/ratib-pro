@@ -20,6 +20,8 @@ The screen shows the encounter number, medical record number, and patient name. 
 - Capture and view require `his.billing.finalize`.
 - Accountant and insurance templates already hold that permission.
 - Platform Super Admin selects one company first. The Super Admin flag does not grant clinical chart access.
+- After that selection, Platform Super Admin sees and charges only active facilities of that company.
+- A missing or invalid company or facility selection grants no charge access.
 - A facility-limited user sees and charges only that facility.
 - Company users stay inside their own company.
 
