@@ -130,6 +130,23 @@ $patient = (new HisPatientService($erp, $his))->create(1, 7, [
 $encounters = new HisEncounterService($erp, $his);
 $visit = $encounters->create(1, 1, ['patient_id' => (int) $patient['id'], 'branch_id' => 10, 'encounter_type' => 'outpatient'], null);
 $encounters->transition(1, 1, (int) $visit['id'], 'arrived', null);
+(new HisMasterDataService($erp, $his))->create(2, 11, [
+    'category' => 'service_category', 'code' => 'CONS', 'name' => 'Consultation', 'name_ar' => 'استشارة', 'branch_id' => 0, 'org_unit_id' => 0,
+], null);
+$serviceB = (new HisServiceCatalogService($erp, $his))->create(2, 11, [
+    'code' => 'consult-b', 'name' => 'Consultation B', 'name_ar' => 'استشارة ب', 'category_code' => 'CONS',
+]);
+(new HisPriceListService($erp, $his))->save(2, 11, [
+    'branch_id' => 20, 'service_id' => (int) $serviceB['id'], 'payer_class' => 'cash', 'amount' => '90.00',
+], null);
+$patientB = (new HisPatientService($erp, $his))->create(2, 11, [
+    'name_en' => 'Noura Clinic', 'name_ar' => 'نورة العيادة', 'sex' => 'female', 'date_of_birth' => '1988-02-02',
+    'nationality' => 'SA', 'national_id' => '1000000002', 'iqama' => '', 'passport' => '', 'mobile' => '0500000002',
+    'address' => 'Jeddah', 'preferred_language' => 'ar',
+]);
+$visitB = $encounters->create(2, 11, ['patient_id' => (int) $patientB['id'], 'branch_id' => 20, 'encounter_type' => 'outpatient'], null);
+$encounters->transition(2, 11, (int) $visitB['id'], 'arrived', null);
+$erp->exec("INSERT INTO rateb_branches VALUES (12,1,'A Closed','A-CLOSED','inactive')");
 
 $probe = stream_socket_server('tcp://127.0.0.1:0', $errno, $errstr);
 if ($probe === false) {
@@ -207,6 +224,34 @@ $selector = $request('GET', '/admin/his/charge-capture');
 $check('platform administrator chooses a company before charge capture', $selector['status'] === 200 && str_contains($selector['body'], 'Synthetic Hospital A') && !str_contains($selector['body'], 'Amina Saleh'));
 $companyA = $request('GET', '/admin/his/charge-capture?company_id=1');
 $check('platform administrator sees the selected company encounter', $companyA['status'] === 200 && str_contains($companyA['body'], 'MRN-000001') && !str_contains($companyA['body'], 'diagnosis'));
+$check('platform administrator selecting one company does not see the other company encounter', !str_contains($companyA['body'], 'Noura Clinic') && !str_contains($companyA['body'], 'A Closed'));
+$companyB = $request('GET', '/admin/his/charge-capture?company_id=2');
+$check('platform administrator sees only the second selected company', $companyB['status'] === 200 && (str_contains($companyB['body'], 'Noura Clinic') || str_contains($companyB['body'], 'نورة العيادة')) && !str_contains($companyB['body'], 'Amina Saleh'));
+$check('platform administrator with an invalid company is denied', $request('GET', '/admin/his/charge-capture?company_id=999')['status'] === 404);
+$platformSaveMissing = $request('POST', '/admin/his/charge-capture/save', [
+    '_csrf' => $csrf,
+    'encounter_id' => (int) $visit['id'],
+    'service_id' => (int) $service['id'],
+    'quantity' => 1,
+]);
+$check('platform save without a company creates no charge', $platformSaveMissing['status'] === 404 && (int) $his->query('SELECT COUNT(*) FROM his_charges')->fetchColumn() === 0);
+$platformCross = $request('POST', '/admin/his/charge-capture/save?company_id=1', [
+    '_csrf' => $csrf,
+    'company_id' => 1,
+    'encounter_id' => (int) $visitB['id'],
+    'service_id' => (int) $serviceB['id'],
+    'quantity' => 1,
+]);
+$check('platform save rejects an encounter from another company', $platformCross['status'] === 302 && str_contains($platformCross['headers'], 'error=encounter_denied') && (int) $his->query('SELECT COUNT(*) FROM his_charges')->fetchColumn() === 0);
+$platformForeignFacility = $request('POST', '/admin/his/charge-capture/save', [
+    '_csrf' => $csrf,
+    'company_id' => 1,
+    'branch_id' => 20,
+    'encounter_id' => (int) $visitB['id'],
+    'service_id' => (int) $service['id'],
+    'quantity' => 1,
+]);
+$check('platform save rejects a manipulated cross-company facility', $platformForeignFacility['status'] === 302 && str_contains($platformForeignFacility['headers'], 'error=encounter_denied') && (int) $his->query('SELECT COUNT(*) FROM his_charges')->fetchColumn() === 0);
 $csrf = $login(8);
 $page = $request('GET', '/admin/his/charge-capture');
 $check('accountant can open charge capture', $page['status'] === 200 && str_contains($page['body'], 'MRN-000001') && str_contains($page['body'], 'charge-capture/save'));
@@ -228,16 +273,33 @@ $check('foundation administrator cannot capture a charge', $login(7) !== '' && $
 ])['status'] === 404 && (int) $his->query('SELECT COUNT(*) FROM his_charges')->fetchColumn() === 1);
 $csrfNorth = $login(9);
 $north = $request('GET', '/admin/his/charge-capture');
-$check('facility-limited accountant does not see the main facility charge', $north['status'] === 200 && !str_contains($north['body'], '150.00 SAR'));
+$check('facility-limited accountant does not see the main facility charge', $north['status'] === 200 && !str_contains($north['body'], '150.00 SAR') && !str_contains($north['body'], 'Amina Saleh'));
 $check('facility-limited accountant cannot charge the main facility encounter', $request('POST', '/admin/his/charge-capture/save', [
     '_csrf' => $csrfNorth,
     'encounter_id' => (int) $visit['id'],
     'service_id' => (int) $service['id'],
     'quantity' => 1,
 ])['status'] === 302 && (int) $his->query('SELECT COUNT(*) FROM his_charges')->fetchColumn() === 1);
-$login(11);
+$northManipulated = $request('POST', '/admin/his/charge-capture/save', [
+    '_csrf' => $csrfNorth,
+    'company_id' => 1,
+    'branch_id' => 10,
+    'encounter_id' => (int) $visit['id'],
+    'service_id' => (int) $service['id'],
+    'quantity' => 1,
+]);
+$check('facility-limited save rejects a manipulated facility parameter', $northManipulated['status'] === 302 && (int) $his->query('SELECT COUNT(*) FROM his_charges')->fetchColumn() === 1);
+$csrfOther = $login(11);
 $other = $request('GET', '/admin/his/charge-capture');
 $check('other company accountant does not see this company charge', $other['status'] === 200 && !str_contains($other['body'], 'Amina Saleh') && !str_contains($other['body'], '150.00 SAR'));
+$otherCross = $request('POST', '/admin/his/charge-capture/save', [
+    '_csrf' => $csrfOther,
+    'company_id' => 1,
+    'encounter_id' => (int) $visit['id'],
+    'service_id' => (int) $service['id'],
+    'quantity' => 1,
+]);
+$check('other company save rejects a manipulated company and encounter', $otherCross['status'] === 404 && (int) $his->query('SELECT COUNT(*) FROM his_charges')->fetchColumn() === 1);
 $check('charge capture writes no ERP invoice', (int) $erp->query('SELECT COUNT(*) FROM rateb_invoices')->fetchColumn() === 0);
 $check('clinical charts stay closed', HisAccess::clinicalOpen() === false);
 

@@ -58,7 +58,7 @@ $amount = static function (mixed $cents): string {
         <div class="alert alert-danger"><?php echo $esc(__('his_charge_error_' . $error)); ?></div>
     <?php } ?>
     <?php if ($blocked !== null) { ?>
-        <div class="alert alert-warning"><?php echo $esc(__('his_audit_unavailable')); ?></div>
+        <div class="alert alert-warning"><?php echo $esc(__('his_charge_read_unavailable')); ?></div>
     <?php } ?>
 
     <?php

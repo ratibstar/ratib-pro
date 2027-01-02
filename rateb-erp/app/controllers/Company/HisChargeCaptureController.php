@@ -12,6 +12,7 @@ use Rateb\App\Foundation\HisChargeCaptureService;
 use Rateb\App\Foundation\HisFoundationHttpTestSeam;
 use Rateb\App\Foundation\HisPlatformCompanyScope;
 use Rateb\App\Foundation\HisServiceCatalogService;
+use Rateb\App\Foundation\OrganizationStructureService;
 use Rateb\App\Foundation\SensitiveAuditService;
 use Throwable;
 
@@ -61,7 +62,7 @@ final class HisChargeCaptureController extends Controller
         $services = [];
         $blocked = null;
         try {
-            $allowed = !empty($gate['platform']) ? null : $this->allowedBranches($ctx);
+            $allowed = $this->allowedBranches($ctx);
             $rows = $this->service()->list($ctx['company_id'], $allowed);
             $encounters = $this->service()->billableEncounters($ctx['company_id'], $allowed);
             $services = (new HisServiceCatalogService($this->erp(), $this->his()))->list($ctx['company_id'], ['status' => 'active']);
@@ -103,7 +104,7 @@ final class HisChargeCaptureController extends Controller
             $this->notFound();
             return;
         }
-        $allowed = !empty($gate['platform']) ? null : $this->allowedBranches($ctx);
+        $allowed = $this->allowedBranches($ctx);
         try {
             HisAuditedMutation::run(
                 $this->his(),
@@ -179,31 +180,49 @@ final class HisChargeCaptureController extends Controller
     }
 
     /**
-     * @param array{user_id:int, company_id:int, branch_id:?int} $ctx
+     * @param array{user_id:int, company_id:int, branch_id:?int, platform?:bool} $ctx
      * @return list<int>
      */
     private function allowedBranches(array $ctx): array
     {
-        if ($ctx['branch_id'] !== null && (int) $ctx['branch_id'] > 0) {
-            return [(int) $ctx['branch_id']];
+        if ((int) $ctx['company_id'] < 1) {
+            return [];
+        }
+        if ($ctx['branch_id'] !== null) {
+            return $this->facilityAllowed($ctx, (int) $ctx['branch_id']) ? [(int) $ctx['branch_id']] : [];
         }
         try {
-            $authz = HisAuthorizationService::forRuntime();
-            $stmt = $this->erp()->prepare(
-                "SELECT id FROM rateb_branches WHERE company_id = :cid AND status = 'active'"
-            );
-            $stmt->execute(['cid' => $ctx['company_id']]);
-            $allowed = [];
-            foreach ($stmt->fetchAll(\PDO::FETCH_COLUMN) ?: [] as $branchId) {
-                $id = (int) $branchId;
-                if ($authz->canAccessFacility($ctx['user_id'], $ctx['company_id'], $id)) {
-                    $allowed[] = $id;
+            $org = new OrganizationStructureService($this->erp(), $this->his());
+            $ids = [];
+            foreach ($org->facilities($ctx['company_id']) as $facility) {
+                $id = (int) ($facility['id'] ?? 0);
+                if ($id > 0 && $this->facilityAllowed($ctx, $id)) {
+                    $ids[] = $id;
                 }
             }
 
-            return $allowed;
+            return $ids;
         } catch (Throwable) {
             return [];
+        }
+    }
+
+    /** @param array{user_id:int, company_id:int, branch_id:?int, platform?:bool} $ctx */
+    private function facilityAllowed(array $ctx, int $branchId): bool
+    {
+        if ($branchId < 1 || (int) $ctx['company_id'] < 1) {
+            return false;
+        }
+        if (!empty($ctx['platform'])) {
+            return $this->scope()->facilityAllowed($ctx, $branchId, static fn (): bool => false);
+        }
+        if ($ctx['branch_id'] !== null && (int) $ctx['branch_id'] !== $branchId) {
+            return false;
+        }
+        try {
+            return HisAuthorizationService::forRuntime()->canAccessFacility($ctx['user_id'], $ctx['company_id'], $branchId);
+        } catch (Throwable) {
+            return false;
         }
     }
 

@@ -6532,6 +6532,7 @@ return [
     'his_charge_empty' => 'لا توجد رسوم مسجلة بعد.',
     'his_charge_error_csrf_invalid' => 'انتهت صلاحية النموذج. حاول مرة أخرى.',
     'his_charge_error_unavailable' => 'تسجيل الرسوم غير متاح حتى يمكن قراءة قاعدة النظام الصحي.',
+    'his_charge_read_unavailable' => 'تعذرت قراءة سجلات الرسوم. لم يتم تغيير أي رسم.',
     'his_charge_error_invalid_quantity' => 'الكمية يجب أن تكون بين 1 و 20.',
     'his_charge_error_encounter_denied' => 'هذه الزيارة ليست في نطاقك المصرح.',
     'his_charge_error_encounter_not_billable' => 'لا يمكن تسجيل رسم لزيارة مخططة أو ملغاة.',
